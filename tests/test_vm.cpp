@@ -93,6 +93,19 @@ TEST(vm_runs_v7_loads) {
     CHECK(reports_source);
 }
 
+TEST(vm_numeric_array_members) {
+    script::Vm vm;
+    const script::Value nested = script::Value::array({
+        script::Value::integer(10),
+        script::Value::array({script::Value::string("Spec"), script::Value::string("II")}),
+    });
+    const script::Value row = vm.attribute(nested, "1");
+    CHECK(row.kind == script::Kind::Array);
+    CHECK(vm.attribute(row, "0").as_string() == "Spec");
+    CHECK(vm.attribute(row, "1").as_string() == "II");
+    CHECK(vm.attribute(nested, "size").i == 2);
+}
+
 // module demo {
 //   class Point : Object { attribute x; attribute y;
 //     method __init__(ax, ay) { x = ax; y = ay; }   method sum() { return x + y; } }

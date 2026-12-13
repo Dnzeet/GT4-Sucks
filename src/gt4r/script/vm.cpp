@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
 
 namespace gt4r::script {
 
@@ -629,6 +630,19 @@ void Vm::fail(const Frame& f, size_t pc, const std::string& what) const {
 std::shared_ptr<Reference> Vm::member(const Value& of_, const std::string& name) {
     const Value of = deref(*this, of_);
     std::shared_ptr<Reference> r = of.p ? of.p->member(*this, of, name) : nullptr;
+    // The game's scripts use both brackets (`items[0]`) and numeric member paths
+    // (`items.0`, including nested paths such as `items.1.0`). Treat a decimal
+    // member on an array as the same zero-based element reference as `[]`.
+    if (!r && of.kind == Kind::Array && !name.empty()) {
+        char* end = nullptr;
+        const long index = std::strtol(name.c_str(), &end, 10);
+        if (end == name.c_str() + name.size() && index >= 0 && index <= std::numeric_limits<s32>::max()) {
+            auto element = std::make_shared<Element>();
+            element->array = std::static_pointer_cast<Array>(of.p);
+            element->index = s32(index);
+            r = std::move(element);
+        }
+    }
     if (!r) r = builtin_member(of, name);
     if (!r && stub_natives && !of.is_nil()) {
         const char* type = of.kind == Kind::Int ? "int" : of.kind == Kind::Float ? "float" : of.kind == Kind::String ? "string"
