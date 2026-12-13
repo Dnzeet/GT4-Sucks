@@ -1,3 +1,14 @@
+# GT4 SpecII Revisited 0.9.7
+
+Gran Turismo 4 Spec II on GT4 Revisited, built from the ReSpecII branch and based on the NTSC Online Public Beta disc. Windows, Linux, and Android packages are included; the Android edition uses its own app identity and can be installed alongside GT4 Revisited.
+
+- Racing: restore race credit payouts reliably, without duplicate payouts when race results are processed more than once
+- Rendering: guard malformed driver poses and skip invalid driver bind geometry that produced large broken polygons in license tests and other scenes
+- GT Auto and menus: improve rendering stability in animated service areas and fix dialog sizing and clipped purchase panels
+- Spec II settings: refresh settings when opened and persist changes with a working copy that saves correctly
+- Android: retain the GT4 SpecII Revisited launcher name and side-by-side application ID
+- Release packages: Windows x64, Linux x86_64, and signed Android arm64-v8a / x86_64; all native builds use GitHub Actions compiler caches
+
 # GT4 SpecII Revisited 0.2.1
 
 Gran Turismo 4 Spec II on GT4 Revisited 0.2.1. This release is built from the ReSpecII branch and is based on the NTSC Online Public Beta disc. The Android edition installs alongside GT4 Revisited and keeps its own saves and settings.
