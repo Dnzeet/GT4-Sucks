@@ -1,8 +1,8 @@
-# GT4 Revisited
+# GT4 SpecII Revisited
 
-A reimplementation of Gran Turismo 4 for modern platforms, built on
-[GT3 Revisited](https://github.com/matt-pulsipher/GT3-revisited)'s engine. It contains no game
-code, data or assets: everything is read at runtime from your own disc image.
+A Spec II edition of Gran Turismo 4 Revisited, based on the NTSC Gran Turismo 4 Online Public Beta
+and GT4 Revisited's ReSpecII branch. It requires your own compatible disc image, read at runtime;
+the repository contains no game data or assets.
 
 **Status: the whole game runs, with gaps.** From power on to the title, Arcade, Gran Turismo mode
 with its licenses, events, championships, missions, the garage, shops and saves, 2 Player Battle,
