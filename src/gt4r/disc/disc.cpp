@@ -53,6 +53,7 @@ std::string missing_file_message(const std::string& path) {
 const char* const kNotADiscImage = "This file is not a disc image. Choose an .iso or .chd image made from your Gran Turismo 4 disc.";
 const char* const kOtherGame = "This is not a Gran Turismo 4 disc image. Choose an image made from your Gran Turismo 4 or Gran Turismo 4 Prologue disc.";
 const char* const kGt3Disc = "This is a Gran Turismo 3 A-Spec or Gran Turismo Concept disc image (GT3 Revisited plays those). Choose an image made from your Gran Turismo 4 or Gran Turismo 4 Prologue disc.";
+const char* const kOnlineBeta = "This is the Gran Turismo 4 Online Public Beta (SCUS-97436). GT4 Revisited does not yet support the Online Beta or Spec II game engine.";
 const char* const kUnreadable = "This Gran Turismo 4 disc image could not be read: it may be damaged. Make the image again from your disc.";
 
 } // namespace
@@ -102,6 +103,9 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
         info.version = doc.get("", "VER").value_or("");
         info.video = doc.get("", "VMODE").value_or("");
     }
+    // The Online Beta and Spec II share this serial, but their executable and program image are
+    // not retail CORE.GT4. Never pass either build on to the retail tables or game runtime.
+    if (info.serial == "SCUS_974.36") throw DiscMessage(kOnlineBeta);
 
     // The volumes: every *.VOL in the layers' roots with the volume magic, in layer order.
     const auto core = disc->find_file("CORE.GT4");
