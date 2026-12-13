@@ -1035,6 +1035,14 @@ void Runtime::open_page(const std::shared_ptr<LiveWidget>& page, bool replace, s
     if (replace)
         while (!pages_.empty()) close_page(pages_.back());
     if (std::find(pages_.begin(), pages_.end(), page) != pages_.end()) return;
+    // Spec II's BuyCarDialog packs its ten spec rows, balance panel, and buttons into a
+    // 386-unit VBox, while their combined requested height is 406. The box clips its last
+    // 20 units, hiding the purchase buttons. Give this dialog the remaining screen space.
+    if (project_ && project_->name() == "gtmode" && page->name == "BuyCarDialog")
+        if (const std::shared_ptr<LiveWidget> pane = page->child("Pane")) {
+            pane->set_property("h", Value::number(410));
+            if (const std::shared_ptr<LiveWidget> box = pane->child("VBox")) box->set_property("h", Value::number(410));
+        }
     pages_.push_back(page);
     autosave_due_ = true;
     note("page " + page->name);

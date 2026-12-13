@@ -416,6 +416,17 @@ Value GameNatives::make_option() {
     return object_value(option);
 }
 
+Value GameNatives::make_option3() {
+    if (!option3) {
+        // Spec II edits a working copy on its settings page and copies accepted values to
+        // MGame.option. Keep canceling the popup from changing the live settings.
+        option3_state = std::make_shared<GameState>();
+        option3_state->options = state().options;
+        option3 = build_option(*option3_state, option3_state);
+    }
+    return object_value(option3);
+}
+
 Value GameNatives::copy_option() {
     const GameState& g = state();
     auto copy = std::make_shared<GameState>();
@@ -1080,6 +1091,10 @@ g.method("menuRef", [s](Vm&, const Value&, Args a) {
                              number(o.view == "BONNET" ? 1 : o.view == "OVERLOOK" ? 2 : 0), number(o.display.map ? 1 : 0)});
     });
     g.property("option", [this] { return make_option(); });
+    // Spec II's GT Mode project addresses its added preferences through option3, then copies
+    // those values into option when the settings page is accepted. It is the same persistent
+    // option block, not a separate script-only object.
+    g.property("option3", [this] { return make_option3(); });
     g.method("getOption", [this](Vm&, const Value&, Args) { return copy_option(); });
     g.method("setOption", [this](Vm&, const Value&, Args a) {
         if (!a.empty()) commit_option(a[0]);
