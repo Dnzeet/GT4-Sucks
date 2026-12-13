@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <system_error>
 
@@ -150,6 +151,12 @@ std::unique_ptr<render::GpuModel> CourseScene::build_set(render::GpuContext& ctx
         }
     }
     for (scene::Mesh& mesh : m.meshes) gt3r::gtm1::mark_coplanar_overlays(mesh);
+    // Diagnostic switch for isolating bad course animation poses without changing the course
+    // geometry itself. When set, animated models remain in the static scenery mesh.
+    if (animated && std::getenv("GT4R_NO_COURSE_ANIMATIONS")) {
+        LOG_INFO("Course %s: course animations disabled by diagnostic override", label.c_str());
+        animated = nullptr;
+    }
     if (animated) {
         // The set's animated models are drawn apart, posed each frame; a set whose scripts do not
         // read stays whole and still.
