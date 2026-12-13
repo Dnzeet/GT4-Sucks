@@ -87,7 +87,7 @@ Program Program::from_image(Bytes image, u32 load_address) {
     return p;
 }
 
-Program Program::from_core(std::shared_ptr<const gt3r::CoreImage> core) { return from_core(std::move(core), false); }
+Program Program::from_core(std::shared_ptr<const gt3r::CoreImage> core) { return from_core(std::move(core), false, false); }
 
 Program Program::from_core(std::shared_ptr<const gt3r::CoreImage> core, bool prologue_disc, bool specii_disc) {
     Program p;
