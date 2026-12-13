@@ -1040,7 +1040,9 @@ void App::write_stats(double frame_ms) {
 void App::shutdown() {
     discord_status().shutdown(); // clears the Discord status
     recorder_.reset(); // (the video and its sound closed)
-    screens_.clear(); // (screens stop their streams before the audio and the disc go)
+    // Screens are a stack: destroy the top screen before the one below it. A race started by
+    // a menu keeps a non-owning pointer to that menu's Runtime for its final report.
+    while (!screens_.empty()) screens_.pop_back(); // (screens stop their streams before the audio and the disc go)
     pending_.clear();
     course_ahead_.forget();
     music_.library().cancel(); // (a scan's and the measuring's threads)
