@@ -20,6 +20,9 @@
 #include "gt4r/app/app.h"
 #include "gt4r/app/page.h"
 #include "gt4r/app/presence.h"
+#include "gt4r/net/identity.h"
+#include "gt4r/net/relay_directory.h"
+#include "gt4r/net/lobby.h"
 #include "gt4r/app/menu_painter.h"
 #include "gt4r/app/game_options.h"
 #include "gt4r/app/options_tiles.h"
@@ -4452,6 +4455,35 @@ public:
     }
 
     void update(App& app, double dt) override {
+        net::relay_directory().poll();
+        net::Lobby& public_lobby = net::lobby();
+        if (public_lobby.host() && public_lobby.session().via_server() && app.disc()) {
+            net::DirectoryLobby listing;
+            listing.relay = public_lobby.session().server_text();
+            listing.code = public_lobby.session().code();
+            listing.name = public_lobby.name(0);
+            listing.disc = net::online_disc(app.disc()->info()).value_or(gt3r::net::OnlineDisc{}).id;
+            listing.track = public_lobby.host_member().course;
+            listing.track_name = course_title(app, listing.track);
+            for (int i = 0; i < public_lobby.count(); ++i) {
+                const std::string name = public_lobby.name(i);
+                if (name.empty()) continue;
+                listing.players.push_back(name);
+                int entry = -1;
+                if (setup_.online) {
+                    const u8 id = public_lobby.id_of(i);
+                    for (size_t car = 0; car < setup_.online->cars.size(); ++car)
+                        if (setup_.online->cars[car].id == id)
+                            for (size_t e = 0; e < setup_.online_order.size(); ++e)
+                                if (setup_.online_order[e] == car) entry = int(e);
+                }
+                listing.positions.push_back(race_ && entry >= 0 ? race_->flow().place(size_t(entry)) : 0);
+                listing.laps.push_back(race_ && entry >= 0 ? race_->flow().lap_shown(size_t(entry)) : 0);
+            }
+            listing.player_limit = net::kMaxLobbyPlayers;
+            listing.racing = true;
+            net::relay_directory().publish(std::move(listing));
+        }
         // (The time from the last frame's drawing to this update: its present and the events.)
         if (render_end_ns_) outside_ns_ = SDL_GetTicksNS() - render_end_ns_;
         const MenuInput& m = app.menu();

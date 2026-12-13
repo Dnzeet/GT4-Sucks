@@ -9,6 +9,8 @@ Gran Turismo 4 Spec II on GT4 Revisited, built from the ReSpecII branch and base
 - Spec II settings: persist changes and reload saved settings when the settings page opens
 - Menus: show the full car information dialog and avoid clipping its content
 - Online identity: brand Discord presence and join details for GT4 SpecII Revisited, and use the SpecII relay host at gtmods.site
+- Internet lobbies: browse and join public relay lobbies from Online Battle; hosts publish the track and player roster, and the host reports each racer's current place and lap to the website lobby feed
+- Lobby directory: publish active SpecII relay sessions to the website API, with lobby counts, player names, track details, and `gt4specii://` join links
 - Android: use the GT4 SpecII Revisited launcher name and a separate application ID, so it installs alongside GT4 Revisited
 - Release packages: Windows x64, Linux x86_64, and signed Android arm64-v8a / x86_64, built by GitHub Actions with compiler caches
 
