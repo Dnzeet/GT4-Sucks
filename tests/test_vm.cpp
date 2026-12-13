@@ -56,6 +56,32 @@ std::shared_ptr<const script::Code> block(u32 variables, std::vector<script::Ins
 
 } // namespace
 
+TEST(vm_runs_v7_loads) {
+    using I = script::Instruction;
+    script::Vm vm;
+    std::vector<I> code = {module({"demo"}), in(Op::StaticDefine, "answer"), name(1, "answer"),
+                           in(Op::IntConst, 42), in(Op::Assign), in(Op::Pop),
+                           in(Op::StaticDefine, "rendered"), name(2, "rendered")};
+    I variable_load = in(Op::VariableLoad, 3);
+    variable_load.symbols = {"answer", "answer"};
+    code.push_back(variable_load);
+    I member_load;
+    member_load.op = Op::MemberLoad, member_load.symbols = {"toString"}, member_load.line = 1;
+    code.insert(code.end(), {member_load, in(Op::Call, 0), in(Op::Eval), in(Op::Assign), in(Op::Pop), in(Op::SetState, 0)});
+    vm.run(block(4, std::move(code)));
+    CHECK(vm.lookup("demo::rendered").as_string() == "42");
+
+    I source_file;
+    source_file.op = Op::SourceFile, source_file.text = "specii_source.ad", source_file.line = 1;
+    bool reports_source = false;
+    try {
+        vm.run(block(0, {source_file, in(Op::StringConst, "expected failure"), in(Op::Throw)}));
+    } catch (const script::ScriptError& e) {
+        reports_source = std::string(e.what()).find("specii_source.ad:1:") == 0;
+    }
+    CHECK(reports_source);
+}
+
 // module demo {
 //   class Point : Object { attribute x; attribute y;
 //     method __init__(ax, ay) { x = ax; y = ay; }   method sum() { return x + y; } }
