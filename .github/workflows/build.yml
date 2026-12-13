@@ -83,6 +83,41 @@ concurrency:
 # .../releases/latest, so released games are never told about a nightly.
 
 jobs:
+  # The standalone UDP relay daemon has no SDL/game dependencies. Build it on Actions with
+  # ccache so it can be installed on the user's VPS without compiling there.
+  relay-linux:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/ReSpecII'
+    runs-on: ubuntu-24.04
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 1G
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install CMake and compiler cache
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build ccache
+      - name: Restore relay compiler cache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: ccache-relay-linux-${{ runner.os }}-${{ hashFiles('engine/gt3r/tools/gt3r-relay/**', 'engine/gt3r/src/net/**', 'engine/gt3r/src/base/bytes.h', 'engine/gt3r/src/sim/sim_types.h') }}
+          restore-keys: ccache-relay-linux-${{ runner.os }}-
+      - name: Build relay
+        run: |
+          cmake -S engine/gt3r/tools/gt3r-relay -B build-relay -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build build-relay --target gt3r-relay
+          ccache --show-stats
+      - name: Upload relay binary
+        uses: actions/upload-artifact@v4
+        with:
+          name: gt4-specii-relay-linux-x86_64
+          path: build-relay/gt3r-relay
+          if-no-files-found: error
+
   # Whether the checks (desktop, android, ios) have anything to build: a pull request that changes only documentation
   # (Markdown files anywhere, anything under docs/) doesn't; every other run does.
   changes:
