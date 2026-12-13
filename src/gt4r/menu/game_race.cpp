@@ -523,6 +523,8 @@ s64 Runtime::race_finished(const RaceResult& r) {
     DayEvent day;
     bool sequence_day = false; // the day is the sequence's, put when it ends
     s64 prize = 0;
+    std::vector<s64> payouts;
+    s.race_session.paid_prizes_pending.clear();
     switch (r.kind) {
     case RaceResult::Kind::Event: {
         // 0x114498: not finished, no prize, a race counted as such; finished, the place's
@@ -536,6 +538,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
         } else {
             const int p = std::clamp(place, 0, 15);
             prize = prize_of(p);
+            if (prize > 0) payouts.push_back(prize);
             if (p < 6) ++s.rank_counts[size_t(p) + 1];
             s.total_prize_money += prize;
             if (!r.watched && r.score >= 0) unit_score(w, r.score);
@@ -638,6 +641,8 @@ s64 Runtime::race_finished(const RaceResult& r) {
         }
         // (The race's prize and the grand prize are paid apart: the scripts pay `prize` and `GrandPrize` each.)
         s.total_prize_money += prize + grand;
+        if (prize > 0) payouts.push_back(prize);
+        if (grand > 0) payouts.push_back(grand);
         work.set("prize", s32(prize));
         break;
     }
@@ -652,6 +657,7 @@ s64 Runtime::race_finished(const RaceResult& r) {
         // the score; the diary's mission day (place, note 15, time).
         const int p = std::clamp(place, 0, 15);
         prize = prize_of(p);
+        if (prize > 0) payouts.push_back(prize);
         s.total_prize_money += prize;
         if (recorded) unit_result(w, 3, u32(p));
         if (r.score >= 0) unit_score(w, r.score);
@@ -714,6 +720,13 @@ s64 Runtime::race_finished(const RaceResult& r) {
         day.type = 8, day.b3 = u8(r.course_kind), day.b1 = u8(r.finished ? 0 : 15), day.b2 = 14, day.word = r.finished ? r.time_ms : kNoTime;
         day.code = d.code(kCourseTable, r.course);
         break;
+    }
+    // The retail scripts normally call MGame.incMoney for each value written to QuickWork. Award
+    // here as well so modded result scripts that omit that call cannot lose race credits; the
+    // native consumes matching script calls above to keep the credit transaction exactly once.
+    for (s64 amount : payouts) {
+        s.money += amount;
+        s.race_session.paid_prizes_pending.push_back(amount);
     }
     // The course rankings (Gran Turismo 4's; Prologue keeps its own). A driven run (mode 0; a B-spec run's sequence inserts
     // nothing) whose best lap beats the sequence's best: the time trial's (0x112620 -> 0x113320) and the free run's (0x116E20

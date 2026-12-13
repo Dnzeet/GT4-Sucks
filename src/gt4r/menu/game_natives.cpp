@@ -940,6 +940,12 @@ g.method("menuRef", [s](Vm&, const Value&, Args a) {
     g.property("money", [s, r] { return text(money_text(s->money, money_factor(*r))); }, [s](const Value& v) { s->money = v.kind == Kind::Int ? s64(v.i) : s64(v.as_float()); });
     g.method("incMoney", [s, r](Vm&, const Value&, Args a) {
         const s64 delta = a.empty() ? 0 : a[0].kind == Kind::Int ? s64(a[0].i) : s64(a[0].as_float());
+        const auto pending = std::find(s->race_session.paid_prizes_pending.begin(), s->race_session.paid_prizes_pending.end(), delta);
+        if (pending != s->race_session.paid_prizes_pending.end()) {
+            s->race_session.paid_prizes_pending.erase(pending);
+            r->note("MGame.incMoney(" + std::to_string(delta) + "): race prize already credited");
+            return Value{};
+        }
         const s64 before = s->money;
         s->money += delta;
         r->note("MGame.incMoney(" + std::to_string(delta) + "): " + std::to_string(before) + " -> " + std::to_string(s->money));

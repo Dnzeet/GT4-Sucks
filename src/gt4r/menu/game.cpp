@@ -271,6 +271,7 @@ void GameState::end_race_sequence() {
         race_session.course_kind = 0;
     }
     race_session.sequence.clear();
+    race_session.paid_prizes_pending.clear();
 }
 
 int GameState::course_unit(u64 code, bool make) {
