@@ -238,7 +238,8 @@ std::shared_ptr<Reference> Module::member(Vm& vm, const Value&, const std::strin
     if (std::shared_ptr<Variable> cell = find(n)) return cell;
     if (std::shared_ptr<Reference> r = vm.builtin_member(Value::of(Kind::Module, shared_from_this()), n)) return r;
     // (Named from its module: "menu::MGame::setLoadingMode"; a name of the root's, alone.)
-    if (stubbed && !vm.probing()) return define(n, vm.make_stub((this == vm.root().get() ? std::string() : path() + "::") + n));
+    if ((stubbed || (vm.stub_natives && this == vm.root().get())) && !vm.probing())
+        return define(n, vm.make_stub((this == vm.root().get() ? std::string() : path() + "::") + n));
     return nullptr;
 }
 
@@ -644,7 +645,7 @@ std::shared_ptr<Reference> Vm::member(const Value& of_, const std::string& name)
         }
     }
     if (!r) r = builtin_member(of, name);
-    if (!r && stub_natives && !of.is_nil()) {
+    if (!r && stub_natives && !of.is_nil() && of.kind != Kind::Module) {
         const char* type = of.kind == Kind::Int ? "int" : of.kind == Kind::Float ? "float" : of.kind == Kind::String ? "string"
                          : of.kind == Kind::Array ? "array" : of.kind == Kind::Function ? "function" : "object";
         r = std::make_shared<Variable>(make_stub(std::string("(") + type + ")." + name));
