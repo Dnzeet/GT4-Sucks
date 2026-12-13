@@ -123,6 +123,6 @@ TEST(disc_message_online_beta_not_supported) {
     const std::string m = open_message(path.string());
     CHECK(contains(m, "Gran Turismo 4 Online Public Beta"));
     CHECK(contains(m, "SCUS-97436"));
-    CHECK(contains(m, "does not yet support"));
+    CHECK(contains(m, "not the Online Beta executable"));
     std::filesystem::remove(path);
 }

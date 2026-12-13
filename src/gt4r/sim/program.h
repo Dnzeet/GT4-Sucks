@@ -72,7 +72,7 @@ public:
     static constexpr u32 kSoft = 0x622430;
 
 private:
-    static Program from_core(std::shared_ptr<const gt3r::CoreImage> core, bool prologue_disc);
+    static Program from_core(std::shared_ptr<const gt3r::CoreImage> core, bool prologue_disc, bool specii_disc = false);
     std::shared_ptr<const gt3r::CoreImage> core_; // (shared: every Program of a disc holds the one image)
     std::shared_ptr<const TableCheck> check_;     // (shared likewise: made once per image)
     u32 base_ = 0;
