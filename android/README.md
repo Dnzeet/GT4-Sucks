@@ -1,5 +1,8 @@
 # Android build
 
+On the `ReSpecII` branch, the release app is named **GT4 SpecII Revisited** and uses application ID
+`org.gt4revisited.gt4r.specii`; it installs beside GT4 Revisited with separate saves and settings.
+
 GT4 Revisited for Android phones and tablets: one APK for arm64-v8a and x86_64, Android 7.0
 (API 24) and later, with a Vulkan driver.
 
@@ -36,8 +39,8 @@ What the app is made of:
   (a documents provider), the display's cutout and corners. `GT4Activity` is the app's own
   activity on top of it. The engine's Java reads its resources through `org.gt3revisited.gt3r.R`,
   so that is the Gradle `namespace`; the app's own identity is its application id,
-  `org.gt4revisited.gt4r`, its name "GT4 Revisited" and its icon (`packaging/make_icon.py`). A
-  debug build is a second app beside it: `org.gt4revisited.gt4r.debug`, "GT4R Debug" in the
+  `org.gt4revisited.gt4r.specii`, its name "GT4 SpecII Revisited" and its icon (`packaging/make_icon.py`). A
+  debug build is a second app beside it: `org.gt4revisited.gt4r.specii.debug`, "GT4 SpecII Revisited Debug" in the
   launcher and the Files app (`app/src/debug/res`), with its own storage.
 - The version comes from the top-level `CMakeLists.txt`: versionName `x.y.z`, versionCode
   `x*10000 + y*100 + z`.
@@ -65,7 +68,7 @@ so the CPU's clocks are raised when frames run late and lowered when they have t
 by this system".
 
 The user data folder (settings, saves, mods, screenshots, `gt4r.log`) is the app's own storage;
-the Files app shows it as "GT4 Revisited".
+the Files app shows it as "GT4 SpecII Revisited".
 
 ## Testing on a device or the emulator
 
@@ -77,8 +80,8 @@ reads. For example, with the disc image copied to `/data/local/tmp/gt4.iso`
 ```bash
 printf '/data/local/tmp/gt4.iso\n--screen\ngame\n' > args.txt
 adb push args.txt /data/local/tmp/
-adb shell run-as org.gt4revisited.gt4r.debug sh -c 'mkdir -p files && cp /data/local/tmp/args.txt files/'
-adb shell am start -n org.gt4revisited.gt4r.debug/org.gt4revisited.gt4r.GT4Activity
+adb shell run-as org.gt4revisited.gt4r.specii.debug sh -c 'mkdir -p files && cp /data/local/tmp/args.txt files/'
+adb shell am start -n org.gt4revisited.gt4r.specii.debug/org.gt4revisited.gt4r.GT4Activity
 ```
 
 A fresh install has no `files/` folder: make it first, as above. `adb logcat -s SDL GT4R` shows
@@ -95,7 +98,7 @@ a person) and keep the `.jks` and its password in a password manager. Then set `
 (`app-release-unsigned.apk`). The release workflow signs it from the repository secrets
 `ANDROID_KEYSTORE_BASE64` and `ANDROID_KEYSTORE_PASSWORD`, and fails without them
 ([docs/BUILDING.md](../docs/BUILDING.md#making-a-release) has the one-time steps). Debug builds use the
-local debug key under their own application id (`org.gt4revisited.gt4r.debug`), so a debug build
+local debug key under their own application id (`org.gt4revisited.gt4r.specii.debug`), so a debug build
 installs beside a release copy instead of over it.
 
 ## Meta Quest

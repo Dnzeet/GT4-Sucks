@@ -1,3 +1,11 @@
+# GT4 SpecII Revisited 0.2.1
+
+Gran Turismo 4 Spec II on GT4 Revisited 0.2.1. This release is built from the ReSpecII branch and is based on the NTSC Online Public Beta disc. The Android edition installs alongside GT4 Revisited and keeps its own saves and settings.
+
+- Windows x64, Linux x86_64, and Android arm64-v8a / x86_64 release packages
+- Android launcher label: GT4 SpecII Revisited; separate application ID: `org.gt4revisited.gt4r.specii`
+- Spec II gameplay, menus, event data, and Online Beta support included from the ReSpecII branch
+
 # GT4 Revisited 0.2.1
 
 Your own Gran Turismo mode events and championships, an Event creator, sparks and fallen leaves, the cars drawn and reflected as GT4 draws them, join links, much lighter detailed mod cars and many fixes, on GT3 Revisited 0.9.6's engine. How to start: [PLAYING.md](PLAYING.md).
