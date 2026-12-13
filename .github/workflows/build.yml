@@ -408,13 +408,15 @@ jobs:
           if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null); then
             if [ "$draft" != "true" ]; then echo "::error::$TAG already has a published release; nothing changed"; exit 1; fi
             echo "draft release $TAG exists: the packages go to it"
-          title="GT4 Revisited $TAG"
-          if [ "$GITHUB_REF" = refs/heads/ReSpecII ]; then title="GT4 SpecII Revisited 0.2.1"; fi
-          if [ "$GITHUB_REF_TYPE" = tag ]; then
-            gh release create "$TAG" --draft --verify-tag "${notes[@]}" --title "$title"
           else
-            # No git tag: publishing a draft creates its tag; a test draft is deleted unpublished.
-            gh release create "$TAG" --draft --target "$GITHUB_SHA" "${notes[@]}" --title "$title"
+            title="GT4 Revisited $TAG"
+            if [ "$GITHUB_REF" = refs/heads/ReSpecII ]; then title="GT4 SpecII Revisited 0.2.1"; fi
+            if [ "$GITHUB_REF_TYPE" = tag ]; then
+              gh release create "$TAG" --draft --verify-tag "${notes[@]}" --title "$title"
+            else
+              # No git tag: publishing a draft creates its tag; a test draft is deleted unpublished.
+              gh release create "$TAG" --draft --target "$GITHUB_SHA" "${notes[@]}" --title "$title"
+            fi
           fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
