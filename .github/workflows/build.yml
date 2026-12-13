@@ -166,10 +166,9 @@ jobs:
           ccache -z
           cmake --build build --target gt4r gt4tool gt4r_tests
           ccache -s
-      # Saved from master only: a pull request's cache would be visible to that pull request alone (and would push
-      # master's out of the repository's 10 GB).
+      # Pull requests do not save a cache; master and ReSpecII keep reusable Linux compiler caches.
       - name: Compiler cache (save)
-        if: github.ref == 'refs/heads/master'
+        if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/ReSpecII'
         uses: actions/cache/save@v4
         with:
           path: .ccache
