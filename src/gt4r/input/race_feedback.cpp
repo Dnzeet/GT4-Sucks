@@ -2,8 +2,11 @@
 
 #include "gt4r/sim/session.h"
 
+#include "base/log.h"
+
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace gt4r::input {
 
@@ -128,6 +131,16 @@ void RaceFeedback::step(const CarFeel& feel, float dt) {
     gt3r::sim::ControlInputs in;
     in.throttle = feel.throttle, in.brake = feel.brake;
     model_.update(s, &t, e, in, dt);
+    static const bool log = std::getenv("GT4R_HAPTIC_LOG") != nullptr;
+    static float log_after = 0;
+    if (log && (log_after += dt) >= 2.0f) {
+        log_after = 0;
+        const gt3r::PadRumble modern = model_.rumble(false, false);
+        LOG_INFO("Race haptics: pad=%s speed=%.1f km/h throttle=%.2f brake=%.2f original=%u modern=%u/%u slip=%.2f slide=%.2f impact=%.2f kerb=%s offroad=%s",
+                 feel.pad_output ? "on" : "off", double(feel.speed * 3.6f), double(feel.throttle), double(feel.brake), unsigned(feel.rumble),
+                 unsigned(modern.large), unsigned(modern.small), double(feel.wheels[0].slip_ratio), double(feel.wheels[0].slide), double(feel.impact),
+                 e.kerb ? "yes" : "no", e.offroad ? "yes" : "no");
+    }
     jolt_ = std::max(jolt_, std::min(1.0f, feel.impulse / 5000.0f));
     age_ = 0;
 }

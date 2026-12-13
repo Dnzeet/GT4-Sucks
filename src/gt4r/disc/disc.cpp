@@ -154,6 +154,32 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
             LOG_INFO("%s: %zu files (%s)", v.name.c_str(), v.files, v.paged ? "paged index" : "front table");
             disc->volumes_.push_back(std::move(v));
         }
+    // Spec II keeps GT4's race audio in different volume folders. Present those files at the
+    // paths the existing GT4 sound loaders use; the entries still read the same bytes from disc.
+    // Keep the original paths and prefer them if a future Spec II image contains both layouts.
+    if (info.specii) {
+        std::vector<ImageFile> aliases;
+        auto alias = [&](const ImageFile& f, const std::string& from, const std::string& to) {
+            if (f.path.compare(0, from.size(), from) != 0) return;
+            ImageFile copy = f;
+            copy.path = to + f.path.substr(from.size());
+            aliases.push_back(std::move(copy));
+        };
+        for (const ImageFile& f : files) {
+            alias(f, "carsound/engine/", "sound/engine/");
+            for (int i = 0; i < 4; ++i) {
+                const std::string n = std::to_string(i);
+                alias(f, "carsound/normal" + n + "/", "sound/normal" + n + "/");
+                alias(f, "carsound/turbo" + n + "/", "sound/turbo" + n + "/");
+            }
+            alias(f, "sound_gt/sound/", "sound/");
+            alias(f, "sound_gt/spu/", "music/");
+            alias(f, "sound_gt/ads/", "bgm/");
+        }
+        for (ImageFile& f : aliases)
+            if (seen.insert(f.path).second) files.push_back(std::move(f));
+        LOG_INFO("Spec II audio: %zu GT4-compatible path aliases", aliases.size());
+    }
     if ((!core && !info.specii) || disc->volumes_.empty()) {
         LOG_WARN("%s: no CORE.GT4 and GT4.VOL (%s)", path.c_str(), info.serial.empty() ? "no SYSTEM.CNF" : info.serial.c_str());
         throw DiscMessage(disc->find_file("CORE.GT3") ? kGt3Disc : kOtherGame);

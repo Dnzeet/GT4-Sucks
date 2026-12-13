@@ -431,10 +431,11 @@ RaceHud::RaceHud(App& app, ByteSpan gtcm) : impl_(std::make_unique<Impl>()) {
         // The elements' places and the dials' faces are tables of the game's program.
         const std::shared_ptr<const gt3r::CoreImage> image = app.disc()->program_image();
         const gt3r::CoreImage& core = *image;
-        m.layout = race::read_single_race_layout(core.program, core.load_address);
-        m.mode1 = race::read_mode1_layout(core.program, core.load_address);
-        m.total = race::read_total_race_layout(core.program, core.load_address);
-        for (int k = 0; k < 2; ++k) m.split[k] = race::read_split_layout(core.program, core.load_address, k == 1);
+        const bool specii = app.disc()->info().specii;
+        m.layout = race::read_single_race_layout(core.program, core.load_address, specii);
+        m.mode1 = race::read_mode1_layout(core.program, core.load_address, specii);
+        m.total = race::read_total_race_layout(core.program, core.load_address, specii);
+        for (int k = 0; k < 2; ++k) m.split[k] = race::read_split_layout(core.program, core.load_address, k == 1, specii);
         if (const auto colors = menu::find_button_colors(core.program)) m.button_colors = *colors;
         m.rev_faces = race::read_rev_faces(core.program, core.load_address);
         for (int k = 0; k < 2; ++k) m.speed_faces_by[k] = race::read_speed_faces(core.program, core.load_address, k == 1);
