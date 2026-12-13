@@ -107,7 +107,7 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
     // The volumes: every *.VOL in the layers' roots with the volume magic, in layer order.
     const auto core = disc->find_file("CORE.GT4");
     const auto elf = info.serial == "SCUS_974.36" ? disc->find_file("SCUS_974.36") : std::nullopt;
-    if (!core && info.version == "1.10" && elf) {
+    if (!core && elf) {
         try {
             (void)decode_elf_image(elf->first->read(elf->second));
             info.specii = true;

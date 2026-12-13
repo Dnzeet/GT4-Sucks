@@ -72,7 +72,7 @@ std::filesystem::path online_beta_iso() {
     size_t at = 20 * sector;
     at = iso_record(image, at, 20, sector, 2, std::string(1, '\0'));
     at = iso_record(image, at, 20, sector, 2, std::string(1, '\1'));
-    const std::string config = "BOOT2 = cdrom0:\\SCUS_974.36;1\nVER = 1.10\nVMODE = NTSC\n";
+    const std::string config = "BOOT2 = cdrom0:\\SCUS_974.36;1\nVER = 1.00\nVMODE = NTSC\n";
     iso_record(image, at, 21, u32(config.size()), 0, "SYSTEM.CNF;1");
     std::copy(config.begin(), config.end(), image.begin() + 21 * sector);
 
