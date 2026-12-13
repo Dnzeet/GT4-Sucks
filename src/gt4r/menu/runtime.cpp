@@ -220,13 +220,13 @@ void Runtime::install_natives() {
                                 "MScrollBase", "MScrollBox", "MScrollPinch", "MScrollWindow", "MScrollable", "MSelectBar", "MSelectBox",
                                 "MSlideShowFace", "MSliderBar", "MTextBoxFace", "MTextFace", "MToolTipFace", "MVBox", "MVirtualFace", "MWidget"}) {
             auto m = std::make_shared<script::Module>();
-            m->name = cls, m->is_class = true;
+            m->name = cls, m->is_class = true, m->stubbed = true;
             into.define(cls, Value::of(Kind::Module, m));
         }
         // MMovieFace's own functions: the movie player is not part of the menus here.
         {
             auto movie = std::make_shared<script::Module>();
-            movie->name = "MMovieFace", movie->is_class = true;
+            movie->name = "MMovieFace", movie->is_class = true, movie->stubbed = true;
             for (const char* f : {"initialize", "terminate", "preload", "loadIpic", "asyncSound", "setPause"})
                 movie->define(f, Vm::native(std::string("MMovieFace::") + f, [](Vm&, const Value&, Args) { return Value{}; }));
             movie->define("expandAlpha", Vm::native("MMovieFace::expandAlpha", [r](Vm&, const Value&, Args a) {

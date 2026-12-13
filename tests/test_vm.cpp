@@ -106,6 +106,18 @@ TEST(vm_numeric_array_members) {
     CHECK(vm.attribute(nested, "size").i == 2);
 }
 
+TEST(vm_missing_script_module_members_are_nil) {
+    script::Vm vm;
+    vm.stub_natives = true;
+    auto data = std::make_shared<script::Module>();
+    data->name = "NationData";
+    const script::Value value = script::Value::of(script::Kind::Module, data);
+    CHECK(vm.attribute(value, "discount_week0").is_nil());
+    CHECK(vm.binary("[]", value, script::Value::string("discount_week0")).is_nil());
+    data->stubbed = true;
+    CHECK(!vm.attribute(value, "missing_native").is_nil());
+}
+
 // module demo {
 //   class Point : Object { attribute x; attribute y;
 //     method __init__(ax, ay) { x = ax; y = ay; }   method sum() { return x + y; } }

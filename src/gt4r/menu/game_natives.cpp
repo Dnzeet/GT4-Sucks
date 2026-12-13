@@ -79,7 +79,7 @@ script::Value format_with(Vm& vm, const Value& format, std::vector<Value> args) 
 
 std::shared_ptr<script::Module> make_class(script::Module& into, const std::string& name) {
     auto m = std::make_shared<script::Module>();
-    m->name = name, m->is_class = true;
+    m->name = name, m->is_class = true, m->stubbed = true;
     into.define(name, Value::of(Kind::Module, m));
     return m;
 }

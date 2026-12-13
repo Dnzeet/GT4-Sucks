@@ -238,7 +238,7 @@ std::shared_ptr<Reference> Module::member(Vm& vm, const Value&, const std::strin
     if (std::shared_ptr<Variable> cell = find(n)) return cell;
     if (std::shared_ptr<Reference> r = vm.builtin_member(Value::of(Kind::Module, shared_from_this()), n)) return r;
     // (Named from its module: "menu::MGame::setLoadingMode"; a name of the root's, alone.)
-    if ((stubbed || vm.stub_natives) && !vm.probing()) return define(n, vm.make_stub((this == vm.root().get() ? std::string() : path() + "::") + n));
+    if (stubbed && !vm.probing()) return define(n, vm.make_stub((this == vm.root().get() ? std::string() : path() + "::") + n));
     return nullptr;
 }
 
@@ -1360,8 +1360,11 @@ Value Vm::binary(const std::string& op, const Value& a, const Value& b) {
             if (b.i < 0 || size_t(b.i) >= s.size()) throw ScriptError("index outside a string");
             return Value::string(s.substr(size_t(b.i), 1));
         }
-        if (a.p && b.kind == Kind::String) // a member by name: page["open"], Root["Grid1"]
+        if (a.p && b.kind == Kind::String) { // a member by name: page["open"], Root["Grid1"]
             if (std::shared_ptr<Reference> r = a.kind == Kind::Module ? a.p->element(*this, a, b.as_string()) : member(a, b.as_string())) return reference(std::move(r));
+            if (a.kind == Kind::Module) return Value{}; // a missing module table entry (for example an absent discount week)
+        }
+        if (a.kind == Kind::Module) return Value{}; // scripts guard optional module lookups with a nil check
         if (is_stub(a)) return reference(a.p->member(*this, a, "[]"));
         throw ScriptError("no [" + b.to_string() + "] in " + a.to_string());
     }
