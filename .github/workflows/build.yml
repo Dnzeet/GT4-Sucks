@@ -176,6 +176,17 @@ jobs:
           key: ${{ steps.ccache.outputs.cache-primary-key }}
       - name: Unit tests (no disc image)
         run: ctest --test-dir build -C Release --output-on-failure --verbose # (the tests run, skipped and failed, at the end)
+      # ReSpecII's Linux test build is available for local smoke testing; it contains binaries only, never game data.
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/ReSpecII' && runner.os == 'Linux'
+        with:
+          name: gt4r-linux-test-${{ github.sha }}
+          path: |
+            build/gt4r
+            build/gt4tool
+            build/gt4r_tests
+          if-no-files-found: error
+          retention-days: 7
 
   # Android (android/README.md): the debug APK (arm64-v8a + x86_64) with the pinned NDK, as an artifact. Gradle's downloads
   # are kept in GRADLE_USER_HOME=.gradle-home in the workspace, cached from master (Maven Central answers busy CI addresses
