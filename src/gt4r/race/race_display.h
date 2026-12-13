@@ -132,7 +132,7 @@ struct DialFace {
 };
 // The rev counter's faces and the speedometer's (in km/h, or with `mph` the mph table's), from
 // the same program; empty when the program is another one.
-std::vector<DialFace> read_rev_faces(ByteSpan program, u32 load_address);
+std::vector<DialFace> read_rev_faces(ByteSpan program, u32 load_address, bool baseline_fallback = false);
 std::vector<DialFace> read_speed_faces(ByteSpan program, u32 load_address, bool mph);
 const DialFace* pick_face(const std::vector<DialFace>& faces, float value);
 // A dial face's picture set from the first of the disc's race display packs that has it (`read`: a file of the disc by its path). The

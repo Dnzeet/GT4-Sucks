@@ -437,7 +437,7 @@ RaceHud::RaceHud(App& app, ByteSpan gtcm) : impl_(std::make_unique<Impl>()) {
         m.total = race::read_total_race_layout(core.program, core.load_address, specii);
         for (int k = 0; k < 2; ++k) m.split[k] = race::read_split_layout(core.program, core.load_address, k == 1, specii);
         if (const auto colors = menu::find_button_colors(core.program)) m.button_colors = *colors;
-        m.rev_faces = race::read_rev_faces(core.program, core.load_address);
+        m.rev_faces = race::read_rev_faces(core.program, core.load_address, specii);
         for (int k = 0; k < 2; ++k) m.speed_faces_by[k] = race::read_speed_faces(core.program, core.load_address, k == 1);
         m.speed_faces = m.speed_faces_by[m.mph ? 1 : 0];
         m.map = race::CourseMap::parse(gtcm);

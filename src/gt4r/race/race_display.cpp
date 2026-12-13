@@ -398,7 +398,16 @@ std::vector<DialFace> read_faces(ByteSpan program, u32 load_address, u32 address
 
 } // namespace
 
-std::vector<DialFace> read_rev_faces(ByteSpan program, u32 load_address) { return read_faces(program, load_address, kRevFaces, true, "rev_"); }
+std::vector<DialFace> read_rev_faces(ByteSpan program, u32 load_address, bool baseline_fallback) {
+    std::vector<DialFace> out = read_faces(program, load_address, kRevFaces, true, "rev_");
+    if (out.empty() && baseline_fallback) {
+        // Spec II's executable moved the retail rev-face table, but its display pack still has
+        // these GT4 faces. Their number is also the face's upper RPM scale.
+        for (int rpm : {4000, 5000, 6000, 7000, 8000, 9000, 10000, 12000, 18000})
+            out.push_back({float(rpm), 0.0f, float(rpm), "rev_" + std::to_string(rpm)});
+    }
+    return out;
+}
 std::vector<DialFace> read_speed_faces(ByteSpan program, u32 load_address, bool mph) {
     return read_faces(program, load_address, mph ? kSpeedFacesMph : kSpeedFacesKmh, false, "speed_");
 }
