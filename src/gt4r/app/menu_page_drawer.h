@@ -669,7 +669,7 @@ private:
     std::string wrapped(const std::string& s, const menu::TextStyle& st, float width, const Widget& face, bool drawn = true) const {
         const bool box = face.type == "TextBoxFace";
         if (drawn && face.number("equalized") != 0 && word_wrapper()) return wrapped_words(s, st, width);
-        if (!box) return face.has("aligned") && face.number("aligned") == 0 ? broken_characters(s, st, width) : s;
+        if (!box && face.number("multiline") == 0) return face.has("aligned") && face.number("aligned") == 0 ? broken_characters(s, st, width) : s;
         // ❓ A text box's own break (mTextBoxFace) is not read: at a space where the next word would
         // pass the width. Prologue's carry their line ends (its card dialog's first line passes
         // its face's width by 5 pixels in one line).
@@ -812,16 +812,27 @@ private:
         const bool empty = s.empty();
         if (empty && typing) s = " ";
         if (s.empty()) return;
+        const bool dialog = page_ == "ConfirmDialog";
+        const auto in_dialog = [&](std::string_view name) { return id && static_cast<const LiveWidget*>(id)->name == name; };
+        const bool dialog_message = dialog && w.type == "TextFace" && in_dialog("message");
+        const bool dialog_title = dialog && w.type == "TextFace" && (in_dialog("title") || in_dialog("titleE"));
         gt3r::text::FontVariant variant = gt3r::text::FontVariant::Plain;
         menu::TextStyle st = style_of(w, &variant);
         if (!st.font) return;
         // (A text face's or tool tip's line ends do nothing without `multiline`, 0x490760: the cars' descriptions run on one line.)
-        st.one_line = (w.type == "TextFace" || w.type == "ToolTipFace") && w.number("multiline") == 0;
+        st.one_line = (w.type == "TextFace" || w.type == "ToolTipFace") && w.number("multiline") == 0 && !dialog_message;
         // adjustScale(): drawn narrower when it would pass the face's width; abbreviate(): cut
         // there and ended in dots.
+        if (dialog_message && at.w > 0) s = wrapped(s, st, at.w, w);
         if (at.w > 0) {
             const float width = width_of(s, st); // the widest line's
-            if (const int adjust = int(w.number("adjust_scale")); adjust != 0) {
+            if (dialog_message) {
+                const menu::TextLayout layout = menu::layout_menu_text(s, st, 0, 0);
+                if (width > at.w) st.scale_x *= at.w / width;
+                if (layout.height > at.h && at.h > 0) st.scale_y *= at.h / layout.height;
+            } else if (dialog_title && width > at.w) {
+                st.scale_x *= at.w / width;
+            } else if (const int adjust = int(w.number("adjust_scale")); adjust != 0) {
                 // (0x2455C0: each axis by itself, where the text passes the face.)
                 menu::TextStyle plain = st;
                 plain.align = gt3r::text::HAlign::Left, plain.valign = gt3r::text::VAlign::Top;
@@ -833,7 +844,8 @@ private:
                 s += "...";
             }
         }
-        if ((w.number("multiline") != 0 || w.type == "TextBoxFace") && w.number("packing") == 0 && at.w > 0) s = wrapped(s, st, at.w, w);
+        if (!dialog_message && (w.number("multiline") != 0 || w.type == "TextBoxFace") && w.number("packing") == 0 && at.w > 0)
+            s = wrapped(s, st, at.w, w);
         // Where in its rectangle: 0..8, rows from the top, columns from the left; the middle (4)
         // when not given (the text style's default).
         // The program's word wrapper (`equalized`, 0x245C90) draws word by word from the pen at the
