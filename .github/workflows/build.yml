@@ -5,7 +5,7 @@ on:
   # packages and reads the checks from its commit's push run: job `checked`).
   # While the repository is private (no Actions minutes), pushes to master build nothing; tags and manual runs still do.
   push:
-    branches: [master]
+    branches: [master, ReSpecII]
     tags: ['v*']
   pull_request:
     types: [opened, synchronize, reopened, closed] # closed: cancels the pull request's run (no jobs run)
@@ -120,7 +120,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.platforms == 'windows' && '["windows-2022"]' || inputs.platforms == 'macos' && '["macos-15"]' || inputs.platforms == 'linux' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-2022", "macos-15"]') }}
+        os: ${{ fromJSON((github.ref == 'refs/heads/ReSpecII' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'ReSpecII')) && '["ubuntu-24.04"]' || inputs.platforms == 'windows' && '["windows-2022"]' || inputs.platforms == 'macos' && '["macos-15"]' || inputs.platforms == 'linux' && '["ubuntu-24.04"]' || '["ubuntu-24.04", "windows-2022", "macos-15"]') }}
     runs-on: ${{ matrix.os }}
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -182,7 +182,7 @@ jobs:
   # with HTTP 429).
   android:
     needs: changes
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android') && needs.changes.outputs.code == 'true'
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && !(github.ref == 'refs/heads/ReSpecII' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'ReSpecII')) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'android') && needs.changes.outputs.code == 'true'
     runs-on: ubuntu-24.04
     env:
       GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
@@ -259,7 +259,7 @@ jobs:
   # generator, as the players do.
   ios:
     needs: changes
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos') && needs.changes.outputs.code == 'true'
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && !(github.ref == 'refs/heads/ReSpecII' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'ReSpecII')) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos') && needs.changes.outputs.code == 'true'
     runs-on: macos-15
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -332,7 +332,7 @@ jobs:
   # nightly's players, and the nightly plays online with its x.y's releases (docs/specs/net.md
   # "Versions and updates").
   nightly:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly)
+    if: github.ref != 'refs/heads/ReSpecII' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.nightly))
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -369,7 +369,7 @@ jobs:
   # upload to, made once here so they don't race. A tag that already has a published release is
   # left alone (the run stops).
   draft:
-    if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.nightly && inputs.release_tag != '')
+    if: github.ref != 'refs/heads/ReSpecII' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.nightly && inputs.release_tag != ''))
     runs-on: ubuntu-24.04
     permissions:
       contents: write     # create the draft release
@@ -431,8 +431,8 @@ jobs:
   package:
     needs: [nightly, draft]
     if: >-
-      !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') && needs.nightly.result != 'failure' &&
-      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.nightly && inputs.platforms != 'android') ||
+      github.ref != 'refs/heads/ReSpecII' && !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') && needs.nightly.result != 'failure' &&
+      (github.ref != 'refs/heads/ReSpecII' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.nightly && inputs.platforms != 'android')) ||
        needs.nightly.outputs.build == 'true')
     strategy:
       fail-fast: false
