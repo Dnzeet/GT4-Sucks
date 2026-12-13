@@ -1,13 +1,16 @@
 # GT4 SpecII Revisited 0.9.7
 
-Gran Turismo 4 Spec II on GT4 Revisited, built from the ReSpecII branch and based on the NTSC Online Public Beta disc. Windows, Linux, and Android packages are included; the Android edition uses its own app identity and can be installed alongside GT4 Revisited.
+Gran Turismo 4 Spec II on GT4 Revisited, built from the ReSpecII branch and based on the NTSC Online Public Beta disc. This release includes the following changes since 0.2.1:
 
-- Racing: restore race credit payouts reliably, without duplicate payouts when race results are processed more than once
-- Rendering: guard malformed driver poses and skip invalid driver bind geometry that produced large broken polygons in license tests and other scenes
-- GT Auto and menus: improve rendering stability in animated service areas and fix dialog sizing and clipped purchase panels
-- Spec II settings: refresh settings when opened and persist changes with a working copy that saves correctly
-- Android: retain the GT4 SpecII Revisited launcher name and side-by-side application ID
-- Release packages: Windows x64, Linux x86_64, and signed Android arm64-v8a / x86_64; all native builds use GitHub Actions compiler caches
+- Race sound: map Spec II's renamed sound effects index and audio folders to GT4's loaders, restoring race effects such as shifts, tire skids, collisions, and interface sounds; retain the Spec II engine and music paths
+- Race HUD: read Spec II's race display layouts and use compatible fallback layouts when its executable tables are unavailable
+- Race rewards: apply race credit payouts reliably and only once, even if result handling is repeated
+- Rendering: validate driver animation and skinning data; keep the bind pose when skinning data is malformed and omit invalid bind geometry that produced large spikes in license tests and other scenes
+- Spec II settings: persist changes and reload saved settings when the settings page opens
+- Menus: show the full car information dialog and avoid clipping its content
+- Online identity: brand Discord presence and join details for GT4 SpecII Revisited, and use the SpecII relay host at gtmods.site
+- Android: use the GT4 SpecII Revisited launcher name and a separate application ID, so it installs alongside GT4 Revisited
+- Release packages: Windows x64, Linux x86_64, and signed Android arm64-v8a / x86_64, built by GitHub Actions with compiler caches
 
 # GT4 SpecII Revisited 0.2.1
 
