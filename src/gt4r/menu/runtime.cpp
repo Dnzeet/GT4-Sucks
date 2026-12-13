@@ -4,6 +4,7 @@
 #include "gt4r/photo/film.h"
 
 #include "gt4r/menu/game_network.h"
+#include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/race_natives.h"
 
 #include "gt4r/menu/game_settings.h"
@@ -1035,6 +1036,8 @@ void Runtime::open_page(const std::shared_ptr<LiveWidget>& page, bool replace, s
     if (replace)
         while (!pages_.empty()) close_page(pages_.back());
     if (std::find(pages_.begin(), pages_.end(), page) != pages_.end()) return;
+    if (project_ && project_->name() == "gtmode" && page->name == "SpecIISettingRoot")
+        if (const std::shared_ptr<GameNatives> n = natives_of(*this)) n->refresh_option3();
     // Spec II's BuyCarDialog packs its ten spec rows, balance panel, and buttons into a
     // 386-unit VBox, while their combined requested height is 406. The box clips its last
     // 20 units, hiding the purchase buttons. Give this dialog the remaining screen space.

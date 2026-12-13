@@ -423,12 +423,12 @@ Value GameNatives::make_option3() {
         option3_state = std::make_shared<GameState>();
         option3_state->options = state().options;
         option3 = build_option(*option3_state, option3_state);
-    } else if (option3_state) {
-        // A settings page can be opened again after saving or canceling. Start that visit
-        // from the current canonical preferences instead of the previous visit's stale copy.
-        option3_state->options = state().options;
     }
     return object_value(option3);
+}
+
+void GameNatives::refresh_option3() {
+    if (option3_state) option3_state->options = state().options;
 }
 
 Value GameNatives::copy_option() {

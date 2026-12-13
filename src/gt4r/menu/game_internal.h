@@ -275,6 +275,7 @@ struct GameNatives {
     script::Value make_sound();
     script::Value make_option();
     script::Value make_option3();
+    void refresh_option3();
     // MGame.getOption: a copy of the options; setOption: a copy made the game's options and applied.
     script::Value copy_option();
     void commit_option(const script::Value& from);
