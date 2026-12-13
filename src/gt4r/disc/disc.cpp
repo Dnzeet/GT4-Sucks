@@ -175,6 +175,11 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
             alias(f, "sound_gt/sound/", "sound/");
             alias(f, "sound_gt/spu/", "music/");
             alias(f, "sound_gt/ads/", "bgm/");
+            // Spec II renamed GT4's effect index (gt4se.inf) to se.inf. The banks
+            // and the index contents are otherwise in the expected format; without
+            // this alias music streams and engine notes work, but every named race
+            // effect (skids, shifts, collisions, UI sounds) fails its lookup.
+            alias(f, "sound_gt/sound/se.inf", "sound/gt4se.inf");
         }
         for (ImageFile& f : aliases)
             if (seen.insert(f.path).second) files.push_back(std::move(f));
