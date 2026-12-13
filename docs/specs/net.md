@@ -548,11 +548,11 @@ race, the game's other menus) the Join waits until one of those is up. When the 
 through the URL scheme `discord-<application id>`: registered for the user when the status starts (Windows: the user's
 registry classes; Linux: a `.desktop` handler), declared in the macOS bundle's `Info.plist`.
 
-Join links (the engine's `net/join_link.*`; its docs/dev/ONLINE.md "Join links"): `gt4r://join/ABCD-2345` opens the game
+Join links (the engine's `net/join_link.*`; its docs/dev/ONLINE.md "Join links"): `gt4specii://join/ABCD-2345` opens the game
 joining that session, as `--join` does, through the player's own relay server (`?server=<host:port>`: through that one
-for this session only). `main.cpp` sets the scheme and the local port (`net::set_join_link_config({"gt4r", 47628})`)
+for this session only). `main.cpp` sets the scheme and the local port (`net::set_join_link_config({"gt4specii", 47628})`)
 before anything reads the command line. On a desktop run (not scripted) `Presence::startup` registers the scheme for the
-user (Windows: the user's registry classes, running the game with the link as its argument; Linux: `gt4r-join.desktop`,
+user (Windows: the user's registry classes, running the game with the link as its argument; Linux: a `gt4specii-join.desktop`,
 made the handler with `xdg-mime`; macOS: the bundle's `Info.plist`) whether or not the status is on, and listens on
 127.0.0.1:47628. A copy started with a link offers it there first and ends when the running copy takes it, so a link
 never starts a second copy; macOS gives the running copy the link itself (an `SDL_EVENT_DROP_FILE` the app passes on).

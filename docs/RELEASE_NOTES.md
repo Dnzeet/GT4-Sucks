@@ -26,7 +26,7 @@ Your own Gran Turismo mode events and championships, an Event creator, sparks an
 - Mod cars: lighting and reflection per material (`[material.<name>]`), and a body made in a 3D program (a plain glTF) is lit like Gran Turismo 4's own cars, in the colors it was made with
 - Mod cars: a `.glb` body's own `LOD 0` / `LOD 1` / `LOD 2` levels, or simpler levels made as it loads (Settings > Display > Generate LODs for mod cars, off by default); detailed mod cars load faster with far less memory (thanks @keylimesoda)
 - Texture compression (Settings > Display, off by default): large mod textures in a quarter of the memory (thanks @keylimesoda)
-- Join links: `gt4r://join/<code>` opens Online battle and joins that session, from a browser, a chat or a Discord bot's page, on computers and Android (thanks @sxdot):
+- Join links: `gt4specii://join/<code>` opens Online battle and joins that session, from a browser, a chat or a Discord bot's page, on computers and Android (thanks @sxdot):
   - The game starts if it isn't running; a game already running takes the link (asking first if it is in another session)
   - `?server=host:port` joins through that relay server for this session only, after asking
 - Races: particles as GT4 and Prologue make them (thanks @gtpdz):
