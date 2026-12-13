@@ -307,7 +307,7 @@ private:
             gt3r::Vfs* vfs = app.vfs();
             config.list = [vfs](const std::string& folder) { return vfs->list_dir(folder); };
             Disc* disc = app.disc();
-            if (disc) config.program_image = [disc] { return disc->program_image(); };
+            if (disc) config.program_image = [disc] { return disc->program_image(); }, config.specii = disc->info().specii;
             if (disc) config.region = disc->info().region, config.product = disc->info().product; // (Prologue: "jp", its units, PS and kgfm)
             config.data_dir = app.save_dir();
             config.console_card = !card_.empty(); // (GT4R_MENU card=: the original's card pages)

@@ -108,7 +108,9 @@ Program Program::from_core(std::shared_ptr<const gt3r::CoreImage> core, bool pro
         return p;
     }
     if (specii_disc) {
-        p.issue_ = "Spec II's MIPS executable is loaded, but its game runtime is not implemented yet";
+        // Let the game and races start on Revisited's GT4 baseline while the Spec II table locations are mapped.
+        p.known_ = p.ours_ = true;
+        p.issue_ = "Spec II's MIPS executable is loaded; GT4 baseline tables are used until Spec II's own tables are mapped";
         return p;
     }
     p.known_ = p.ours_ = true;

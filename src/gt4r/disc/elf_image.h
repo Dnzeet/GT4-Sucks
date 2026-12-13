@@ -1,6 +1,7 @@
 #pragma once
 
 #include "disc/core_image.h"
+#include "gt4r/base/types.h"
 
 namespace gt4r {
 
