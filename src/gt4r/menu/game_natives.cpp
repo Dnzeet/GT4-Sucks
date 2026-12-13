@@ -938,8 +938,11 @@ g.method("menuRef", [s](Vm&, const Value&, Args a) {
     // Credits: kept as a number, given to the scripts as the money text ("10,000"; "--" for
     // none, 0x42E6B8; Japan's: 100 times, "1,000,000"). No cap: the scripts keep their own.
     g.property("money", [s, r] { return text(money_text(s->money, money_factor(*r))); }, [s](const Value& v) { s->money = v.kind == Kind::Int ? s64(v.i) : s64(v.as_float()); });
-    g.method("incMoney", [s](Vm&, const Value&, Args a) {
-        s->money += a.empty() ? 0 : a[0].kind == Kind::Int ? s64(a[0].i) : s64(a[0].as_float());
+    g.method("incMoney", [s, r](Vm&, const Value&, Args a) {
+        const s64 delta = a.empty() ? 0 : a[0].kind == Kind::Int ? s64(a[0].i) : s64(a[0].as_float());
+        const s64 before = s->money;
+        s->money += delta;
+        r->note("MGame.incMoney(" + std::to_string(delta) + "): " + std::to_string(before) + " -> " + std::to_string(s->money));
         return Value{};
     });
     g.method("setMoneyZero", [s](Vm&, const Value&, Args) {

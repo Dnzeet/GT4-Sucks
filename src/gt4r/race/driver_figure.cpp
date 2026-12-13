@@ -2,7 +2,9 @@
 
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/formats/model/mdls.h"
+#include "base/log.h"
 
+#include <cmath>
 #include <cstring>
 
 namespace gt4r::race {
@@ -146,10 +148,27 @@ void DriverFigure::skin() {
     palette_ = palette;
     posed_.resize(models_.parts_.size());
     meshes_.resize(models_.parts_.size());
+    rejected_.resize(models_.parts_.size(), false);
     for (size_t i = 0; i < models_.parts_.size(); ++i) {
         const DriverPart& p = models_.parts_[i];
-        if (!p.skinned || p.node >= 0 || !models_.models_[i]) continue;
+        if (!p.skinned || p.node >= 0 || !models_.models_[i] || rejected_[i]) continue;
         models_.bound_[i].pose(palette, meshes_[i]);
+        // A broken skeleton/bone matrix can send just a few vertices hundreds of metres away. The
+        // resulting triangles cover the camera (seen with the Spec II B-8 license car). Driver
+        // geometry is in car-local metres, so reject non-finite or implausibly distant poses and
+        // omit that one part for the rest of this figure's lifetime.
+        bool valid = true;
+        for (const gt3r::scene::Mesh& mesh : meshes_[i])
+            for (const gt3r::scene::Vertex& vertex : mesh.vertices)
+                for (float coordinate : vertex.pos)
+                    valid = valid && std::isfinite(coordinate) && std::abs(coordinate) <= 8.0f;
+        if (!valid) {
+            rejected_[i] = true;
+            meshes_[i].clear();
+            posed_[i].reset();
+            LOG_WARN("Driver figure: rejected an out-of-range skinned pose");
+            continue;
+        }
         if (!posed_[i]) posed_[i] = std::make_unique<render::GpuModel>(models_.ctx_, *models_.models_[i]);
         if (!posed_[i]->update_geometry(meshes_[i])) posed_[i].reset(), palette_.clear();
     }
@@ -160,6 +179,7 @@ void DriverFigure::add_items(std::vector<render::DrawItem>& items, const render:
         const DriverPart& p = models_.parts_[i];
         if (!models_.models_[i]) continue;
         if (p.skinned && p.node < 0) {
+            if (i < rejected_.size() && rejected_[i]) continue;
             if (i < posed_.size() && posed_[i]) items.push_back({posed_[i].get(), body, 0});
             continue;
         }
@@ -167,6 +187,9 @@ void DriverFigure::add_items(std::vector<render::DrawItem>& items, const render:
         if (p.skinned) // by the bone's palette matrix: its vertices are the stored pose's
             for (const mdls::Bone& b : models_.bones_)
                 if (b.name == posture::kNodeNames[p.node]) at = at * b.inverse_bind;
+        if (p.skinned && (!std::isfinite(at.m[12]) || !std::isfinite(at.m[13]) || !std::isfinite(at.m[14]) ||
+                          std::abs(at.m[12]) > 8.0f || std::abs(at.m[13]) > 8.0f || std::abs(at.m[14]) > 8.0f))
+            continue;
         items.push_back({models_.models_[i].get(), body * at, 0});
     }
 }

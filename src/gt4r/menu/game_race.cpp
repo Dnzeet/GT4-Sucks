@@ -777,6 +777,8 @@ s64 Runtime::race_finished(const RaceResult& r) {
         if (day.type == 4) s.race_session.license_day = day;
     } else if (!sequence_day && (r.kind != RaceResult::Kind::License || day.type == 4))
         s.put_day(day);
+    note("race result " + race + ": place " + std::to_string(place + 1) + ", prize " + std::to_string(prize) +
+         ", credits " + std::to_string(s.money));
     return prize;
 }
 
