@@ -733,7 +733,7 @@ jobs:
           alias=$(keytool -list -keystore "$RUNNER_TEMP/gt4r-release.jks" -storepass "$GT4R_KEYSTORE_PASSWORD" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')
           if [ -z "$alias" ]; then echo "::error::the Android release keystore has no private key entry"; exit 1; fi
           ccache -z
-          GT4R_KEYSTORE="$RUNNER_TEMP/gt4r-release.jks" GT4_KEY_ALIAS="$alias" ./gradlew --no-daemon assembleRelease -PcompilerLauncher=ccache
+          GT4R_KEYSTORE="$RUNNER_TEMP/gt4r-release.jks" GT4R_KEY_ALIAS="$alias" ./gradlew --no-daemon assembleRelease -PcompilerLauncher=ccache
           ccache -s
       - name: Compiler cache (save)
         if: always() && github.ref == 'refs/heads/ReSpecII' && steps.ccache.outputs.cache-hit != 'true'
