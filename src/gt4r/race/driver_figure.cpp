@@ -179,11 +179,7 @@ void DriverFigure::add_items(std::vector<render::DrawItem>& items, const render:
         const DriverPart& p = models_.parts_[i];
         if (!models_.models_[i]) continue;
         if (p.skinned && p.node < 0) {
-            if (i < rejected_.size() && rejected_[i]) {
-                // Keep the driver's stored bind pose visible if just its animated pose is bad.
-                items.push_back({models_.models_[i].get(), body, 0});
-                continue;
-            }
+            if (i < rejected_.size() && rejected_[i]) continue;
             if (i < posed_.size() && posed_[i]) items.push_back({posed_[i].get(), body, 0});
             continue;
         }
