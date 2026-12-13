@@ -67,9 +67,20 @@ TEST(vm_runs_v7_loads) {
     code.push_back(variable_load);
     I member_load;
     member_load.op = Op::MemberLoad, member_load.symbols = {"toString"}, member_load.line = 1;
-    code.insert(code.end(), {member_load, in(Op::Call, 0), in(Op::Eval), in(Op::Assign), in(Op::Pop), in(Op::SetState, 0)});
-    vm.run(block(4, std::move(code)));
+    code.insert(code.end(), {member_load, in(Op::Call, 0), in(Op::Eval), in(Op::Assign), in(Op::Pop)});
+    // A multi-part MemberLoad path uses its name components and discards the final qualified name.
+    code.insert(code.end(), {module({"inner"}), module({"deep"}), in(Op::StaticDefine, "value"), name(4, "value"),
+                             in(Op::IntConst, 9), in(Op::Assign), in(Op::Pop), in(Op::SetState, 0), in(Op::SetState, 0),
+                             in(Op::StaticDefine, "deepRendered"), name(5, "deepRendered")});
+    I inner_load = in(Op::VariableLoad, 6);
+    inner_load.symbols = {"inner", "inner"};
+    code.push_back(inner_load);
+    I nested_member;
+    nested_member.op = Op::MemberLoad, nested_member.symbols = {"deep", "value", "deep::value"}, nested_member.line = 1;
+    code.insert(code.end(), {nested_member, in(Op::Assign), in(Op::Pop), in(Op::SetState, 0)});
+    vm.run(block(7, std::move(code)));
     CHECK(vm.lookup("demo::rendered").as_string() == "42");
+    CHECK(vm.lookup("demo::deepRendered").i == 9);
 
     I source_file;
     source_file.op = Op::SourceFile, source_file.text = "specii_source.ad", source_file.line = 1;

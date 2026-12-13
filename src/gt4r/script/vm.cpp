@@ -1065,10 +1065,14 @@ Vm::Step Vm::execute(Task& t, Frame& f) {
                 push_attribute(in.text, false);
                 break;
             }
-            case Op::MemberLoad:
-                if (in.symbols.size() != 1) fail(f, pc, "member path is not supported");
-                push_attribute(in.symbols[0], true);
+            case Op::MemberLoad: {
+                if (in.symbols.empty()) fail(f, pc, "member path is empty");
+                // A single symbol is a member name. Longer paths end with the fully qualified
+                // name, like VariablePush; the preceding names are the member chain.
+                const size_t parts = in.symbols.size() == 1 ? 1 : in.symbols.size() - 1;
+                for (size_t i = 0; i < parts; ++i) push_attribute(in.symbols[i], true);
                 break;
+            }
             case Op::SourceFile:
                 f.source = in.text;
                 break;
