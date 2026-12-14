@@ -41,6 +41,7 @@
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/save_editor.h"
+#include "gt4r/net/protocol.h"
 #include "gt4r/race/drive_camera.h"
 #include "gt4r/save/host_files.h"
 #include "gt4r/script/vm.h"
@@ -136,7 +137,7 @@ struct CustomRace {
         if (const std::string v = get("place"); !v.empty()) place = std::atoi(v.c_str());
         car = parse(get("car"));
         opponents.clear();
-        const int n = std::clamp(std::atoi(get("opponents").c_str()), 0, gt3r::kMaxFieldCars - 1);
+        const int n = std::clamp(std::atoi(get("opponents").c_str()), 0, gt3r::net::kMaxRaceCars - 1);
         for (int k = 1; k <= n; ++k) opponents.push_back(parse(cfg.get(section, "opponent" + std::to_string(k)).value_or("")));
     }
     void write(gt3r::IniDocument& cfg, const std::string& section) const {
@@ -529,7 +530,7 @@ private:
                         if (!line_data.empty())
                             for (const gt3r::course::AiLine& line : gt3r::course::AiLines::parse(line_data).lines)
                                 has_line = has_line || !line.points.empty();
-                        n = has_line ? gt3r::kMaxFieldCars : std::min(grid, 8);
+                        n = has_line ? gt3r::net::kMaxRaceCars : std::min(grid, 8);
                     }
                 }
         } catch (const std::exception& e) {
@@ -545,7 +546,7 @@ private:
                 n = 1;
             }
         }
-        return fields_[course] = std::clamp(n, 1, gt3r::kMaxFieldCars);
+        return fields_[course] = std::clamp(n, 1, gt3r::net::kMaxRaceCars);
     }
     void fit_field() {
         const int most = field_size(custom_.course) - 1;
