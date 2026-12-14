@@ -172,11 +172,11 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   are kept in, such as one a sync app (Syncthing, a cloud drive) keeps the same on your other devices (a new one gets a copy of
   what it does not have; nothing is written over; on Android any folder the system's folder picker offers, kept through its
   app); the server of the races over the
-  internet (`gt3r.gameversions.com` until you choose another, or none); what opens at the start; the data
+  internet (`gtmods.site` until you choose another, or none); what opens at the start; the data
   folder; the log of this session and of the one before (`gt4r.log`, `gt4r.prev.log` in the data folder: an uncaught error or
   a crash is its last line; your name is taken out of the paths); the version. *Updates*: *Check for updates* at startup
   (the default) or only when asked; at startup it asks the internet server (none when you chose none), and *Check now* asks that
-  one or else `gt3r.gameversions.com`. When a newer release exists, or online races need a newer one, a window over the home
+  one or else `gtmods.site`. When a newer release exists, or online races need a newer one, a window over the home
   screen or the title says so once per release, with *Download update*, *Later* and *Release notes*; playing on this
   machine and over the local network is never blocked. When a launcher that installs and updates the game started it
   (`RECOMPLAUNCHER=1`, as RecompLauncher sets), the launcher brings the updates: the check (*Online version check* there)
@@ -503,10 +503,11 @@ race each other, and the European, Japanese, Simplified Chinese and Traditional 
 (their cars handle differently). A modified copy, or a release the game has not been tested with, meets only the same files.
 Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where it was opened.
 
-1. The first page connects. *Create a session* and *Join with a code* go through a relay server, for players who are not
-   on one network: the first time, the server's name is offered to confirm or change, and nothing is sent to any server
-   before that. *Host by address* opens a lobby on the local network (UDP port 47634, or one of the next three); *Join by
-   address* takes the host's address. Lobbies found on the local network are listed below the relay server: Cross joins one.
+1. The first page connects. *Create a session* and *Join with a code* go through the relay server for players who are not
+   on one network. *Browse internet lobbies* is the second option: it scans the SpecII directory and lets you select a
+   public lobby to join. The relay server defaults to `gtmods.site`; the lobby directory uses UDP port 47632, separate
+   from the relay's UDP port 47631. *Host by address* opens a lobby on the local network (UDP port 47634, or one of the
+   next three); *Join by address* takes the host's address. Lobbies found on the local network are listed farther down.
 2. The lobby: the grid of players with their cars, whether they are ready and their round trip; the race rules; your car;
    and the session. The host chooses the course (every course of the disc, whatever your saved game has open), the laps,
    above which round trip two cars drive through each other, tire wear, the boost for the cars behind, the car rules (a
@@ -532,7 +533,7 @@ Copies of two versions of the game may not meet: the page says which must be upd
 
 ```
 [online]
-server =                 ; gt3r.gameversions.com while unset; empty: none (Settings > Disc & saves, or the lobby's first page)
+server =                 ; gtmods.site while unset; empty: none (Settings > Disc & saves, or the lobby's first page)
 port = 47634             ; the local network's (the next three are tried too)
 name = Player1           ; what the others see
 course = tsukuba         ; the host's

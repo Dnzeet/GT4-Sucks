@@ -24,6 +24,10 @@ if(NOT EXISTS ${GT3R_DIR}/CMakeLists.txt)
   message(FATAL_ERROR "engine/gt3r is missing. Run: git submodule update --init")
 endif()
 
+# SpecII adds a game-specific internet-lobby browser row to the shared lobby start page. Keep
+# that small engine integration patch in this repository so ReSpecII builds remain self-contained.
+include(cmake/ApplyGt3rOnlineLobbyBrowser.cmake)
+
 if(IOS)
   # iPhone and iPad (docs/BUILDING.md "iOS"), as GT3 Revisited builds them: the warnings are the flags below, not Xcode's iOS
   # defaults on top (-Wshorten-64-to-32); libtool's note on every file that compiles to nothing on iOS (src/xr without GT3R_XR,
