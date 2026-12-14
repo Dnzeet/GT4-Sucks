@@ -955,6 +955,26 @@ private:
                     map_notice = true;
                     break;
                 }
+        // Spec II's map notice leaves its FBox at the primitive 32x36 size and its label at
+        // 16x20 after changing the label's value. The retail scripts expect those boxes to be
+        // resized for the new text; without that, every word wraps into a separate line and
+        // only a small patch of the yellow callout sits behind it. Give the notice a readable
+        // panel and let the label use its padded inner area. Keep the script's placement, only
+        // shifting it when the wider panel would run off the map.
+        const LiveWidget* notice_parent = live.parent_widget();
+        const bool map_notice_box = map_notice && live.name == "Notice";
+        const bool map_notice_label = map_notice && live.name == "label" && notice_parent && notice_parent->name == "Notice";
+        if (map_notice_box) {
+            constexpr float notice_w = 256, notice_h = 120;
+            at.x = std::clamp(at.x, 4.0f, 640.0f - notice_w - 4.0f);
+            at.y = std::clamp(at.y, 4.0f, 480.0f - notice_h - 4.0f);
+            at.w = notice_w;
+            at.h = notice_h;
+        } else if (map_notice_label) {
+            constexpr float padding = 10;
+            at = {parent.x + padding, parent.y + padding, std::max(0.0f, parent.w - padding * 2),
+                  std::max(0.0f, parent.h - padding * 2)};
+        }
         float widget_opacity = std::clamp(w.number("opacity", 1), 0.0f, 1.0f);
         if (page_ == "TopRoot" && live.name == "NoticeBase") widget_opacity = 0.92f;
         opacity *= widget_opacity;
