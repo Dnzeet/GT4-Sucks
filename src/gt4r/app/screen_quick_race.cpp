@@ -30,9 +30,10 @@
 #include "gt4r/app/car_picker.h"
 #include "gt4r/app/page.h"
 
-#include "app/online_pickers.h"
-
 #include "base/log.h"
+#include "formats/course/ai_lines.h"
+#include "formats/course/course_file.h"
+#include "formats/course/road.h"
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/formats/db/race_labels.h"
 #include "gt4r/menu/game.h"
@@ -518,7 +519,19 @@ private:
         if (const auto it = fields_.find(course); it != fields_.end()) return it->second;
         int n = 0;
         try {
-            if (app_.vfs()) n = gt3r::course_field_size(*app_.vfs(), course);
+            if (app_.vfs())
+                if (const std::optional<Bytes> file = app_.vfs()->read(gt3r::course_file_path(*app_.vfs(), course))) {
+                    const gt3r::course::CourseFile parsed = gt3r::course::CourseFile::parse(*file);
+                    const int grid = int(gt3r::course::Road::parse(parsed.section(*file, gt3r::course::kSlotRoad)).grid.size());
+                    if (grid > 0) {
+                        const gt3r::ByteSpan line_data = parsed.section(*file, gt3r::course::kSlotAiLines);
+                        bool has_line = false;
+                        if (!line_data.empty())
+                            for (const gt3r::course::AiLine& line : gt3r::course::AiLines::parse(line_data).lines)
+                                has_line = has_line || !line.points.empty();
+                        n = has_line ? gt3r::kMaxFieldCars : std::min(grid, 8);
+                    }
+                }
         } catch (const std::exception& e) {
             LOG_WARN("Quick race: the course's field: %s", e.what());
         }
