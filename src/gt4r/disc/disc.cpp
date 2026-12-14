@@ -170,6 +170,10 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
             for (int i = 0; i < 4; ++i) {
                 const std::string n = std::to_string(i);
                 alias(f, "carsound/normal" + n + "/", "sound/normal" + n + "/");
+                // Spec II names these exhaust banks "exhN"; the GT4 loader requests
+                // "normalN". Without this alias, every affected car silently loses its
+                // exhaust layer while its engine bank still loads.
+                alias(f, "carsound/exh" + n + "/", "sound/normal" + n + "/");
                 alias(f, "carsound/turbo" + n + "/", "sound/turbo" + n + "/");
             }
             alias(f, "sound_gt/sound/", "sound/");
