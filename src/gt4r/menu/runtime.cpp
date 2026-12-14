@@ -1046,6 +1046,16 @@ void Runtime::open_page(const std::shared_ptr<LiveWidget>& page, bool replace, s
             pane->set_property("h", Value::number(410));
             if (const std::shared_ptr<LiveWidget> box = pane->child("VBox")) box->set_property("h", Value::number(410));
         }
+    // ConfirmDialog's message face is only 50 units high even though its message panel has
+    // 82 units available. Long Spec II notices were therefore vertically squeezed to fit
+    // that undersized face. Use the panel's inner area so wrapped text remains readable.
+    if (page->name == "ConfirmDialog")
+        if (const std::shared_ptr<LiveWidget> dialog = page->child("Dialog"))
+            if (const std::shared_ptr<LiveWidget> message = dialog->child("Message"))
+                if (const std::shared_ptr<LiveWidget> text = message->child("message")) {
+                    text->set_property("y", Value::number(4));
+                    text->set_property("h", Value::number(74));
+                }
     pages_.push_back(page);
     autosave_due_ = true;
     note("page " + page->name);

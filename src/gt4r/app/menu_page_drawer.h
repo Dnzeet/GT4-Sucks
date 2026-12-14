@@ -944,7 +944,20 @@ private:
         Rect at = parent;
         if (const std::optional<Rect> g = w.rect("geometry")) at = {parent.x + g->x, parent.y + g->y, g->w, g->h};
         const Rect base_at = at;
-        opacity *= std::clamp(w.number("opacity", 1), 0.0f, 1.0f);
+        // GT Mode's map notices use the same yellow callout treatment as the original game.
+        // The Spec II layout sets NoticeBase to 10% opacity, which makes the background
+        // effectively disappear over the busy map. Keep the notice readable and tint its
+        // frame/nozzle to the game's yellow.
+        bool map_notice = false;
+        if (page_ == "TopRoot")
+            for (const LiveWidget* up = &live; up; up = up->parent_widget())
+                if (up->name == "NoticeBase") {
+                    map_notice = true;
+                    break;
+                }
+        float widget_opacity = std::clamp(w.number("opacity", 1), 0.0f, 1.0f);
+        if (page_ == "TopRoot" && live.name == "NoticeBase") widget_opacity = 0.92f;
+        opacity *= widget_opacity;
         if (opacity <= 0) return;
         // A widget made larger (a move actor's, a list's chosen row) grows about its middle.
         if (const float sx = w.number("sx", 1), sy = w.number("sy", 1); sx != 1 || sy != 1)
@@ -966,6 +979,8 @@ private:
         } restore{m_, outer};
         if (boxes) boxes->push_back({&live, menu::cut(clip, bounds(at)), live.weak_from_this()});
         std::vector<Rgba> colors = w.colors("color");
+        if (map_notice && (t == "FrameImageFace" || t == "ImageFace") && (live.name == "bg" || live.name == "nozzle"))
+            colors = {Rgba{255, 218, 72, 255}};
         if (colored && w.has("alpha")) {
             if (colors.empty()) colors.push_back(Rgba{});
             for (Rgba& c : colors) c.a = u8(std::lround(own_alpha * 255));
