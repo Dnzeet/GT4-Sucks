@@ -495,7 +495,7 @@ page. The lobby directory and the relay are separate services (UDP 47632 and 476
 
 ### Versions and updates
 
-This game's version is its own (`project(GT4Revisited VERSION x.y.z)`, `gt4r_version.h`; `net::this_version()`), not the
+This game's version is its own (`project(GT4SpecIIRevisited VERSION x.y.z)`, `gt4r_version.h`; `net::this_version()`), not the
 shared engine's. The update check (`net/version_check.*`, `app/updates.*`) asks the relay server which versions of **this
 game** it announces:
 
@@ -518,11 +518,10 @@ game** it announces:
   check counts them as their x.y.z, and older than that release: the notice shows once the relay's latest is x.y.z or
   newer. Nightly builds are the next patch version ([BUILDING.md](../BUILDING.md) "Nightly builds"), so the relay's latest,
   always a release, tells their players when that release is out and never tells a release's players about a nightly.
-- **The dialog**, drawn by the app over any screen, as the engine's: *Update available* ("GT4 Revisited x.y.z is
-  available. You have a.b.c.") or *Update required to play online* ("Online play needs GT4 Revisited x.y.z or newer. You
-  have a.b.c. Offline play is not affected."); *Download update* (this platform's package: `gt4r-macos-arm64.zip`,
-  `gt4r-windows-x64.zip`, `gt4r-linux-x86_64.tar.gz`, `gt4r-android.apk` in place of the page's `{asset}`; the VR builds their own:
-  `gt4r-windows-x64-vr.zip`, `gt4r-quest.apk`, `gt4r-linux-arm64-vr.AppImage`), *Later*, *Release notes*. At
+- **The dialog**, drawn by the app over any screen, as the engine's: *Update available* ("GT4 SpecII Revisited x.y.z is
+  available. You have a.b.c.") or *Update required to play online* ("Online play needs GT4 SpecII Revisited x.y.z or newer. You
+  have a.b.c. Offline play is not affected."); *Download update* (this platform's package: `gt4r-specii-windows-x64.zip`,
+  `gt4r-specii-linux-x86_64.tar.gz` or `gt4r-specii-android.apk` in place of the page's `{asset}`), *Later*, *Release notes*. At
   startup it shows once per release over the home screen or the game's title (Arcade's `TopRoot`); Later remembers the
   release.
 - **Enforcement**: every request of our online session to the relay carries the same game tag (`net::name_the_game`: the

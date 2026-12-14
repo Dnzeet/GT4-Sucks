@@ -1,6 +1,6 @@
-# Playing GT4 Revisited
+# Playing GT4 SpecII Revisited
 
-GT4 Revisited runs Gran Turismo 4 from your own disc image. This page says how to start, how to
+GT4 SpecII Revisited runs Gran Turismo 4 from your own disc image. This page says how to start, how to
 play, what works and what does not yet. It describes the US disc (SCUS-97328); the European (SCES-51719), Japanese
 (SCPS-17001), Korean (SCKA-30001), Simplified Chinese (SCCS-60002) and Traditional Chinese (SCAJ-30007) discs and the
 Japanese (SCPS-15055) and Traditional Chinese (SCAJ-20066) Prologue discs start the same way. The European disc asks for its language (English,
@@ -23,7 +23,7 @@ language, and the options' Language changes it.
    the next launch goes straight there. `gt4r <disc image>` starts with that disc.
 3. Your saved games, options and replays are kept in the app's data folder (on macOS
    `~/Library/Application Support/GT4Revisited/GT4Revisited/`; on iOS the app's Documents, in the Files app On My
-   iPhone › GT4 Revisited; a `portable.ini` beside the program
+   iPhone › GT4 SpecII Revisited; a `portable.ini` beside the program
    keeps them beside it: on macOS in the folder that holds `gt4r.app`, not inside the app, which would break its
    signature; `GT4R_DATA_DIR` names another folder, and a launcher that keeps a folder for the game names it in
    `RECOMPLAUNCHER_DATA`, which comes before a `portable.ini`). The game saves itself after every race and purchase (Options,
@@ -31,7 +31,7 @@ language, and the options' Language changes it.
    **Saved games** (the home screen, the title's *Save Game*, Prologue's *Save* and *Load*) lists them: play one, start a
    new one beside the others, delete one, *Export to PS2* (a memory card image the original loads) and *Import from a PS2
    memory card image*.
-4. GT4 Revisited's own menu, the home screen, is underneath the game: press **Select** on the title (on a keyboard Tab),
+4. GT4 SpecII Revisited's own menu, the home screen, is underneath the game: press **Select** on the title (on a keyboard Tab),
    or click or tap the **GT4R menu** button beside it. The button and Select do the same on Gran Turismo mode's map. Leaving
    saves the game first, as it saves itself (Options, Miscellaneous, Autosave). (On Prologue's board, while a sign has the
    focus Select is the board's and the button is hidden: Triangle first goes back to its menu.) The button is drawn as the
@@ -481,7 +481,7 @@ named as the car: the mod `mods/wheels_<disc>/`, one file per car, `<rim>_stock`
 The button then reads *Remove wheels from shop* and takes them out again (a car wearing them keeps them in the save).
 
 **Your music.** MP3, FLAC, WAV and Ogg Vorbis files in the music folder (by default `music/` in the data folder, any
-depth; on Android the Files app shows it as *GT4 Revisited > music*) play as race songs. Settings > Audio > *Race songs*:
+depth; on Android the Files app shows it as *GT4 SpecII Revisited > music*) play as race songs. Settings > Audio > *Race songs*:
 the game's music list (the jukebox's, on Gran Turismo mode's map), *Your songs*, or *Both, mixed* (shuffled, each song
 drawn from both lists by how many each has left in its round; in order, one of each in turn). The order or shuffle is the
 game's list's own (the jukebox's play mode), for yours too. *Your songs' list* checks songs on and off; songs added to the

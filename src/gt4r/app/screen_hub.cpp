@@ -61,7 +61,7 @@ std::unique_ptr<Screen> make_courses_screen(App& app) {
     });
 }
 
-// The home screen, GT4 Revisited's own menu (developer_ false): the game, Quick race, Online battle, its saves, the settings, the controls, the mods, the
+// The home screen, GT4 SpecII Revisited's own menu (developer_ false): the game, Quick race, Online battle, its saves, the settings, the controls, the mods, the
 // save editor, the disc library, Quit; Developer tools (developer_ true): the disc's cars, courses and
 // menu pages, the asset browser and a race set up by hand.
 class HubScreen : public Screen {
@@ -181,7 +181,7 @@ private:
             items_.push_back({"Discs...", "", "Your disc library: switch to another disc, or add one.", 25});
             items_.push_back({"Developer tools", "", "Viewers for the disc's cars, courses, menu pages and files, and a race set up by hand.", 23});
 #if !defined(SDL_PLATFORM_IOS) // (iOS apps do not quit themselves: the app switcher closes them)
-            items_.push_back({"Quit", "", "Leave GT4 Revisited.", 4});
+            items_.push_back({"Quit", "", "Leave GT4 SpecII Revisited.", 4});
 #endif
             return;
         }

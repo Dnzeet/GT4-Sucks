@@ -133,7 +133,7 @@ std::string user_data_dir() {
         return dir;
     }
 #if defined(SDL_PLATFORM_IOS)
-    // iOS: the app's Documents, which the Files app and Finder show as GT4 Revisited (Info-iOS.plist's UIFileSharingEnabled):
+    // iOS: the app's Documents, which the Files app and Finder show as GT4 SpecII Revisited (Info-iOS.plist's UIFileSharingEnabled):
     // the disc image and mods go in, pictures, replays and saves come out. SDL_GetPrefPath's Library folder is hidden from both.
     if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) return docs;
 #endif

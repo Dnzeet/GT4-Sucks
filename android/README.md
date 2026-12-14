@@ -1,9 +1,9 @@
 # Android build
 
 On the `ReSpecII` branch, the release app is named **GT4 SpecII Revisited** and uses application ID
-`org.gt4revisited.gt4r.specii`; it installs beside GT4 Revisited with separate saves and settings.
+`org.gt4revisited.gt4r.specii`; it installs beside the separate GT4 Revisited app with separate saves and settings.
 
-GT4 Revisited for Android phones and tablets: one APK for arm64-v8a and x86_64, Android 7.0
+GT4 SpecII Revisited for Android phones and tablets: one APK for arm64-v8a and x86_64, Android 7.0
 (API 24) and later, with a Vulkan driver.
 
 Requirements: the Android SDK with NDK 27.0.12077973 (the version `app/build.gradle` pins) and
@@ -118,7 +118,7 @@ for another checkout), arm64 only, `-DGT3R_XR=ON`, the Khronos OpenXR loader pac
 (`org.khronos.openxr:openxr_loader_for_android`) and the headset's manifest (`app/src/quest/AndroidManifest.xml`: the VR
 launcher categories, head tracking, the OpenXR broker, optional hand tracking so a Bluetooth controller can start it). The APK
 is `app/build/outputs/apk/debug/app-quest-debug.apk`, with the phone app's application id (`assembleRelease -Pquest`:
-`app-quest-release.apk`, signed as the phone APK is; a release carries it as `gt4r-quest.apk`). It is tested the way the phone app
+`app-quest-release.apk`, signed as the phone APK is; Quest packages are not included in the SpecII release). It is tested the way the phone app
 is (`files/args.txt`, above); the engine's docs/dev/VR.md "Testing" has the headset's own steps (keeping it awake without
 wearing it, its screenshots, its frame rate in logcat).
 

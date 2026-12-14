@@ -1,6 +1,19 @@
+# GT4 SpecII Revisited 0.9.8
+
+SpecII build updates since 0.9.7, including community reported fixes and the new clutch / H-pattern shifter support.
+
+- **Sound:** raise quiet Spec II engine banks and fix race sound level mapping for cars whose effects or engines were inaudible or too quiet
+- **Used cars:** preserve the Spec II purchase result from the game script so used cars can be bought successfully
+- **GT Mode text:** fit dialogs to their text, keep selected home map callouts inside the orange/yellow panel, and correct their highlighted layout
+- **Online races:** place “Browse internet lobbies” directly below “Create a session” in Online Battle; select an active public lobby and join it through its relay
+- **Clutch and H-pattern shifter:** bind a clutch pedal and individual reverse / gear gates; simulate clutch engagement, use the clutch for manual shifts, and show the clutch pedal in race HUDs, including Prologue
+- **Controller fixes:** keep H-pattern inputs assigned to the correct player in split-screen and preserve normal button behavior for the reverse gate
+- **Builds:** publish Windows x64, Linux x86_64, and signed Android arm64-v8a / x86_64 packages from GitHub Actions using compiler caches
+- **Project identity:** use “GT4 SpecII Revisited” in the app, version notices, documentation, and release metadata; existing user data folders and Android package identity are retained
+
 # GT4 SpecII Revisited 0.9.7
 
-Gran Turismo 4 Spec II on GT4 Revisited, built from the ReSpecII branch and based on the NTSC Online Public Beta disc. This release includes the following changes since 0.2.1:
+Gran Turismo 4 Spec II on GT4 SpecII Revisited, built from the ReSpecII branch and based on the NTSC Online Public Beta disc. This release includes the following changes since 0.2.1:
 
 - Race sound: map Spec II's renamed sound effects index and audio folders to GT4's loaders, restoring race effects such as shifts, tire skids, collisions, and interface sounds; retain the Spec II engine and music paths
 - Race HUD: read Spec II's race display layouts and use compatible fallback layouts when its executable tables are unavailable
@@ -11,18 +24,18 @@ Gran Turismo 4 Spec II on GT4 Revisited, built from the ReSpecII branch and base
 - Online identity: brand Discord presence and join details for GT4 SpecII Revisited, and use the SpecII relay host at gtmods.site
 - Internet lobbies: browse and join public relay lobbies from Online Battle; hosts publish the track and player roster, and the host reports each racer's current place and lap to the website lobby feed
 - Lobby directory: publish active SpecII relay sessions to the website API, with lobby counts, player names, track details, and `gt4specii://` join links
-- Android: use the GT4 SpecII Revisited launcher name and a separate application ID, so it installs alongside GT4 Revisited
+- Android: use the GT4 SpecII Revisited launcher name and a separate application ID, so it installs alongside the separate GT4 Revisited app
 - Release packages: Windows x64, Linux x86_64, and signed Android arm64-v8a / x86_64, built by GitHub Actions with compiler caches
 
 # GT4 SpecII Revisited 0.2.1
 
-Gran Turismo 4 Spec II on GT4 Revisited 0.2.1. This release is built from the ReSpecII branch and is based on the NTSC Online Public Beta disc. The Android edition installs alongside GT4 Revisited and keeps its own saves and settings.
+Gran Turismo 4 Spec II on GT4 SpecII Revisited 0.2.1. This release is built from the ReSpecII branch and is based on the NTSC Online Public Beta disc. The Android edition installs alongside the separate GT4 Revisited app and keeps its own saves and settings.
 
 - Windows x64, Linux x86_64, and Android arm64-v8a / x86_64 release packages
 - Android launcher label: GT4 SpecII Revisited; separate application ID: `org.gt4revisited.gt4r.specii`
 - Spec II gameplay, menus, event data, and Online Beta support included from the ReSpecII branch
 
-# GT4 Revisited 0.2.1
+# GT4 SpecII Revisited 0.2.1
 
 Your own Gran Turismo mode events and championships, an Event creator, sparks and fallen leaves, the cars drawn and reflected as GT4 draws them, join links, much lighter detailed mod cars and many fixes, on GT3 Revisited 0.9.6's engine. How to start: [PLAYING.md](PLAYING.md).
 
@@ -97,7 +110,7 @@ Your own Gran Turismo mode events and championships, an Event creator, sparks an
 
 ### From GT3 Revisited's engine (0.9.6)
 
-The engine changes that reach GT4 Revisited:
+The engine changes that reach GT4 SpecII Revisited:
 
 - Automatic car detail (Original, High, Full) by the lens, handing slow frames to the dynamic resolution. By @gtpdz ([GT3 Revisited #679](https://github.com/matt-pulsipher/GT3-revisited/pull/679), [#680](https://github.com/matt-pulsipher/GT3-revisited/pull/680), [#709](https://github.com/matt-pulsipher/GT3-revisited/pull/709))
 - Dynamic resolution steps down on devices whose slow frames never wait in present (an Adreno 650 tablet now holds 60 fps). By @gtpdz ([GT3 Revisited #690](https://github.com/matt-pulsipher/GT3-revisited/pull/690))
@@ -116,7 +129,7 @@ The engine changes that reach GT4 Revisited:
 - SDL 3.4.22: no crash when the default sound output changes. By Matthew Pulsipher ([GT3 Revisited #672](https://github.com/matt-pulsipher/GT3-revisited/pull/672))
 - Android: the log names the sound device's setup. By @JeffVc06 ([GT3 Revisited #677](https://github.com/matt-pulsipher/GT3-revisited/pull/677))
 
-# GT4 Revisited 0.2.0
+# GT4 SpecII Revisited 0.2.0
 
 Online races by region, a Discord Join button, your own race cameras, the Chinese releases and Prologue's Replay Theater, on GT3 Revisited 0.9.5's engine. How to start: [PLAYING.md](PLAYING.md).
 
@@ -157,7 +170,7 @@ Online races by region, a Discord Join button, your own race cameras, the Chines
 
 ### From GT3 Revisited's engine (0.9.5)
 
-The engine changes that reach GT4 Revisited:
+The engine changes that reach GT4 SpecII Revisited:
 
 - Discord Join button and invites, and `--host` / `--join <code>`. By Matthew Pulsipher ([GT3 Revisited #665](https://github.com/matt-pulsipher/GT3-revisited/pull/665), [#667](https://github.com/matt-pulsipher/GT3-revisited/pull/667))
 - Camera creator: a Roof anchor seated by each car's own shape. By Matthew Pulsipher ([GT3 Revisited #664](https://github.com/matt-pulsipher/GT3-revisited/pull/664))
@@ -168,7 +181,7 @@ The engine changes that reach GT4 Revisited:
 - Triggers on gas and brake press from their first 2 %. By Matthew Pulsipher ([GT3 Revisited #647](https://github.com/matt-pulsipher/GT3-revisited/pull/647))
 - Touch race display: corner blocks stop moving at a rounding hair. By Matthew Pulsipher ([GT3 Revisited #644](https://github.com/matt-pulsipher/GT3-revisited/pull/644))
 
-# GT4 Revisited 0.1.5
+# GT4 SpecII Revisited 0.1.5
 
 Replays rebuilt, a free photo mode, faster race loads and fixes from testers' reports, on GT3 Revisited 0.9.4's engine. How to start: [PLAYING.md](PLAYING.md).
 
@@ -200,7 +213,7 @@ Replays rebuilt, a free photo mode, faster race loads and fixes from testers' re
 
 ### From GT3 Revisited's engine (0.9.4)
 
-The engine changes that reach GT4 Revisited:
+The engine changes that reach GT4 SpecII Revisited:
 
 - PCSX2 texture pack ZIPs: replacement folders recognized, PCSX2's `textures` folder installs its packs, packs found in a wrapper folder. By @sxdot and Matthew Pulsipher ([GT3 Revisited #616](https://github.com/matt-pulsipher/GT3-revisited/pull/616), [#618](https://github.com/matt-pulsipher/GT3-revisited/pull/618), [#619](https://github.com/matt-pulsipher/GT3-revisited/pull/619))
 - Car database: a car's stock wheels exported to the wheel shop, and exported disc rims loaded back as mod rims. By Matthew Pulsipher ([GT3 Revisited #621](https://github.com/matt-pulsipher/GT3-revisited/pull/621), [#626](https://github.com/matt-pulsipher/GT3-revisited/pull/626))
@@ -208,7 +221,7 @@ The engine changes that reach GT4 Revisited:
 - Touch driving controls: the top row's buttons a full gap apart. By Matthew Pulsipher ([GT3 Revisited #622](https://github.com/matt-pulsipher/GT3-revisited/pull/622))
 - Guard band: a triangle's vertices clipped in the order of their positions, so two passes over the same triangles are cut alike. By Matthew Pulsipher ([GT3 Revisited #629](https://github.com/matt-pulsipher/GT3-revisited/pull/629))
 
-# GT4 Revisited 0.1.4
+# GT4 SpecII Revisited 0.1.4
 
 Fixes from testers' reports, on GT3 Revisited 0.9.3's engine. How to start: [PLAYING.md](PLAYING.md).
 
@@ -229,11 +242,11 @@ Fixes from testers' reports, on GT3 Revisited 0.9.3's engine. How to start: [PLA
 - Europe: a saved game keeps its language, and Options' Language no longer leaves a black screen
 - DualSense: the throttle trigger's buzz holds steady near the grip limit instead of kicking the trigger, with its own strength slider under Controls
 - Android: the game tells the system each frame's work, so it can raise the CPU clocks when frames run late
-- Discord: Settings > Disc & saves > *Show what you're playing* (desktop) shows "Playing GT4 Revisited"
+- Discord: Settings > Disc & saves > *Show what you're playing* (desktop) shows "Playing GT4 SpecII Revisited"
 
 ### From GT3 Revisited's engine (0.9.3)
 
-The engine changes that reach GT4 Revisited:
+The engine changes that reach GT4 SpecII Revisited:
 
 - PCSX2 texture packs: pictures recognized by their PCSX2 names, and packs loaded on demand. By Matthew Pulsipher and @sxdot ([GT3 Revisited #605](https://github.com/matt-pulsipher/GT3-revisited/pull/605), [#608](https://github.com/matt-pulsipher/GT3-revisited/pull/608))
 - Throttle trigger: a held, lighter buzz and its strength setting. By Matthew Pulsipher ([GT3 Revisited #610](https://github.com/matt-pulsipher/GT3-revisited/pull/610))
@@ -242,7 +255,7 @@ The engine changes that reach GT4 Revisited:
 - Faster frames: the last picture is copied only when a draw reads it, and with MSAA on the post passes draw straight into the final picture. By @takamorita ([GT3 Revisited #601](https://github.com/matt-pulsipher/GT3-revisited/pull/601), [#602](https://github.com/matt-pulsipher/GT3-revisited/pull/602))
 - PAL discs: the status bar's day counter stays in place while a popup opens. By Matthew Pulsipher ([GT3 Revisited #606](https://github.com/matt-pulsipher/GT3-revisited/pull/606))
 
-# GT4 Revisited 0.1.3
+# GT4 SpecII Revisited 0.1.3
 
 Fixes from testers' reports, on GT3 Revisited's engine (0.9.2 and the changes after it). How to start: [PLAYING.md](PLAYING.md).
 
@@ -267,14 +280,14 @@ Fixes from testers' reports, on GT3 Revisited's engine (0.9.2 and the changes af
 
 ### From GT3 Revisited's engine (the changes after 0.9.2)
 
-The engine changes that reach GT4 Revisited:
+The engine changes that reach GT4 SpecII Revisited:
 
 - Car models: an option that draws parts made with culling off from both sides, which the wing stays use. By Matthew Pulsipher ([GT3 Revisited #582](https://github.com/matt-pulsipher/GT3-revisited/pull/582))
 - With anisotropic filtering on, long thin textures such as guard rails no longer go dark in a band when seen nearly end-on. By @gtpdz ([GT3 Revisited #594](https://github.com/matt-pulsipher/GT3-revisited/pull/594))
 - With MSAA on, the cars' reflections no longer flicker on some phones and tablets (Adreno 650). By @gtpdz ([GT3 Revisited #590](https://github.com/matt-pulsipher/GT3-revisited/pull/590))
 - Cars on some phones and tablets (Adreno 650, Vulkan) no longer show wrong shading across whole triangles and patchy reflections. By @gtpdz ([GT3 Revisited #596](https://github.com/matt-pulsipher/GT3-revisited/pull/596))
 
-# GT4 Revisited 0.1.2
+# GT4 SpecII Revisited 0.1.2
 
 Fixes from testers' reports, on GT3 Revisited 0.9.2's engine. How to start: [PLAYING.md](PLAYING.md).
 
@@ -302,12 +315,12 @@ Fixes from testers' reports, on GT3 Revisited 0.9.2's engine. How to start: [PLA
 
 ### From GT3 Revisited's engine (0.9.2 and the changes after it)
 
-The engine changes that reach GT4 Revisited:
+The engine changes that reach GT4 SpecII Revisited:
 
 - With vsync on, a key you let go no longer reads as pressed for a frame now and then. By @apex-late ([GT3 Revisited #573](https://github.com/matt-pulsipher/GT3-revisited/pull/573))
 - Touch controls: a place in the driving layout for an extra button, which the NOS button uses. By Matthew Pulsipher ([GT3 Revisited #572](https://github.com/matt-pulsipher/GT3-revisited/pull/572))
 
-# GT4 Revisited 0.1.1
+# GT4 SpecII Revisited 0.1.1
 
 Fixes from testers' reports, on GT3 Revisited 0.9.2's engine. How to start: [PLAYING.md](PLAYING.md).
 
@@ -340,7 +353,7 @@ Fixes from testers' reports, on GT3 Revisited 0.9.2's engine. How to start: [PLA
 
 ### From GT3 Revisited's engine (0.9.0 to 0.9.2, and the changes after it)
 
-The engine changes that reach GT4 Revisited:
+The engine changes that reach GT4 SpecII Revisited:
 
 - Opponents in mod cars sit on the mod car's own wheel sizes and track (under a mod body they had the donor car's). By Matthew Pulsipher ([GT3 Revisited #564](https://github.com/matt-pulsipher/GT3-revisited/pull/564))
 - Fades between pages end in black, with no faint picture of the page being left while the next one loads. By Takayoshi Kawamorita (@takamorita, [GT3 Revisited #558](https://github.com/matt-pulsipher/GT3-revisited/pull/558))
@@ -349,7 +362,7 @@ The engine changes that reach GT4 Revisited:
 - Mods: a .zip whose names are not in UTF-8 (Windows' compressed folders, older archivers) installs, and a mod archive's error ends the install with its message instead of closing the program. By Matthew Pulsipher ([GT3 Revisited #544](https://github.com/matt-pulsipher/GT3-revisited/pull/544))
 - Loading: copies of a texture share their texels, and their content hash is made once and faster. Part of the race-load work by Takayoshi Kawamorita (@takamorita, [GT3 Revisited #532](https://github.com/matt-pulsipher/GT3-revisited/pull/532))
 
-# GT4 Revisited 0.1.0
+# GT4 SpecII Revisited 0.1.0
 
 The first release. Gran Turismo 4 played from a disc image of your own copy, on GT3 Revisited's
 engine. Nothing from the game is included. How to start: [PLAYING.md](PLAYING.md).
@@ -376,7 +389,7 @@ engine. Nothing from the game is included. How to start: [PLAYING.md](PLAYING.md
 - Replay effects and extra views as options
 - Mouse and touch on the game's own pages; on-screen controls with a layout editor
 - Quick loading pages (or the original's, in Settings)
-- GT4 Revisited's own menu from the title: Select, or the GT4R menu button beside it (beside Gran Turismo mode's map too)
+- GT4 SpecII Revisited's own menu from the title: Select, or the GT4R menu button beside it (beside Gran Turismo mode's map too)
 
 Discs: Gran Turismo 4 US (SCUS-97328, v1.01), Europe (SCES-51719, v1.00) and Japan (SCPS-17001, v1.05), and Gran
 Turismo 4 Prologue (Japan, SCPS-15055).

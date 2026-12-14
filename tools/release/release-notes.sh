@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints a version's release notes, the section of docs/RELEASE_NOTES.md headed
-# "# GT4 Revisited x.y.z" (or "# GT4 SpecII Revisited x.y.z" for a -specii tag):
+# "# GT4 SpecII Revisited x.y.z":
 #
 #   tools/release/release-notes.sh <tag> [<owner/repository>]
 #
@@ -12,11 +12,11 @@ tag=${1:?tag, e.g. v0.1.4} repo=${2:-}
 notes="$(dirname "$0")/../../docs/RELEASE_NOTES.md"
 
 version=${tag#v}
-head="# GT4 Revisited $version"
-case "$tag" in *-specii) version=${version%-specii}; head="# GT4 SpecII Revisited $version" ;; esac
+version=${version%-specii}
+head="# GT4 SpecII Revisited $version"
 awk -v head="$head" '
   $0 == head { on = 1; next }
-  on && /^# GT4 (SpecII )?Revisited / { exit }
+  on && /^# GT4 SpecII Revisited / { exit }
   on' "$notes" |
   sed -e '/./,$!d' | # (no blank lines before the first line)
   if [ -n "$repo" ]; then

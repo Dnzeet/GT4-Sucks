@@ -401,8 +401,8 @@ jobs:
             exit 0
           fi
           base=$(gh api "repos/$GH_REPO/contents/CMakeLists.txt?ref=$sha" -H 'Accept: application/vnd.github.raw' |
-                 sed -n -E 's/^project\(GT4Revisited VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
-          [ -n "$base" ] || { echo "::error::no project(GT4Revisited VERSION x.y.z) in CMakeLists.txt at $sha"; exit 1; }
+                 sed -n -E 's/^project\(GT4SpecIIRevisited VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p')
+          [ -n "$base" ] || { echo "::error::no project(GT4SpecIIRevisited VERSION x.y.z) in CMakeLists.txt at $sha"; exit 1; }
           version=$base
           if gh api "repos/$GH_REPO/git/ref/tags/v$base" > /dev/null 2>&1; then version="${base%.*}.$(( ${base##*.} + 1 ))"; fi
           suffix="-nightly.$(date -u +%Y%m%d)"
@@ -444,8 +444,7 @@ jobs:
             if [ "$draft" != "true" ]; then echo "::error::$TAG already has a published release; nothing changed"; exit 1; fi
             echo "draft release $TAG exists: the packages go to it"
           else
-            title="GT4 Revisited $TAG"
-            if [ "$GITHUB_REF" = refs/heads/ReSpecII ]; then title="GT4 SpecII Revisited ${TAG#v}"; fi
+            title="GT4 SpecII Revisited ${TAG#v}"
             if [ "$GITHUB_REF_TYPE" = tag ]; then
               gh release create "$TAG" --draft --verify-tag "${notes[@]}" --title "$title"
             else
@@ -1041,7 +1040,7 @@ jobs:
           else
             gh api "repos/$GH_REPO/git/refs" -f ref=refs/tags/nightly -f sha="$SHA" > /dev/null
           fi
-          title="GT4 Revisited nightly $NAME"
+          title="GT4 SpecII Revisited nightly $NAME"
           if gh release view nightly > /dev/null 2>&1; then
             gh release edit nightly --title "$title" --notes-file notes.md --prerelease --latest=false
             gh release upload nightly assets/* --clobber
