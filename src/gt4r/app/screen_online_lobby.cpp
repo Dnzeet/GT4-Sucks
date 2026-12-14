@@ -100,7 +100,14 @@ public:
     }
     gt3r::TouchLayout touch_layout() const override { return keyboard_open() ? gt3r::TouchLayout::None : gt3r::TouchLayout::Menu; }
     // Joining from Discord (app/presence.h).
-    std::optional<std::string> take_discord_join() override { return discord_status().take_join(); }
+    std::optional<std::string> take_discord_join() override {
+        if (!directory_join_.empty()) {
+            std::string join = std::move(directory_join_);
+            directory_join_.clear();
+            return join;
+        }
+        return discord_status().take_join();
+    }
 
 private:
     struct Page {
@@ -200,15 +207,7 @@ private:
         if (h) return;
         if (id >= 100 && id < 100 + int(internet_found_.size())) {
             const net::DirectoryLobby& l = internet_found_[size_t(id - 100)];
-            std::string error;
-            if (!net::lobby().session().join_code(l.relay, l.code, name_, roster_label(), roster_paint(), &error)) {
-                status("Cannot join: " + error, true);
-                return;
-            }
-            session_opened(false);
-            to_lobby(kJoinCode, false);
-            status("Looking for session " + rv::format_code(rv::normalize_code(l.code)) + "...", false);
-            remember();
+            directory_join_ = rv::join_secret(l.relay, l.code);
             return;
         }
         if (id == 110) return refresh_directory();
@@ -939,6 +938,7 @@ private:
     mutable std::vector<int> choices_;
     int garage_at_ = kDiscCar;
     bool ready_ = false, starting_ = false, code_written_ = false;
+    std::string directory_join_;
     float power_factor_ = 1;
     std::string power_name_ = "PS";
     int course_top_ = 0, course_pick_ = 0, rules_sel_ = 0, tires_sel_ = 0;
