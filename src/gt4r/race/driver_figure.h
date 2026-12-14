@@ -95,7 +95,6 @@ private:
     void skin(); // the skinned parts by the skeleton
     std::vector<std::unique_ptr<render::GpuModel>> posed_; // per part
     std::vector<std::vector<gt3r::scene::Mesh>> meshes_; // per part: its posed geometry
-    std::vector<bool> rejected_; // malformed skin pose: leave that part out rather than draw spikes
     mdls::Palette palette_; // the bones the posed geometry was made by (a pose that moves none: nothing to do)
 };
 
