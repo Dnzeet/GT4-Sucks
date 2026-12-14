@@ -55,7 +55,10 @@ Bytes encode_member(const Member& m, bool host) {
     if (m.choice) write_choice(w, *m.choice);
     // The host's tire rule after the rest (a reader that knows none stops before it): u8 'T', u16 the kinds allowed.
     if (host && m.limits.tires != kAllTires) w.u8_('T'), w.u16_(m.limits.tires);
-    if (host) w.u8_('P'), w.u8_(u8(std::clamp(m.player_limit, 2, kMaxLobbyPlayers)));
+    // Preserve the existing host record byte-for-byte at the default cap. Older builds read the
+    // end of the record as-is; only a non-default cap needs the optional extension.
+    const int player_limit = std::clamp(m.player_limit, 2, kMaxLobbyPlayers);
+    if (host && player_limit != kMaxLobbyPlayers) w.u8_('P'), w.u8_(u8(player_limit));
     return w.data;
 }
 
