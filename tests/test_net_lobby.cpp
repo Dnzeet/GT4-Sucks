@@ -228,7 +228,7 @@ TEST(net_lobby_host_leaves) {
     CHECK(!p.b.lobby.take_error().empty() && p.b.lobby.take_error().empty());
 }
 
-// A player joining while the others are past the matching page; the seventh, whom the pages have no place for; one the host
+// A player joining while the others are past the matching page; the seventeenth, over the lobby limit; one the host
 // removes; two of one name.
 TEST(net_lobby_comers) {
     Session::set_advertise_lan(false);
@@ -257,10 +257,12 @@ TEST(net_lobby_comers) {
     CHECK(pump(all, [&] { return guests[1]->lobby.all_connected(); }));
     CHECK(host.lobby.name(1) == "Bob" && host.lobby.name(2) == "Bob (2)" && guests[1]->lobby.name(2) == "Bob (2)");
     for (const char* n : {"Cid", "Dee", "Eve", "Fay"}) join(n);
-    CHECK(pump(all, [&] { return host.lobby.count() == 6 && guests[5]->lobby.closed(); }, 12000));
-    CHECK(guests[5]->lobby.take_error().find("full") != std::string::npos && !guests[4]->lobby.closed());
+    while (all.size() < size_t(net::kMaxLobbyPlayers)) join("Guest");
+    join("Too many");
+    CHECK(pump(all, [&] { return host.lobby.count() == net::kMaxLobbyPlayers && guests.back()->lobby.closed(); }, 12000));
+    CHECK(guests.back()->lobby.take_error().find("full") != std::string::npos && !guests[guests.size() - 2]->lobby.closed());
     host.session.kick(host.lobby.id_of(1));
-    CHECK(pump(all, [&] { return guests[0]->lobby.closed() && host.lobby.count() == 5 && guests[1]->lobby.count() == 5; }));
+    CHECK(pump(all, [&] { return guests[0]->lobby.closed() && host.lobby.count() == net::kMaxLobbyPlayers - 1 && guests[1]->lobby.count() == net::kMaxLobbyPlayers - 1; }));
     CHECK(guests[0]->lobby.take_error().find("emoved by the host") != std::string::npos);
     CHECK(host.lobby.name(1) == "Bob");
 }
