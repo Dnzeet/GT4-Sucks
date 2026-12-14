@@ -339,7 +339,7 @@ private:
             const int count = host ? cpu_count_ : int(l.session().settings().cpu.size());
             const int limit = host ? cpu_limit() : count;
             r = gt3r::lobby_row_of(kCpuCars, host ? "CPU cars" : "CPU lineup",
-                                   std::to_string(count) + " / " + std::to_string(std::max(count, limit)), host, host && limit > 0,
+                                   std::to_string(count) + " / " + std::to_string(std::max(count, limit)), true, host && limit > 0,
                                    host ? "{Left/Right}: set count   {Cross}: choose CPU cars" : "{Cross}: view the host's CPU lineup");
             r.opens = true;
             break;
