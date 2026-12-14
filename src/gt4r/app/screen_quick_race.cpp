@@ -30,6 +30,8 @@
 #include "gt4r/app/car_picker.h"
 #include "gt4r/app/page.h"
 
+#include "app/online_pickers.h"
+
 #include "base/log.h"
 #include "gt4r/formats/db/race_events.h"
 #include "gt4r/formats/db/race_labels.h"
@@ -133,7 +135,7 @@ struct CustomRace {
         if (const std::string v = get("place"); !v.empty()) place = std::atoi(v.c_str());
         car = parse(get("car"));
         opponents.clear();
-        const int n = std::clamp(std::atoi(get("opponents").c_str()), 0, 63);
+        const int n = std::clamp(std::atoi(get("opponents").c_str()), 0, gt3r::kMaxFieldCars - 1);
         for (int k = 1; k <= n; ++k) opponents.push_back(parse(cfg.get(section, "opponent" + std::to_string(k)).value_or("")));
     }
     void write(gt3r::IniDocument& cfg, const std::string& section) const {
@@ -510,19 +512,27 @@ private:
             if (e.kind == Kind::Arcade && e.course == label) return e.course_name;
         return label;
     }
-    // The course's most cars (MCourseData.GetMaxCarNum: COURSE +0x11), the player's included.
+    // The course's supported field size (up to 32 on tracks with a usable racing line), the player's included.
     int field_size(const std::string& course) {
         if (course.empty()) return 1;
         if (const auto it = fields_.find(course); it != fields_.end()) return it->second;
-        int n = 1;
+        int n = 0;
         try {
-            if (!probe_) probe_ = new_menus(app_);
-            script::Vm& vm = probe_->vm();
-            n = std::max(1, int(call(vm, "main::menu::MCourseData::GetMaxCarNum", {Value::string(course)}).as_float()));
+            if (app_.vfs()) n = gt3r::course_field_size(*app_.vfs(), course);
         } catch (const std::exception& e) {
             LOG_WARN("Quick race: the course's field: %s", e.what());
         }
-        return fields_[course] = n;
+        if (n <= 0) {
+            try {
+                if (!probe_) probe_ = new_menus(app_);
+                script::Vm& vm = probe_->vm();
+                n = std::max(1, int(call(vm, "main::menu::MCourseData::GetMaxCarNum", {Value::string(course)}).as_float()));
+            } catch (const std::exception& e) {
+                LOG_WARN("Quick race: the course's fallback field: %s", e.what());
+                n = 1;
+            }
+        }
+        return fields_[course] = std::clamp(n, 1, gt3r::kMaxFieldCars);
     }
     void fit_field() {
         const int most = field_size(custom_.course) - 1;

@@ -90,6 +90,8 @@ private:
         // The posed copies of its skinned sets, one per model motion (two motions of one set are
         // two copies in a picture).
         std::vector<std::unique_ptr<gt3r::render::GpuModel>> posed;
+        std::vector<bool> rejected_pose; // a skinned set with an impossible pose is omitted for this car
+        std::string posed_car;
         // Its own 3D view: the car drawn once a shown picture, at the render scale (MenuCars::draw).
         std::unique_ptr<gt3r::render::View3D> view;
         u64 drawn = 0; // the shown picture (shown_) it was last drawn in

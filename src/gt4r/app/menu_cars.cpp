@@ -536,8 +536,10 @@ void MenuCars::add_model_motions(Face& f, const menu::CarFaceSettings& s, const 
                               {0, mid - ends[0], -90},
                               {0, mid + ends[1], 90}};
     if (f.posed.size() < m.model_motions.size()) f.posed.resize(m.model_motions.size());
+    if (f.rejected_pose.size() < m.model_motions.size()) f.rejected_pose.resize(m.model_motions.size(), false);
     for (size_t e = 0; e < m.model_motions.size(); ++e) {
         const menu::CarMotion::ModelMotion& mm = m.model_motions[e];
+        if (f.rejected_pose[e]) continue;
         const int index = mm.set >= 0 && size_t(mm.set) < sets.size() ? mm.set : 0;
         const ModelSet* set = index < int(sets.size()) ? sets[size_t(index)] : nullptr;
         const menu::SkeletonMotion* motion = skeleton_motion(project, page, mm.path);
@@ -546,7 +548,8 @@ void MenuCars::add_model_motions(Face& f, const menu::CarFaceSettings& s, const 
         const float k = m.model_scale;
         // The motion's start: the car's matrix, the place, turned, scaled (flattened onto the
         // floor for a shadow).
-        const Mat4 start = car * render::translate({p.x, 0, p.z}) * render::rotate_y((mm.rot + p.yaw) * kDeg) * render::scale({k, mm.shadow ? 0.0f : k, k});
+        const Mat4 frame = car * render::translate({p.x, 0, p.z}) * render::rotate_y((mm.rot + p.yaw) * kDeg) * render::scale({k, k, k});
+        const Mat4 start = mm.shadow ? frame * render::scale({1, 0, 1}) : frame;
         const float t = m.clock.time(motion_frame_, motion->length(), motion->loop_start());
         const std::map<std::string, Mat4> nodes = motion->nodes(t, start);
         // A symbol named as a node: that model drawn there (the oil change's cart, careerPos).
@@ -562,6 +565,24 @@ void MenuCars::add_model_motions(Face& f, const menu::CarFaceSettings& s, const 
             const mdls::Palette pal = menu::palette(set->bones, nodes);
             std::vector<gt3r::scene::Mesh> meshes;
             mdls::pose(set->stored[size_t(set->skinned_model)].meshes, set->skin, pal, meshes);
+            // A malformed or unsupported bone transform can pull a few vertices hundreds of
+            // metres away from the mechanic/cloth's root. Those triangles then cover the GT Auto
+            // page (the same failure mode as the open-car driver guard). Posed coordinates are
+            // in world space; inspect them back in this model motion's local frame before upload.
+            const Mat4 to_local = render::inverse(frame);
+            bool valid = true;
+            for (const gt3r::scene::Mesh& mesh : meshes)
+                for (const gt3r::scene::Vertex& vertex : mesh.vertices) {
+                    const Vec3 local = to_local.transform_point({vertex.pos[0], vertex.pos[1], vertex.pos[2]});
+                    valid = valid && std::isfinite(local.x) && std::isfinite(local.y) && std::isfinite(local.z) && std::abs(local.x) <= 8.0f &&
+                            std::abs(local.y) <= 8.0f && std::abs(local.z) <= 8.0f;
+                }
+            if (!valid) {
+                f.rejected_pose[e] = true;
+                f.posed[e].reset();
+                LOG_WARN("Menu model motion %s: rejected an out-of-range skinned pose", mm.path.c_str());
+                continue;
+            }
             std::unique_ptr<render::GpuModel>& g = f.posed[e];
             if (!g) g = std::make_unique<render::GpuModel>(*app_.gpu(), *set->models[size_t(set->skinned_model)]);
             if (g->update_geometry(meshes)) {
@@ -759,6 +780,11 @@ void MenuCars::draw(const menu::LiveWidget& face, menu::Project* project, const 
     }
     f.widget = live.weak_from_this();
     f.car = key;
+    if (f.posed_car != key) {
+        f.posed_car = key;
+        f.rejected_pose.clear();
+        f.posed.clear();
+    }
     f.seen = true;
     menu::CarMotion& m = model->m;
     if (!model->first_picture) model->first_picture = m;
