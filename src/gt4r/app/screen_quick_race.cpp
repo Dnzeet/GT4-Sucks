@@ -46,7 +46,6 @@
 #include "gt4r/save/host_files.h"
 #include "gt4r/script/vm.h"
 
-#include "app/online_pickers.h"
 #include "app/text_keyboard.h"
 
 #include <algorithm>
@@ -519,7 +518,24 @@ private:
     int field_size(const std::string& course) {
         if (course.empty()) return 1;
         if (const auto it = fields_.find(course); it != fields_.end()) return it->second;
-        int n = app_.vfs() ? gt3r::course_field_size(*app_.vfs(), course) : 0;
+        int n = 0;
+        try {
+            if (app_.vfs())
+                if (const std::optional<Bytes> file = app_.vfs()->read(gt3r::course_file_path(*app_.vfs(), course))) {
+                    const gt3r::course::CourseFile parsed = gt3r::course::CourseFile::parse(*file);
+                    const int grid = int(gt3r::course::Road::parse(parsed.section(*file, gt3r::course::kSlotRoad)).grid.size());
+                    if (grid > 0) {
+                        const gt3r::ByteSpan line_data = parsed.section(*file, gt3r::course::kSlotAiLines);
+                        bool has_line = false;
+                        if (!line_data.empty())
+                            for (const gt3r::course::AiLine& line : gt3r::course::AiLines::parse(line_data).lines)
+                                has_line = has_line || !line.points.empty();
+                        n = has_line ? gt3r::net::kMaxRaceCars : std::min(grid, 8);
+                    }
+                }
+        } catch (const std::exception& e) {
+            LOG_WARN("Quick race: the course's field: %s", e.what());
+        }
         if (n <= 0) {
             try {
                 if (!probe_) probe_ = new_menus(app_);
