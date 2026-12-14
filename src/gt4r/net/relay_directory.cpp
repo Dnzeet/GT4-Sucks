@@ -71,10 +71,10 @@ void RelayDirectory::send_browse() {
 void RelayDirectory::publish(DirectoryLobby lobby) {
     lobby.code = rv::normalize_code(lobby.code);
     if (!rv::valid_code(lobby.code) || lobby.relay.empty() || lobby.disc.empty()) return;
-    if (lobby.players.size() > 6) lobby.players.resize(6);
+    if (lobby.players.size() > gt3r::net::kMaxPlayers) lobby.players.resize(gt3r::net::kMaxPlayers);
     lobby.positions.resize(lobby.players.size());
     lobby.laps.resize(lobby.players.size());
-    lobby.player_limit = std::clamp(lobby.player_limit, 1, 6);
+    lobby.player_limit = std::clamp(lobby.player_limit, 2, gt3r::net::kMaxPlayers);
     published_ = std::move(lobby);
     have_publish_ = true;
 
@@ -167,7 +167,8 @@ void RelayDirectory::receive() {
             lobby.player_limit = r.u8_();
             lobby.racing = r.u8_() != 0;
             lobby.disc = disc_filter_;
-            if (players < 0 || players > 6 || lobby.player_limit < 1 || lobby.player_limit > 6 || !rv::valid_code(lobby.code)) {
+            if (players < 0 || players > gt3r::net::kMaxPlayers || lobby.player_limit < 2 ||
+                lobby.player_limit > gt3r::net::kMaxPlayers || !rv::valid_code(lobby.code)) {
                 rows.clear();
                 break;
             }

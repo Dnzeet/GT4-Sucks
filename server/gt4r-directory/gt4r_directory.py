@@ -119,14 +119,14 @@ class Directory:
                 track = r.string(80).strip()
                 track_name = r.string(96).strip()
                 count = r.u8()
-                if count < 1 or count > 6:
+                if count < 1 or count > 16:
                     raise ValueError("invalid player count")
                 players = []
                 for _ in range(count):
                     players.append({"name": r.string(32).strip(), "position": r.u8(), "lap": r.u8()})
                 limit = r.u8()
                 racing = bool(r.u8())
-                if not relay or len(code) < 4 or len(code) > 16 or not disc or not 1 <= limit <= 6:
+                if not relay or len(code) < 4 or len(code) > 16 or not disc or not 2 <= limit <= 16:
                     raise ValueError("invalid lobby")
                 key = (relay, code)
                 now = time.time()

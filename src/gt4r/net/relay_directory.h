@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gt4r/base/types.h"
+#include "net/protocol.h"
 #include "net/socket.h"
 
 #include <string>
@@ -14,7 +15,7 @@ struct DirectoryLobby {
     std::string relay, code, name, disc, track, track_name;
     std::vector<std::string> players;
     std::vector<int> positions, laps; // 0 until known; positions are 1-based during a race
-    int player_limit = 6;
+    int player_limit = gt3r::net::kMaxPlayers;
     bool racing = false;
     bool operator==(const DirectoryLobby&) const = default;
 };

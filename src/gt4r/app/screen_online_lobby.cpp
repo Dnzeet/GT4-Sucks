@@ -69,6 +69,7 @@ public:
         limits_.tires = u16(number("allowed_tires", net::kAllTires) & net::kAllTires);
         rules_.tire_wear = number("tire_wear", 0) != 0;
         rules_.boost = std::clamp(number("boost", 0), 0, 2);
+        player_limit_ = std::clamp(number("player_limit", net::kMaxLobbyPlayers), 2, net::kMaxLobbyPlayers);
         choice_.label = cfg.get("online", "car").value_or(cars_ && !cars_->cars().empty() ? cars_->cars().front().label : std::string());
         choice_.paint = u8(std::clamp(number("paint", 0), 0, 127));
         choice_.automatic = cfg.get("online", "gearbox").value_or("at") != "mt";
@@ -104,7 +105,8 @@ public:
         const rv::Session& s = net::lobby().session();
         t.details = "Online battle";
         t.state = page() == kPageStart || !s.joined() ? "Finding a lobby" : s.is_host() ? "Hosting" : "Waiting for the race";
-        if (page() != kPageStart && s.joined()) t.party_size = int(s.players().size()), t.party_max = net::kMaxLobbyPlayers;
+        if (page() != kPageStart && s.joined())
+            t.party_size = int(s.players().size()), t.party_max = s.is_host() ? player_limit_ : net::lobby().host_member().player_limit;
         return true;
     }
     gt3r::TouchLayout touch_layout() const override { return keyboard_open() ? gt3r::TouchLayout::None : gt3r::TouchLayout::Menu; }
@@ -123,7 +125,7 @@ private:
         enum : int { Courses = kFirstSidePage, CarRules, Tires, InternetLobbies };
     };
     // Our rows of the lobby page.
-    enum Row { kWear, kBoost, kCarRules, kAllowedTires, kCar, kColor, kTires, kGearbox, kAsm, kTcs };
+    enum Row { kWear, kBoost, kPlayerLimit, kCarRules, kAllowedTires, kCar, kColor, kTires, kGearbox, kAsm, kTcs };
     // The car rules' page.
     enum RulesRow { kRPower, kRGarage, kRAnyCar, kRBack, kRRows };
     // The allowed tires' page: a row per kind, then these.
@@ -248,7 +250,7 @@ private:
             net::Discovery::Answer a;
             a.port = l.session().port(), a.name = l.name(0);
             a.disc = net::online_disc(app_.disc()->info()).value_or(rv::OnlineDisc{}).id;
-            a.players = l.count(), a.limit = net::kMaxLobbyPlayers, a.open = l.session().in_lobby();
+            a.players = l.count(), a.limit = l.host_member().player_limit, a.open = l.session().in_lobby();
             discovery_.poll(a);
         }
         publish_directory();
@@ -292,7 +294,7 @@ private:
         return u16(net::lobby().host() ? ghost_ms_ : net::lobby().host_member().rules.ghost_ping_ms);
     }
 
-    Layout lobby_layout() const override { return {{}, {kWear, kBoost, kCarRules, kAllowedTires}, {kCar, kColor, kTires, kGearbox, kAsm, kTcs}}; }
+    Layout lobby_layout() const override { return {{}, {kWear, kBoost, kPlayerLimit, kCarRules, kAllowedTires}, {kCar, kColor, kTires, kGearbox, kAsm, kTcs}}; }
 
     gt3r::LobbyRow lobby_row(int id) override {
         net::Lobby& l = net::lobby();
@@ -305,6 +307,12 @@ private:
         case kBoost:
             r = gt3r::lobby_row_of(kBoost, "Boost", kBoostNames[std::clamp(rules.boost, 0, 2)], host, host);
             break;
+        case kPlayerLimit: {
+            const int limit = host ? player_limit_ : l.host_member().player_limit;
+            r = gt3r::lobby_row_of(kPlayerLimit, "Player limit", std::to_string(limit) + " players", host, host,
+                                   host ? "Maximum human players, including you" : "Set by the host");
+            break;
+        }
         case kCarRules:
             r = gt3r::lobby_row_of(kCarRules, "Car rules", limits_text(host ? limits_ : l.host_member().limits), true, false,
                                    host ? "{Cross}: edit car rules" : "{Cross}: view car rules");
@@ -373,6 +381,18 @@ private:
             rules_.boost = std::clamp(rules_.boost + (h > 0 ? 1 : -1), 0, 2);
             settings_changed();
             break;
+        case kPlayerLimit: {
+            if (!host || !h) return;
+            static constexpr int limits[] = {2, 4, 6, 8, 10, 12, 14, 16};
+            constexpr int count = int(sizeof(limits) / sizeof(limits[0]));
+            const int* at = std::find(limits, limits + count, player_limit_);
+            int i = at == limits + count ? count - 1 : int(at - limits);
+            i = (i + (h > 0 ? 1 : count - 1)) % count;
+            player_limit_ = limits[i];
+            settings_changed();
+            remember();
+            break;
+        }
         case kCarRules:
             if (!cross) return;
             rules_sel_ = 0;
@@ -802,6 +822,7 @@ private:
         cfg.set("online", "allowed_tires", std::to_string(limits_.tires));
         cfg.set("online", "tire_wear", rules_.tire_wear ? "1" : "0");
         cfg.set("online", "boost", std::to_string(rules_.boost));
+        cfg.set("online", "player_limit", std::to_string(player_limit_));
         if (!choice_.garage) cfg.set("online", "car", choice_.label), cfg.set("online", "paint", std::to_string(choice_.paint));
         if (!choice_.garage) cfg.set("online", "tire", std::to_string(choice_.tire));
         cfg.set("online", "gearbox", choice_.automatic ? "at" : "mt");
@@ -882,7 +903,7 @@ private:
         const int sequence = ready_ || starting_ ? 8 : 2;
         l.change([&](net::Member& m) {
             m.choice = c, m.sequence = sequence;
-            if (host) m.rules = rules_, m.limits = limits_, m.course = course_label();
+            if (host) m.rules = rules_, m.limits = limits_, m.course = course_label(), m.player_limit = player_limit_;
         });
         publish_directory();
     }
@@ -908,7 +929,7 @@ private:
             if (course.label == listing.track || course.label == "_" + listing.track) { listing.track_name = course.name; break; }
         for (int i = 0; i < l.count(); ++i)
             if (!l.name(i).empty()) listing.players.push_back(l.name(i));
-        listing.player_limit = net::kMaxLobbyPlayers;
+        listing.player_limit = l.host_member().player_limit;
         listing.racing = l.racing();
         net::relay_directory().publish(std::move(listing));
         directory_published_ = true;
@@ -1042,6 +1063,7 @@ private:
     std::string directory_join_;
     float power_factor_ = 1;
     std::string power_name_ = "PS";
+    int player_limit_ = net::kMaxLobbyPlayers;
     int course_top_ = 0, course_pick_ = 0, rules_sel_ = 0, tires_sel_ = 0;
 };
 

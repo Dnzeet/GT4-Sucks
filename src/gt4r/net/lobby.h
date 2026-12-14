@@ -60,6 +60,7 @@ struct Member {
     bool closed = false;  // setGameClosed
     RaceRules rules;
     LobbyLimits limits;
+    int player_limit = kMaxLobbyPlayers; // host: humans including the host
     bool operator==(const Member& o) const;
 };
 // A block of at most 1 KB; nullopt for another version's or a malformed one.

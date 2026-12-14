@@ -55,6 +55,7 @@ Bytes encode_member(const Member& m, bool host) {
     if (m.choice) write_choice(w, *m.choice);
     // The host's tire rule after the rest (a reader that knows none stops before it): u8 'T', u16 the kinds allowed.
     if (host && m.limits.tires != kAllTires) w.u8_('T'), w.u16_(m.limits.tires);
+    if (host) w.u8_('P'), w.u8_(u8(std::clamp(m.player_limit, 2, kMaxLobbyPlayers)));
     return w.data;
 }
 
@@ -88,7 +89,11 @@ std::optional<Member> decode_member(ByteSpan data) {
     } else if (r.ok() && r.remaining() > 0) {
         next = r.u8_();
     }
-    if (next == 'T' && (flags & 1)) m.limits.tires = u16(r.u16_() & kAllTires);
+    if (next == 'T' && (flags & 1)) {
+        m.limits.tires = u16(r.u16_() & kAllTires);
+        next = r.remaining() ? r.u8_() : 0;
+    }
+    if (next == 'P' && (flags & 1)) m.player_limit = std::clamp<int>(r.u8_(), 2, kMaxLobbyPlayers);
     if (!r.ok()) return std::nullopt;
     return m;
 }
@@ -167,9 +172,9 @@ void Lobby::poll() {
     fetch_packages();
     if (!host()) return;
     // The host: no more players than the pages hold, none while the menus of this round are over.
-    while (count() > kMaxLobbyPlayers) {
+    while (count() > host_member().player_limit) {
         const u8 id = session_.players().back().id;
-        session_.kick(id, "the session is full");
+        session_.kick(id, "the host's player limit is full");
         if (session_.players().size() && session_.players().back().id == id) break; // (goes with its connection)
     }
     if (count() >= 2) alone_ = false;
