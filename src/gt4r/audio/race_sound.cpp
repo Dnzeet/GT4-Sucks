@@ -87,6 +87,10 @@ RaceSound::RaceSound(gt3r::Vfs& vfs, gt3r::VoiceMixer& mixer, SoundDriver& drive
     : vfs_(vfs), mixer_(mixer), driver_(driver), library_(std::move(library)), music_(std::move(music)), mix_(std::make_shared<RaceMix>()),
       specii_audio_(specii_audio) {
     mix_->tables = tables;
+    if (specii_audio_ && sound_log())
+        LOG_INFO("SpecII race sound tables: gains=%d mics=%d params=%d afterfire=%d engine_level=%.3f exhaust_level=%.3f", int(tables.found_gains),
+                 int(tables.found_mics), int(tables.found_params), int(tables.found_afterfire), double(tables.params.engine_level),
+                 double(tables.params.exhaust_level));
     reverb_before_ = mixer_.reverb_depth();
     fade(1.0f, kFadeIn);
     set_options(options_);
@@ -123,6 +127,7 @@ bool RaceSound::add_car(const std::string& label, const CarSoundFiles& files) {
     auto s = std::make_unique<CarSound>(vfs_, mixer_, &driver_, library_);
     s->set_mix(mix_);
     s->set_specii_audio(specii_audio_);
+    s->set_diagnostic_label(label);
     s->share_banks(banks_);
     const bool ok = s->load(files);
     if (!ok) LOG_WARN("Race sound: no engine sound for %s", label.c_str());
@@ -160,6 +165,8 @@ void RaceSound::set_course(ByteSpan crss, std::shared_ptr<const course::Runway> 
 void RaceSound::set_options(const RaceSoundOptions& o) {
     options_ = o;
     mix_->mode = o.mode;
+    if (specii_audio_ && sound_log()) LOG_INFO("SpecII race sound options: effects=%d volume=%d replay=%d replay_volume=%d mode=%d", int(o.effects_on), o.effects,
+                                               int(o.replay_effects_on), o.replay_effects, int(o.mode));
 }
 
 void RaceSound::fade(float target, float seconds) {
