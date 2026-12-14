@@ -133,7 +133,7 @@ void lift_quiet_specii_bank(gt3r::sound::EngineBank& bank) {
     const auto middle = levels.begin() + static_cast<std::ptrdiff_t>(levels.size() / 2);
     std::nth_element(levels.begin(), middle, levels.end());
     const s32 median = *middle;
-    constexpr s32 kQuietBankLimit = 4000, kReferenceLevel = 8000;
+    constexpr s32 kQuietBankLimit = 4000, kReferenceLevel = 24000;
     if (median <= 0 || median >= kQuietBankLimit) return;
     const float scale = float(kReferenceLevel) / float(median);
     for (gt3r::sound::EngineLayer& layer : bank.layers)
