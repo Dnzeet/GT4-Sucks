@@ -524,6 +524,9 @@ s64 Runtime::race_finished(const RaceResult& r) {
     bool sequence_day = false; // the day is the sequence's, put when it ends
     s64 prize = 0;
     std::vector<s64> payouts;
+    // If a previous result script skipped incMoney and another race starts
+    // before the sequence's normal end hook, finish its fallback payout here.
+    for (const s64 amount : s.race_session.paid_prizes_pending) s.money += amount;
     s.race_session.paid_prizes_pending.clear();
     switch (r.kind) {
     case RaceResult::Kind::Event: {
@@ -721,11 +724,10 @@ s64 Runtime::race_finished(const RaceResult& r) {
         day.code = d.code(kCourseTable, r.course);
         break;
     }
-    // The retail scripts normally call MGame.incMoney for each value written to QuickWork. Award
-    // here as well so modded result scripts that omit that call cannot lose race credits; the
-    // native consumes matching script calls above to keep the credit transaction exactly once.
+    // Let the result script's incMoney call apply the payout so its prize
+    // animation can run. A script that omits the call is handled when the race
+    // sequence ends (or another result starts).
     for (s64 amount : payouts) {
-        s.money += amount;
         s.race_session.paid_prizes_pending.push_back(amount);
     }
     // The course rankings (Gran Turismo 4's; Prologue keeps its own). A driven run (mode 0; a B-spec run's sequence inserts

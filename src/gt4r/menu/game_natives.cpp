@@ -943,8 +943,6 @@ g.method("menuRef", [s](Vm&, const Value&, Args a) {
         const auto pending = std::find(s->race_session.paid_prizes_pending.begin(), s->race_session.paid_prizes_pending.end(), delta);
         if (pending != s->race_session.paid_prizes_pending.end()) {
             s->race_session.paid_prizes_pending.erase(pending);
-            r->note("MGame.incMoney(" + std::to_string(delta) + "): race prize already credited");
-            return Value{};
         }
         const s64 before = s->money;
         s->money += delta;

@@ -4,6 +4,7 @@ SpecII build updates since 0.9.7, including community reported fixes and the new
 
 - **Sound:** raise quiet Spec II engine banks and fix race sound level mapping for cars whose effects or engines were inaudible or too quiet
 - **Used cars:** preserve the Spec II purchase result from the game script so used cars can be bought successfully
+- **Race prize animation:** let the result script animate credit payouts through `incMoney`; apply a fallback payout only when a modded result sequence omits that call
 - **GT Mode text:** fit dialogs to their text, keep selected home map callouts inside the orange/yellow panel, and correct their highlighted layout
 - **Online races:** place “Browse internet lobbies” directly below “Create a session” in Online Battle; select an active public lobby and join it through its relay
 - **Clutch and H-pattern shifter:** bind a clutch pedal and individual reverse / gear gates; simulate clutch engagement, use the clutch for manual shifts, and show the clutch pedal in race HUDs, including Prologue
