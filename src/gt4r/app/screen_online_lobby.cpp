@@ -200,7 +200,15 @@ private:
         if (h) return;
         if (id >= 100 && id < 100 + int(internet_found_.size())) {
             const net::DirectoryLobby& l = internet_found_[size_t(id - 100)];
-            join_through(l.relay, l.code);
+            std::string error;
+            if (!net::lobby().session().join_code(l.relay, l.code, name_, roster_label(), roster_paint(), &error)) {
+                status("Cannot join: " + error, true);
+                return;
+            }
+            session_opened(false);
+            to_lobby(kJoinCode, false);
+            status("Looking for session " + rv::format_code(rv::normalize_code(l.code)) + "...", false);
+            remember();
             return;
         }
         if (id == 110) return refresh_directory();
