@@ -187,6 +187,9 @@ TEST(vm_runs_a_block) {
          name(11, "list"), in(Op::Eval), in(Op::AttributePush, "push"), in(Op::Eval), in(Op::StringConst, "x"), in(Op::Call, 1), in(Op::Eval), in(Op::Pop),
          in(Op::StaticDefine, "first"), in(Op::StaticDefine, "second"),
          name(12, "first"), name(13, "second"), name(11, "list"), in(Op::Eval), in(Op::ListAssign, 2), in(Op::Pop),
+         // A scalar multi-assignment keeps the first returned value and clears the rest.
+         in(Op::StaticDefine, "scalar_first"), in(Op::StaticDefine, "scalar_second"),
+         name(14, "scalar_first"), name(15, "scalar_second"), in(Op::IntConst, 1), in(Op::ListAssign, 2), in(Op::Pop),
          in(Op::StringConst, "done\n"), in(Op::Print, 1), in(Op::Pop),
          // static half = 2.5 * 2
          in(Op::StaticDefine, "half"), name(0, "half"), num(2.5f), in(Op::IntConst, 2), in(Op::BinaryOperator, "*"), in(Op::Assign), in(Op::Pop),
@@ -199,6 +202,7 @@ TEST(vm_runs_a_block) {
     CHECK(vm.lookup("demo::text").as_string() == "a1b");
     CHECK(vm.lookup("demo::both").kind == script::Kind::Int && vm.lookup("demo::both").i == 0 && vm.lookup("demo::either").i == 7);
     CHECK(vm.lookup("demo::first").i == 5 && vm.lookup("demo::second").as_string() == "x");
+    CHECK(vm.lookup("demo::scalar_first").i == 1 && vm.lookup("demo::scalar_second").is_nil());
     CHECK(vm.attribute(vm.lookup("demo::p"), "y").i == 4 && vm.attribute(vm.lookup("demo::list"), "size").i == 2);
     CHECK(vm.lookup("main::demo::Point").kind == script::Kind::Module && vm.lookup("demo::nothing").is_nil());
     CHECK(vm.output.size() == 1 && vm.output[0] == "done\n");

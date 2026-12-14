@@ -1109,7 +1109,14 @@ Vm::Step Vm::execute(Task& t, Frame& f) {
                 for (u32 i = 0; i < in.value; ++i) {
                     const Value& to = st[st.size() - in.value + i];
                     if (to.kind != Kind::Reference) fail(f, pc, "assignment to a value");
-                    Value item = items ? (i < items->size() ? (*items)[i] : Value{}) : is_stub(v) ? v : Value{};
+                    // Spec II's BuyCarRoot destructures [result, debug_free] from its dialog opener,
+                    // which returns a scalar result. Keep that first result instead of dropping the
+                    // whole assignment; remaining targets have no value.
+                    Value item;
+                    if (items)
+                        item = i < items->size() ? (*items)[i] : Value{};
+                    else if (is_stub(v) || i == 0)
+                        item = v;
                     static_cast<Reference*>(to.p.get())->set(*this, item);
                 }
                 st.resize(st.size() - in.value);
