@@ -335,6 +335,7 @@ int car(Disc& disc, const Args& a) {
     if (a.size() < 3) return 0;
     audio::OfflineSound s;
     audio::CarSound sound(vfs, s.mixer());
+    sound.set_specii_audio(disc.info().specii);
     if (!sound.load(a[1])) {
         std::fprintf(stderr, "error: the car's engine sounds do not load\n");
         return 1;
@@ -353,7 +354,7 @@ int car(Disc& disc, const Args& a) {
 }
 
 int race_tables(Disc& disc) {
-    const audio::RaceSoundTables t = audio::RaceSoundTables::from_core(disc.read_program());
+    const audio::RaceSoundTables t = audio::RaceSoundTables::from_core(disc.read_program(), disc.info().specii);
     std::printf("gains %s, microphones %s, numbers %s\n", t.found_gains ? "found" : "not found", t.found_mics ? "found" : "not found",
                 t.found_params ? "found" : "not found");
     static const char* const kViews[] = {"in-car, its car", "in-car, others", "chase, its car", "chase, others", "other cameras"};
@@ -391,9 +392,10 @@ int pass_wav(Disc& disc, const Args& a) {
     audio::OfflineSound s;
     auto library = std::make_shared<audio::SoundLibrary>(vfs);
     auto mix = std::make_shared<audio::RaceMix>();
-    mix->tables = audio::RaceSoundTables::from_core(disc.read_program());
+    mix->tables = audio::RaceSoundTables::from_core(disc.read_program(), disc.info().specii);
     mix->master = library->levels().level(int(audio::OutputMode::Stereo), sound::VolumeTable::Race) * 115.0f / 128.0f;
     audio::CarSound car(vfs, s.mixer(), &s.driver(), library);
+    car.set_specii_audio(disc.info().specii);
     car.set_mix(mix);
     if (!car.load(a[1])) {
         std::fprintf(stderr, "error: the car's engine sounds do not load\n");
@@ -426,9 +428,10 @@ int drive_wav(Disc& disc, const Args& a) {
     audio::OfflineSound s;
     auto library = std::make_shared<audio::SoundLibrary>(vfs);
     auto mix = std::make_shared<audio::RaceMix>();
-    mix->tables = audio::RaceSoundTables::from_core(disc.read_program());
+    mix->tables = audio::RaceSoundTables::from_core(disc.read_program(), disc.info().specii);
     mix->master = library->levels().level(int(audio::OutputMode::Stereo), sound::VolumeTable::Race) * 115.0f / 128.0f;
     audio::CarSound car(vfs, s.mixer(), &s.driver(), library);
+    car.set_specii_audio(disc.info().specii);
     car.set_mix(mix);
     if (!car.load(a[1])) {
         std::fprintf(stderr, "error: the car's engine sounds do not load\n");

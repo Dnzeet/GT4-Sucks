@@ -221,6 +221,7 @@ public:
 
     // The race's tables and levels (flat ones until set).
     void set_mix(std::shared_ptr<const RaceMix> mix);
+    void set_specii_audio(bool enabled) { specii_audio_ = enabled; }
 
     // One step: 1/60 s. `target`: the camera is this car's.
     void update(const CarSoundState& car, const SoundListener& listener, bool target);
@@ -282,7 +283,7 @@ private:
     CarSoundFiles files_;
     LayerPlayer engine_, exhaust_, wind_;
     std::shared_ptr<EngineBanks> banks_;
-    bool wind_tried_ = false, resolved_ = false;
+    bool wind_tried_ = false, resolved_ = false, specii_audio_ = false;
     int engine_level_ = 0, exhaust_level_ = 0;
     race::ExhaustFlames flames_; // the afterfire's flames: the sound's moment and what the race draws
     u32 random_ = 0x2545F491;

@@ -7,7 +7,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
+#include <numeric>
 
 namespace gt4r::audio {
 
@@ -121,6 +123,22 @@ gt3r::sound::EngineBank parse_engine_bank(ByteSpan d) {
         l.size = (next == starts.end() ? data_size : *next) - l.offset;
     }
     return b;
+}
+
+void lift_quiet_specii_bank(gt3r::sound::EngineBank& bank) {
+    std::vector<s32> levels;
+    for (const gt3r::sound::EngineLayer& layer : bank.layers)
+        if (layer.volume > 0) levels.push_back(layer.volume);
+    if (levels.empty()) return;
+    const auto middle = levels.begin() + static_cast<std::ptrdiff_t>(levels.size() / 2);
+    std::nth_element(levels.begin(), middle, levels.end());
+    const s32 median = *middle;
+    constexpr s32 kQuietBankLimit = 4000, kReferenceLevel = 8000;
+    if (median <= 0 || median >= kQuietBankLimit) return;
+    const float scale = float(kReferenceLevel) / float(median);
+    for (gt3r::sound::EngineLayer& layer : bank.layers)
+        if (layer.volume > 0)
+            layer.volume = s16(std::clamp(std::lround(float(layer.volume) * scale), 1l, 32767l));
 }
 
 // --- the mix ----------------------------------------------------------------------------
@@ -282,7 +300,11 @@ bool CarSound::load(int sound_id, int variant) {
             if (const auto it = banks_->find(path); it != banks_->end()) return it->second;
         std::shared_ptr<const gt3r::sound::EngineBank> b;
         try {
-            if (const auto d = vfs_.read(path)) b = std::make_shared<const gt3r::sound::EngineBank>(parse_engine_bank(*d));
+            if (const auto d = vfs_.read(path)) {
+                gt3r::sound::EngineBank parsed = parse_engine_bank(*d);
+                if (specii_audio_ && files_.id >= 60000 && path != kWindBank) lift_quiet_specii_bank(parsed);
+                b = std::make_shared<const gt3r::sound::EngineBank>(std::move(parsed));
+            }
         } catch (const std::exception& e) {
             LOG_WARN("%s: %s", path.c_str(), e.what());
         }
