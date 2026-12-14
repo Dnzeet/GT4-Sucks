@@ -41,7 +41,7 @@
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/save_editor.h"
-#include "gt4r/net/protocol.h"
+#include "net/protocol.h"
 #include "gt4r/race/drive_camera.h"
 #include "gt4r/save/host_files.h"
 #include "gt4r/script/vm.h"
