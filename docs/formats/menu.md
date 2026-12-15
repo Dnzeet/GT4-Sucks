@@ -354,6 +354,21 @@ packing), so it follows a box that grows. Without a rectangle a window has the p
 size (a page 640 x 480, a window 128 x 128). Packing the gtmode, setting, cursor and
 quick-event pages gives the rectangles their files were saved with, every one.
 
+**GT4 Online's boxes** (Spec II's program, SCUS_974.36; `OnlinePacker`): its page files have no `packing`
+but two switches: a box packs when its own `pack_children` is set (widget +0xB0 bit 8), a child takes part
+when its own `packable` is (bit 4) and it is visible (0x35C878); the script's `packing` sets both
+(0x3D5740). The box classes (mBox, 0x3578B8) start with both, a page, a scroll window and a plain composite
+with neither. A child asks (0x3CE288) for the size its file or script gave it, at least what its own
+children need; `pack_allocate_x/y/w/h` 0 keeps that part as it is. `pack_type_x/y`: 0 stays at the near
+edge, 1 middle, 2 near, 3 far, 4 fills; a type other than 0 shares the room left. `pack_side`: 0 top, 1
+left, 2 right, 3 bottom. `pack_pad_*` is the margin around a child, `inner_pad_*` the box's own.
+HBox / VBox (0x453EC8, 0x4540C8) line up, sides 2 and 3 from the far end. FBox, RootWindow and
+ScrollWindow (0x3F7018, 0x3F76C8) put each child against its side of the room the ones before it left.
+SBox, ScaleBar, OptionMenu and SliderBar (0x438DF8, 0x438F60) have each child by itself. MBox 0x4215F0,
+0x423900. The children are placed anew only when something they are placed by changed (+0xB0 bits 0x10 to
+0x40), so a child an actor moves stays moved. Packing Spec II's pages gives the rectangles their files were
+saved with, but for rows a script hides and the pop-ups, which their owners place.
+
 **SelectBox, SelectBar** (0x2D8C90: ratio 0.2, magnify 1, item 16 x 16, no repeat): the first
 child appended gives the rows their size (0x2DB8B8); rows lie along `direction` with
 `spacing`, across at `border_width` (vertical) or against the far edge less the border

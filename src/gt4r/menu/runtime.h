@@ -70,6 +70,13 @@ struct LiveWidget : script::Module {
         bool stop_at_home = false;
     };
     ModelTurn model_turn;
+    // GT4 Online's packing (packing.cpp): the size the widget was given, the one its children need, the one its box gave it
+    // last, and what its own children were last placed by.
+    struct Pack {
+        float natural[2] = {0, 0}, request[2] = {0, 0}, placed[2] = {-1, -1};
+        size_t seen = 0;
+    };
+    Pack pack;
 
     // The widgets of a layout, each child a member of its parent by name.
     static std::shared_ptr<LiveWidget> build(const Widget& layout, const std::shared_ptr<script::Module>& parent, Runtime* runtime = nullptr);

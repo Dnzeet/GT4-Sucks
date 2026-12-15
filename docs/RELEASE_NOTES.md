@@ -4,6 +4,8 @@
 - **Race sound:** mixed by Spec II's own rules and numbers, read from its program and checked against the game: its exhaust sounds, engine and exhaust levels on and off the throttle, gearbox whine by the Transmission volume setting. Sounds are no longer made louder than the game has them
 - **Car names:** shown in every language in the dealerships and the car lists (the disc has American and Japanese names only; the other languages now use the American ones)
 - **Spec II settings:** the settings page starts with Spec II's own defaults, and the settings are kept between runs
+- **Cameras:** Spec II's camera settings work: Loose Chase Camera swings the chase view more freely behind the car, and the bonnet, roof and interior views you switch on are in the View button's round
+- **Photo Lab:** its tabs (Film, Photo, Slideshow, Print) and buttons are on the screen again, so saved photos can be opened; Spec II's menu pages are now laid out by its own program's rules
 - **Online races:** a lobby on the local network is listed once, also when its host has several network addresses
 
 # GT4 SpecII Revisited 0.9.8
