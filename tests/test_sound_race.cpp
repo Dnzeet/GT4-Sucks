@@ -310,10 +310,10 @@ TEST(sound_race_specii_whine_volume) {
     CHECK(audio::race_sound_options(o).whine_volume == 2);
 }
 
-// Spec II's rule for the two banks' levels, against its program running (a Fiat 500R at Tsukuba: the friction, the torque
-// with the throttle open, the load, the clutch -> the bytes it rested at); GT4's own rule for the same.
+// Spec II's rule for the two banks' levels, against its program running (a Fiat 500R at Tsukuba: the torque with the
+// throttle open, the friction, the load, the clutch -> the bytes it rested at); GT4's own rule for the same.
 TEST(sound_race_specii_levels) {
-    struct Row { float friction, full, load; s32 clutch; int engine, exhaust; };
+    struct Row { float full, friction, load; s32 clutch; int engine, exhaust; };
     const Row rows[] = {{25.9f, 75.6f, 1.0f, 1, 11, 11}, {27.4f, 71.2f, 0.0f, 1, 11, 2}, {32.1f, 57.3f, 0.0f, 1, 9, 2}, {33.4f, 52.3f, 1.0f, 3, 6, 11}};
     sim::rules::FeelTables t;
     t.specii = true;
