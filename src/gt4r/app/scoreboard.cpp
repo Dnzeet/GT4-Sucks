@@ -59,7 +59,10 @@ bool Scoreboard::named(App& app) { return gt3r::to_lower(player_name(app)) != gt
 void Scoreboard::ask_for_name() { name_asked_ms = gt3r::net::now_ms(); }
 
 std::optional<net::BestLap> Scoreboard::candidate(App& app, const std::string& sequence, const std::string& course, const menu::RaceResult& r) {
-    if (!enabled(app) || app.scripted() || !app.disc() || !app.disc()->info().specii || !app.db() || !app.vfs() || !menu::scoreboard_run(sequence, r)) return std::nullopt;
+    // (A scripted run asks only with a directory of its own named, as net/time_upload.cpp reads it: never for the public board.)
+    const char* directory = std::getenv("GT4R_DIRECTORY_HOST");
+    if (app.scripted() && !(directory && *directory)) return std::nullopt;
+    if (!enabled(app) || !app.disc() || !app.disc()->info().specii || !app.db() || !app.vfs() || !menu::scoreboard_run(sequence, r)) return std::nullopt;
     const std::optional<gt3r::net::OnlineDisc> disc = net::online_disc(app.disc()->info());
     net::BestLap lap;
     for (const menu::RaceResult::Finisher& f : r.order)
