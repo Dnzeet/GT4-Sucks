@@ -1,3 +1,11 @@
+# GT4 SpecII Revisited (next release)
+
+- **Drivers and pit crew:** whole again, with their bodies, arms and hands on the steering wheel; Spec II's figures are now read in their own format and posed right, in place of the guard that left out everything but the helmet. The same fix covers the people in GT Auto, the oil change and the photo mode
+- **Race sound:** mixed by Spec II's own rules and numbers, read from its program and checked against the game: its exhaust sounds, engine and exhaust levels on and off the throttle, gearbox whine by the Transmission volume setting. Sounds are no longer made louder than the game has them
+- **Car names:** shown in every language in the dealerships and the car lists (the disc has American and Japanese names only; the other languages now use the American ones)
+- **Spec II settings:** the settings page starts with Spec II's own defaults, and the settings are kept between runs
+- **Online races:** a lobby on the local network is listed once, also when its host has several network addresses
+
 # GT4 SpecII Revisited 0.9.8
 
 SpecII build updates since 0.9.7, including community reported fixes and the new clutch / H-pattern shifter support.
