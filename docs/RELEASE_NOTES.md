@@ -10,6 +10,7 @@
 - **Prize Car and Track Randomizer:** they no longer show as on when they were never switched on, and stay off once you switch them off. Settings saved by older builds are put right
 - **Photo Lab:** its tabs (Film, Photo, Slideshow, Print) and buttons are on the screen again, so saved photos can be opened; Spec II's menu pages are now laid out by its own program's rules
 - **Modern rumble:** no longer adds Spec II's own vibration, which runs nearly all the time, on top; like Gran Turismo 4's it is felt for slides, kerbs, rough ground, wheelspin, braking and hits. Spec II's own is still there as the original style
+- **Clutch pedal:** works exactly as in GT3 Revisited. Gran Turismo 4's automatic clutch no longer works against a bound clutch: it grips at any engine speed, holds the engine's full torque once it is out, and idles instead of stalling. A replay saved with a bound clutch in an older version may play differently
 - **Online lobbies:** stay on the public list and the website for as long as they are open, also during a race; some networks made them disappear after about a minute
 - **Online races:** Browse internet lobbies opens its list of lobbies to join again, instead of going straight back to the Online Battle page; a lobby on the local network is listed once, also when its host has several network addresses
 
