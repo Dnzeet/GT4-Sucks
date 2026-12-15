@@ -17,6 +17,10 @@ constexpr u8 kVersion = 1;
 enum : u8 { kPublish = 1, kWithdraw = 2, kBrowse = 3, kAck = 4, kListings = 5, kChallenge = 6, kError = 7 };
 constexpr size_t kRequestSize = 1200;
 constexpr double kPublishEveryMs = 5000, kBrowseEveryMs = 10000;
+// A request with no answer for this long: the next goes from a new socket. Some networks stop letting the answers in about
+// 30 seconds after a socket's first packet, whatever it sends since; the directory asks for a new cookie every 30 to 60 s, so
+// a lobby there went off its list about a minute after it was made. (Short of the directory's 20 s for a silent lobby.)
+constexpr double kSilentMs = 3000;
 
 rv::Writer begin(u8 type, u64 cookie) {
     rv::Writer w;
@@ -35,7 +39,8 @@ bool RelayDirectory::open() {
     const char* configured = std::getenv("GT4R_DIRECTORY_HOST");
     const std::string host = configured && *configured ? configured : "gtmods.site";
     std::string why;
-    if (!rv::resolve(host, kPort, server_address_, &why) || !socket_.open_for(server_address_, &why)) {
+    // (The address is looked up once: a lookup may take long, and a race may be on.)
+    if ((!server_address_.valid() && !rv::resolve(host, kPort, server_address_, &why)) || !socket_.open_for(server_address_, &why)) {
         error_ = why.empty() ? "The lobby directory could not be reached" : why;
         return false;
     }
@@ -49,6 +54,7 @@ void RelayDirectory::send(u8 type, const std::vector<u8>& body) {
     w.bytes(ByteSpan(body.data(), body.size()));
     if (w.data.size() < kRequestSize) w.data.resize(kRequestSize, 0);
     if (!socket_.send_to(server_address_, w.data)) error_ = "Could not contact the lobby directory";
+    if (asked_ms_ < 0) asked_ms_ = rv::now_ms();
 }
 
 void RelayDirectory::send_publish() {
@@ -135,6 +141,7 @@ void RelayDirectory::receive() {
         const size_t n = socket_.recv_from(from, bytes, sizeof bytes);
         if (n == 0) break;
         if (from != server_address_ || n < 6 || std::memcmp(bytes, kMagic, 4) != 0 || bytes[4] != kVersion) continue;
+        asked_ms_ = -1;
         const u8 type = bytes[5];
         rv::Reader r(ByteSpan(bytes + 6, n - 6));
         const u64 response_cookie = rv::get_u64(r);
@@ -185,6 +192,12 @@ void RelayDirectory::poll() {
     if (have_publish_ && rv::now_ms() - last_publish_ms_ >= kPublishEveryMs) send_publish();
     if (browsing_ && rv::now_ms() - last_browse_ms_ >= kBrowseEveryMs) send_browse();
     if (socket_.is_open()) receive();
+    if (asked_ms_ >= 0 && rv::now_ms() - asked_ms_ >= kSilentMs) {
+        socket_.close();
+        asked_ms_ = -1;
+        if (have_publish_) send_publish();
+        if (browsing_) send_browse();
+    }
 }
 
 RelayDirectory& relay_directory() {

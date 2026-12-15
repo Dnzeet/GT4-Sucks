@@ -58,6 +58,7 @@ private:
     std::vector<u8> publish_body_, withdraw_body_, browse_body_;
     std::string relay_filter_, disc_filter_, error_;
     double last_publish_ms_ = -1e9, last_browse_ms_ = -1e9;
+    double asked_ms_ = -1; // the oldest request without an answer yet (-1: none)
     u64 cookie_ = 0;
     int total_ = 0;
     u16 offset_ = 0;

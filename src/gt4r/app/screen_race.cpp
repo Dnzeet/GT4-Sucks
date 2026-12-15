@@ -4504,7 +4504,7 @@ public:
                 listing.positions.push_back(race_ && entry >= 0 ? race_->flow().place(size_t(entry)) : 0);
                 listing.laps.push_back(race_ && entry >= 0 ? race_->flow().lap_shown(size_t(entry)) : 0);
             }
-            listing.player_limit = net::kMaxLobbyPlayers;
+            listing.player_limit = public_lobby.host_member().player_limit;
             listing.racing = true;
             net::relay_directory().publish(std::move(listing));
         }
@@ -4766,7 +4766,7 @@ public:
             const int steps = race_->viewing() ? race_->view().speed() : monitor_ && race_->watched() && !race_->replaying() ? monitor_speed_ : 1;
             for (int k = steps; k-- > 0;) race_->step(player_input_, setup_.auto_drive || spectator_ || (setup_.auto_after > 0 && race_->run_steps() >= size_t(setup_.auto_after)));
             if (const sim::Session* session = race_->world().session(); session && playing())
-                feedback_.step(input::car_feel(*session, 0), float(kStep), app.disc() && app.disc()->info().specii);
+                feedback_.step(input::car_feel(*session, 0), float(kStep));
         }
         if (playing()) feedback_.frame(app.input(), 0, input::FeedbackOptions::from(controllers_.port[0], wheel_.wheel), dt);
         else feedback_.stop(app.input(), 0);
