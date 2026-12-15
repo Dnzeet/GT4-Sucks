@@ -1,5 +1,7 @@
 # GT4 SpecII Revisited 0.9.9
 
+**Online play now needs 0.9.9 or newer: older versions have to update to create or join online sessions. Offline play is not affected.**
+
 - **Drivers and pit crew:** whole again, with their bodies, arms and hands on the steering wheel; Spec II's figures are now read in their own format and posed right, in place of the guard that left out everything but the helmet. The same fix covers the people in GT Auto, the oil change and the photo mode
 - **Race sound:** mixed by Spec II's own rules and numbers, read from its program and checked against the game: its exhaust sounds, engine and exhaust levels on and off the throttle, gearbox whine by the Transmission volume setting. Sounds are no longer made louder than the game has them
 - **Car names:** shown in every language in the dealerships and the car lists (the disc has American and Japanese names only; the other languages now use the American ones)
