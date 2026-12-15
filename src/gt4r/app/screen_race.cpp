@@ -32,6 +32,7 @@
 #include "gt4r/app/race_hud_prologue.h"
 #include "gt4r/app/race_online_ui.h"
 #include "gt4r/app/race_world.h"
+#include "gt4r/app/scoreboard.h"
 #include "gt4r/app/world_record.h"
 #include "gt4r/app/race_vr.h"
 #include "gt4r/audio/app_sound.h"
@@ -4890,6 +4891,12 @@ public:
             const float scale = float(Ui::kHeight) / 480.0f, x = (ui.width() - 640 * scale) / 2;
             if (painter_) painter_->draw(*menus_, x, scale);
             if (const float cover = menus_->fade_cover(); cover > 0) ui.fill(0, 0, ui.width(), Ui::kHeight, Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
+            if (const std::string told = Scoreboard::status(); !told.empty()) {
+                const float w = Ui::text_width(told) + 24;
+                ui.fill_round((ui.width() - w) / 2, 8, w, 20, 5, colors::kPanel);
+                ui.text_center(14, told, colors::kText);
+            }
+            if (upload_question_.open()) upload_question_.render(ui);
             last_frame_ns_ = 0; // (the race's frame times count the race's frames only)
             return;
         }
@@ -6181,6 +6188,9 @@ private:
             if (row.finished) f.time_ms = u32(row.total_ms);
             r.order.push_back(std::move(f));
         }
+        // (an earlier run's lap not asked about yet is kept while it is the faster one on the same course with the same car)
+        if (std::optional<net::BestLap> lap = setup_.auto_drive || setup_.online ? std::nullopt : Scoreboard::candidate(app_, sequence_, setup_.course, r))
+            if (!best_lap_ || best_lap_->course != lap->course || best_lap_->car != lap->car || lap->time_ms < best_lap_->time_ms) best_lap_ = std::move(lap);
         try {
             const s64 prize = menus_->race_finished(r); // (the single race keeps its course's best A-spec score: 0x111E98)
             if (session_kind()) w.set("prize", s32(std::clamp<s64>(prize, 0, 0x7FFFFFFF)));
@@ -6259,7 +6269,20 @@ private:
             }
     }
 
+    // The finished race's best lap: whether to send it to the online scoreboard (app/scoreboard.h), once its menus are up.
+    void ask_best_lap(App& app) {
+        if (!best_lap_ || menus_->fade_cover() > 0) return;
+        const net::BestLap lap = *std::exchange(best_lap_, std::nullopt);
+        if (!Scoreboard::named(app)) return Scoreboard::ask_for_name();
+        upload_question_.ask("Upload your best lap?",
+                             {race::format_lap_time(lap.time_ms) + "   " + course_title(app, lap.course), race_->car_name(0),
+                              "It goes on the public scoreboard at gtmods.site as \"" + lap.name + "\"."},
+                             "Upload", "No", [&app, lap] { Scoreboard::upload(app, lap); });
+    }
+
     void update_quick(App& app, const MenuInput& m, double dt) {
+        ask_best_lap(app);
+        if (upload_question_.open()) return upload_question_.update(app); // (the menus wait; its button is not theirs)
         try {
             // The Options (app/options_tiles.h): Screen and Settings ask, OK opens ours over the race.
             options_tiles_.tidy(*menus_);
@@ -7346,6 +7369,8 @@ private:
     std::string device_; // the player's pad or wheel as last seen while driving
     s64 targets_[3] = {-1, -1, -1}; // a test's gold, silver and bronze times from its event (ms)
     std::string caption_for_, caption_title_, caption_artist_; // the replay's music caption (for the piece caption_for_)
+    std::optional<net::BestLap> best_lap_; // a finished run's, to ask about (ask_best_lap)
+    PageQuestion upload_question_;
     bool demo_ = false, reported_ = false; // the run is a demonstration; its result was given
     gt3r::race::SongSkipHold song_hold_, pause_song_hold_; // (ours: the song controls held)
     double song_shown_ = 0;                                // a skip while driving shows the song this long more

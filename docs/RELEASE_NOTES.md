@@ -1,3 +1,7 @@
+# GT4 SpecII Revisited (next)
+
+- **Online scoreboard:** turn on Settings > Disc & saves > Online scoreboard, and the game asks after a race whether to upload your best lap. The 20 fastest laps of every track are at gtmods.site/gt4-re-specii/leaderboards, by track, car class, drivetrain and car. Your name there is the one set in Online battle. Off until you turn it on
+
 # GT4 SpecII Revisited 0.9.9
 
 **Online play now needs 0.9.9 or newer: older versions have to update to create or join online sessions. Offline play is not affected.**
