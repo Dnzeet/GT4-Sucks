@@ -532,6 +532,9 @@ jobs:
             libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev \
             libwayland-dev libdecor-0-dev libxkbcommon-dev libegl1-mesa-dev libdrm-dev libgbm-dev \
             libudev-dev libdbus-1-dev zlib1g-dev g++-12
+      - name: Ninja and ccache (macOS)
+        if: runner.os == 'macOS'
+        run: HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_CLEANUP=1 brew install ninja ccache
       # Windows: ANGLE (OpenGL ES on Direct3D 11) for the 3D renderer on GPUs without Vulkan
       # (packaging/angle.ps1); it ships next to gt4r.exe. Restored from the cache that job
       # angle-cache keeps, built here when the cache has none.
@@ -546,6 +549,13 @@ jobs:
         if: runner.os == 'Windows' && steps.angle.outputs.cache-hit != 'true'
         shell: pwsh
         run: ./packaging/angle.ps1
+      - name: ANGLE (Windows, save)
+        if: github.ref == 'refs/heads/ReSpecII' && runner.os == 'Windows' && steps.angle.outputs.cache-hit != 'true'
+        continue-on-error: true # (the other Windows package may have saved it first)
+        uses: actions/cache/save@v4
+        with:
+          path: angle
+          key: ${{ steps.angle.outputs.cache-primary-key }}
       - name: ccache (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
@@ -559,8 +569,10 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: .ccache
-          key: ccache-desktop-${{ matrix.os }}-${{ github.sha }}
-          restore-keys: ccache-desktop-${{ matrix.os }}-
+          key: ccache-package-${{ matrix.name }}-${{ github.sha }}
+          restore-keys: |
+            ccache-package-${{ matrix.name }}-
+            ccache-desktop-${{ matrix.os }}-
       - name: Configure
         shell: bash
         run: |
@@ -568,7 +580,8 @@ jobs:
           if [ "$RUNNER_OS" = "Windows" ]; then extra="-DGT3R_SDL_SHARED=ON -DGT3R_ANGLE_DIR=$GITHUB_WORKSPACE/angle"; fi
           if [ "$RUNNER_OS" = "macOS" ]; then extra="-DGT4R_MAC_BUNDLE=ON -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 -DCMAKE_OSX_ARCHITECTURES=arm64"; fi
           if [ "$RUNNER_OS" = "Linux" ]; then extra="-DCMAKE_C_COMPILER=gcc-12 -DCMAKE_CXX_COMPILER=g++-12"; fi
-          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DGT3R_FETCH_SDL=ON -DGT4R_BUILD_TESTS=OFF \
+          # Ninja: the Visual Studio generator takes no compiler launcher (no ccache).
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGT3R_FETCH_SDL=ON -DGT4R_BUILD_TESTS=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
             "-DGT4R_VERSION_SUFFIX=${GT4R_VERSION_SUFFIX:-}" $extra ${{ matrix.cmake }}
       - name: Build
@@ -775,6 +788,14 @@ jobs:
         with:
           path: .ccache
           key: ${{ steps.ccache.outputs.cache-primary-key }}
+      - name: Gradle cache (save)
+        if: github.ref == 'refs/heads/ReSpecII' && steps.gradle-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            .gradle-home/caches/modules-2
+            .gradle-home/wrapper/dists
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}
       # Signed (an unsigned build is app-release-unsigned.apk and has no app-release.apk), not debuggable, and on a
       # release run versionName = the tag's x.y.z (v0.1.0, v0.1.0-citest: 0.1.0), so the release's APK can't carry
       # another version's number.
@@ -810,7 +831,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$RELEASE_TAG" "$PKG.apk#gt4r-specii-android.apk" --clobber --repo "$GITHUB_REPOSITORY"
+          cp "$PKG.apk" gt4r-specii-android.apk
+          gh release upload "$RELEASE_TAG" gt4r-specii-android.apk --clobber --repo "$GITHUB_REPOSITORY"
       # Other manual runs: an artifact.
       - uses: actions/upload-artifact@v4
         if: env.RELEASE_TAG == ''
@@ -838,6 +860,11 @@ jobs:
       attestations: write
     env:
       GRADLE_USER_HOME: ${{ github.workspace }}/.gradle-home
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: 'true'
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 1G
       RELEASE_TAG: ${{ needs.draft.outputs.tag }} # (empty: not a release run)
       NIGHTLY: ${{ needs.nightly.outputs.build == 'true' && format('{0}{1}', needs.nightly.outputs.version, needs.nightly.outputs.suffix) || '' }} # the nightly's version (empty: not a nightly run)
     steps:
@@ -879,6 +906,15 @@ jobs:
             .gradle-home/wrapper/dists
           key: gradle-${{ hashFiles('android/build.gradle', 'android/app/build.gradle', 'android/gradle/wrapper/gradle-wrapper.properties') }}
           restore-keys: gradle-
+      - name: ccache
+        run: sudo apt-get update && sudo apt-get install -y ccache
+      - name: Compiler cache (restore)
+        id: ccache
+        uses: actions/cache/restore@v4
+        with:
+          path: .ccache
+          key: ccache-quest-${{ github.sha }}
+          restore-keys: ccache-quest-
       - name: Install NDK and CMake
         run: |
           yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --install \
@@ -893,7 +929,17 @@ jobs:
         run: |
           trap 'rm -f "$RUNNER_TEMP/gt4r-release.jks"' EXIT # also when Gradle fails
           echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/gt4r-release.jks"
-          GT4R_KEYSTORE="$RUNNER_TEMP/gt4r-release.jks" ./gradlew --no-daemon assembleRelease -Pquest
+          alias=$(keytool -list -keystore "$RUNNER_TEMP/gt4r-release.jks" -storepass "$GT4R_KEYSTORE_PASSWORD" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')
+          if [ -z "$alias" ]; then echo "::error::the Android release keystore has no private key entry"; exit 1; fi
+          ccache -z
+          GT4R_KEYSTORE="$RUNNER_TEMP/gt4r-release.jks" GT4R_KEY_ALIAS="$alias" ./gradlew --no-daemon assembleRelease -Pquest -PcompilerLauncher=ccache
+          ccache -s
+      - name: Compiler cache (save)
+        if: always() && github.ref == 'refs/heads/ReSpecII' && steps.ccache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .ccache
+          key: ${{ steps.ccache.outputs.cache-primary-key }}
       # As the phone APK's (signed, not debuggable, the tag's version), and the headset's: head tracking required, the
       # OpenXR loader in, arm64 only.
       - name: Check APK
@@ -927,7 +973,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload "$RELEASE_TAG" "$PKG.apk#gt4r-specii-quest.apk" --clobber --repo "$GITHUB_REPOSITORY"
+          cp "$PKG.apk" gt4r-specii-quest.apk
+          gh release upload "$RELEASE_TAG" gt4r-specii-quest.apk --clobber --repo "$GITHUB_REPOSITORY"
       # Other manual runs: an artifact.
       - uses: actions/upload-artifact@v4
         if: env.RELEASE_TAG == ''

@@ -11,8 +11,11 @@
 - **Photo Lab:** its tabs (Film, Photo, Slideshow, Print) and buttons are on the screen again, so saved photos can be opened; Spec II's menu pages are now laid out by its own program's rules
 - **Modern rumble:** no longer adds Spec II's own vibration, which runs nearly all the time, on top; like Gran Turismo 4's it is felt for slides, kerbs, rough ground, wheelspin, braking and hits. Spec II's own is still there as the original style
 - **Clutch pedal:** works exactly as in GT3 Revisited. Gran Turismo 4's automatic clutch no longer works against a bound clutch: it grips at any engine speed, holds the engine's full torque once it is out, and idles instead of stalling. A replay saved with a bound clutch in an older version may play differently
+- **Bigger grids:** up to 32 cars in races that allow it, with computer drivers filling the places; online up to 16 players, and the host can fill the rest of the grid with computer cars, which guests see in the lobby
 - **Online lobbies:** stay on the public list and the website for as long as they are open, also during a race; some networks made them disappear after about a minute
 - **Online races:** Browse internet lobbies opens its list of lobbies to join again, instead of going straight back to the Online Battle page; a lobby on the local network is listed once, also when its host has several network addresses
+- **New packages:** macOS (Apple silicon), Meta Quest, Windows PC VR and Linux arm64 join Windows x64, Linux x86_64 and Android. The VR packages have not been tried on a headset yet: please report what you find
+- **Download update:** on Android it downloads the new version again instead of a missing page. 0.9.9 installs over 0.9.7 and 0.9.8 and keeps saves and settings
 
 # GT4 SpecII Revisited 0.9.8
 
