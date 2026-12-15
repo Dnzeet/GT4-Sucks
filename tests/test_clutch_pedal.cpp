@@ -175,7 +175,6 @@ TEST(clutch_pedal_torque_as_gt3) {
                     r.c.clutch_engine = r.c.omega = F(idle + engine), r.c.clutch_wheel = F(idle + wheel);
                     CHECK(std::fabs(rules::pedal_clutch_torque(r.c, r.x, F(te)).host() - ex::pedal_clutch_torque(r.c, F(te)).host()) < 0.01f);
                 }
-    CHECK(rules::pedal_clutch_capacity(r.c).bits == ex::pedal_clutch_capacity(r.c).bits);
 }
 
 TEST(clutch_pedal_drive) {

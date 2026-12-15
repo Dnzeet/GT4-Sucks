@@ -498,10 +498,8 @@ void engine_torques(ex::Car& c, const DriveExtra& x, const std::array<F, 9>& lim
 
 bool pedal_clutch(const ex::Car& c, const DrivelineBlock& d) { return c.pedal.on != 0 && style_of(c) == 1 && !(u8(d.kind - 1) < 4); }
 
-F pedal_clutch_capacity(const ex::Car& c) { return (c.pedal.engage * F::raw(0x3FC00000)) * c.torque_wot; } // (1.5)
-
 F pedal_clutch_torque(const ex::Car& c, const DriveExtra& x, F te) {
-    F tc = pedal_clutch_capacity(c);
+    F tc = ex::pedal_clutch_capacity(c);
     const DrivelineBlock& d = x.d;
     if (!(k0 < d.inv_engine_inertia)) return tc;
     // (The engine is eased toward the speed it is pulled to over 0.15 s: driving the wheels, down to the wheel side or to idle,
@@ -525,7 +523,7 @@ static void pedal_engage(ex::Car& c, const DriveExtra& x) {
     else if (c.clutch == 0) c.clutch = 2;
     else if (c.clutch == 1) {
         const F t = c.throttle * (c.torque_wot + c.torque_friction) - c.torque_friction;
-        if (pedal_clutch_capacity(c) < (t < k0 ? -t : t) || s32(c.rpm) < s32(x.e.idle)) c.clutch = 2;
+        if (ex::pedal_clutch_capacity(c) < (t < k0 ? -t : t) || s32(c.rpm) < s32(x.e.idle)) c.clutch = 2;
     }
 }
 

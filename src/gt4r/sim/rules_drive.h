@@ -160,9 +160,8 @@ F condition_factor(const ex::Car& c, const std::array<F, 9>& limits, bool japan 
 // pedal_clutch): a pad-driven car in the manual gearbox (style 1) with an ordinary box. Otherwise Gran Turismo 4's clutch,
 // worked for the driver, with none of it left under the pedal.
 bool pedal_clutch(const ex::Car& c, const DrivelineBlock& d);
-// Its capacity: the engagement times 1.5 x the engine's full-throttle torque at its speed.
-F pedal_clutch_capacity(const ex::Car& c);
-// The torque it passes while it slips (its magnitude), the engine's torque `te` this step: the capacity, but no more than leaves
+// The torque it passes while it slips (its magnitude), the engine's torque `te` this step: the capacity
+// (ex::pedal_clutch_capacity: the engagement times 1.5 x the engine's full-throttle torque at its speed), but no more than leaves
 // the engine at idle.
 F pedal_clutch_torque(const ex::Car& c, const DriveExtra& x, F te);
 // 0x3511A0: the clutch (0x350FB8; a one-speed box 0x351178; kind 4 always locked), each wheel's brake
