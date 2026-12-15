@@ -104,6 +104,9 @@ public:
     const std::string& folder() const { return folder_; } // "specdb/GT4_US2560/"
     // Gran Turismo 4 Prologue's set, read in Gran Turismo 4's layout (specdb_prologue.h).
     bool prologue() const { return prologue_; }
+    // The language whose names cars() and courses() give: the one asked for, or "american" where the set has no car names
+    // in it (Spec II has American and Japanese ones only, though its menus speak more).
+    const std::string& language() const { return language_; }
     std::vector<std::string> table_names() const { return names_; }
     // A table, its labels, a pool; null when the set has none by that name.
     const Table* table(const std::string& name);

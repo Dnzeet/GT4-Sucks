@@ -229,6 +229,8 @@ SpecDb::SpecDb(Reader read, const Lister& list, std::string language) : read_(st
     prologue_ = prologue::is_prologue_folder(folder_);
     for (const std::string& name : list(folder_))
         if (name.size() > 4 && name.compare(name.size() - 4, 4, ".dbt") == 0) names_.push_back(name.substr(0, name.size() - 4));
+    const auto named = [&](const std::string& l) { return std::find(names_.begin(), names_.end(), "CAR_NAME_" + l) != names_.end(); };
+    if (!named(language_) && named("american")) language_ = "american";
 }
 
 SpecDb::~SpecDb() = default;

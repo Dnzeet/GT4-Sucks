@@ -60,7 +60,9 @@ const Default kDefaults[] = {
     // through to script stand-ins.
     {"randomizer_flag", 0}, {"randomizer_flag6", 0}, {"global_asmo", 0}, {"global_asmu", 0}, {"global_tcsc", 0},
     {"show_owned_cars", 0}, {"cam_flag", 0}, {"gauge_mode", 0}, {"aspec_reward", 0}, {"video_mode", 0},
-    {"transmission_volume", 0},
+    // The text Spec II's scripts keep their settings in, between runs (a spare option of the Online Beta's), as its first
+    // boot writes it (boot's EntryRoot): without it those settings were lost, and the Transmission volume with them.
+    {"entrance_addr", std::string("r=0;o=-1;u=-1;t=-1;as=-1;so=1;vm=1;c=8;g=-1;tm=2")},
 };
 
 } // namespace
