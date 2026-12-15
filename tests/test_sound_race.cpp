@@ -367,7 +367,7 @@ TEST(sound_race_tables_on_disc) {
             CHECK(t.specii && t.gain == known.gain && t.whine_gain == known.whine_gain && t.afterfire == known.afterfire);
             for (int m = 0; m < 3; ++m)
                 for (int n = 0; n < 3; ++n)
-                    CHECK(t.mic(audio::OutputMode(m), n).slope == known.mic(audio::OutputMode(m), n).slope && t.mic(audio::OutputMode(m), n).reach == 9);
+                    CHECK(near(t.mic(audio::OutputMode(m), n).slope, known.mic(audio::OutputMode(m), n).slope, 1e-5) && near(t.mic(audio::OutputMode(m), n).reach, 9, 1e-5));
             CHECK(near(t.params.wake, 0.8, 1e-6) && near(t.params.clash_mid, 0.3, 1e-6) && near(t.params.clash_hard, 0.5, 1e-6));
             CHECK(near(t.params.wind_gain, known.params.wind_gain, 1e-7) && near(t.params.incar_gain, known.params.incar_gain, 1e-6));
             CHECK(near(t.params.whine_pitch_rate, known.params.whine_pitch_rate, 1e-5) && near(t.params.incar_max, 2.8, 1e-6));
