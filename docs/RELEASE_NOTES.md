@@ -9,7 +9,7 @@
 - **Race Gauge Mode:** the Spec II setting works: the dials or the digital meters in every view, or by the view
 - **Prize Car and Track Randomizer:** they no longer show as on when they were never switched on, and stay off once you switch them off. Settings saved by older builds are put right
 - **Photo Lab:** its tabs (Film, Photo, Slideshow, Print) and buttons are on the screen again, so saved photos can be opened; Spec II's menu pages are now laid out by its own program's rules
-- **Online races:** a lobby on the local network is listed once, also when its host has several network addresses
+- **Online races:** Browse internet lobbies opens its list of lobbies to join again, instead of going straight back to the Online Battle page; a lobby on the local network is listed once, also when its host has several network addresses
 
 # GT4 SpecII Revisited 0.9.8
 

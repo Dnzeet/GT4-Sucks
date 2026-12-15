@@ -199,6 +199,7 @@ private:
         refresh_directory();
         open_page(Page::InternetLobbies);
     }
+    bool page_without_session() const override { return page() == Page::InternetLobbies; }
     std::string default_name() const override { return net::online_name(std::nullopt); }
     void clean_name(std::string& name) const override { name = net::online_name(name); }
     std::string join_address(const std::string& address) const override {
