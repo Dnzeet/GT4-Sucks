@@ -271,7 +271,7 @@ Setup setup_from_env() {
         else if (k == "car") s.car = v;
         else if (k == "cars") s.cars = std::clamp(std::atoi(v.c_str()), 1, 16);
         else if (k == "view") {
-            s.view = v == "in" ? race::DriveCamera::kInCar : v == "roof" ? race::DriveCamera::kRoof : race::DriveCamera::kChase;
+            s.view = v == "in" ? race::DriveCamera::kInCar : v == "roof" ? race::DriveCamera::kRoof : v == "specii-roof" ? race::DriveCamera::kSpecIIRoof : v == "interior" ? race::DriveCamera::kInterior : race::DriveCamera::kChase;
             if (v == "back") s.look_back = true;
             if (v == "tv") s.view = kTvView;
             if (!v.empty() && std::isdigit(static_cast<unsigned char>(v[0]))) s.view = std::atoi(v.c_str());
@@ -304,6 +304,7 @@ Setup setup_from_env() {
         else if (k == "wheel") s.wheel = v;
         else if (k == "hud") s.hud = v != "0";
         else if (k == "replay") s.replay = std::max(0, std::atoi(v.c_str()));
+        else if (k == "cams") s.options["entrance_addr"] = "c=" + std::string(v); // (Spec II's camera settings, race::SpecIICameras)
         else if (k == "photo") s.photo_pause = v != "0";
         else if (k == "check") s.check_replay = v != "0";
         else if (k == "smoke") s.smoke = v != "0";
@@ -911,6 +912,7 @@ public:
             goal_v_ = r.gtrw && r.goal_v > 0 && r.goal_v < r.length - 1 ? r.goal_v : -1;
             gt3_road_ = r.gtrw != nullptr;
             camera_.set_prologue(gt3_road_);
+            if (disc_ && disc_->info().specii) specii_ = race::SpecIICameras::from_options(setup.options), camera_.set_specii(*specii_);
             if (gt3_road_ && app.disc()) try { // (Prologue's camera on a finished license test)
                     const sim::Program program = sim::Program::load(*app.disc());
                     const auto real = [&](u32 at) { return std::bit_cast<float>(program.w(at)); };
@@ -2884,6 +2886,11 @@ public:
         }
         using race::DriveCamera;
         std::vector<int> views(std::begin(DriveCamera::kViews), std::end(DriveCamera::kViews));
+        if (specii_) {
+            views = DriveCamera::specii_views(*specii_);
+            const std::vector<race::CameraMount>& mounts = world_->visual(0).mounts(); // (a few cars have no interior place)
+            std::erase_if(views, [&](int v) { return v == DriveCamera::kInterior && (size_t(v) >= mounts.size() || mounts[size_t(v)].flags == 0); });
+        }
         if (gt3_road_) views.assign(std::begin(DriveCamera::kPrologueViews), std::end(DriveCamera::kPrologueViews));
         if (all_views_) {
             views = {DriveCamera::kInCar, DriveCamera::kInCarNoMirror, DriveCamera::kBumper, DriveCamera::kChase, DriveCamera::kFarChase, gt3_road_ ? DriveCamera::kHighChase : DriveCamera::kRoof};
@@ -4077,6 +4084,7 @@ private:
     bool event_to_best_ = false; // the lap line's gap is to the best lap's time
     int split_gap_car_ = -1; // the car the gap is to (its picture beside it)
     int mount_ = race::DriveCamera::kChase;
+    std::optional<race::SpecIICameras> specii_; // (a Spec II disc's)
     std::vector<gt3r::race::CustomCamera> customs_; // the player's own cameras that are enabled (Setup::custom_cameras)
     bool editing_ = false; // the camera editor's race (set_editing)
     float rock_ = 0;       // set_rock
@@ -4323,6 +4331,8 @@ public:
             const std::string last = camera("last_view");
             const int own = last.empty() ? -1 : std::atoi(last.c_str());
             const bool known = own == race::DriveCamera::kInCarNoMirror || own == race::DriveCamera::kBumper || own == race::DriveCamera::kFarChase;
+            if (app.disc() && app.disc()->info().specii)
+                setup_.view = race::DriveCamera::specii_first_view(race::SpecIICameras::from_options(setup_.options), settings_.view, own);
             if (camera("race_views") == "all" && known && settings_.view == race::DriveCamera::option(own)) setup_.view = own;
             // (a camera of the player's: whatever the views; the race takes the in-car view when it is no longer enabled)
             if (race::DriveCamera::custom(own) && settings_.view == race::DriveCamera::option(own)) setup_.view = own;
