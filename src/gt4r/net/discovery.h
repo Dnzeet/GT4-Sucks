@@ -23,6 +23,7 @@ struct FoundLobby {
     std::string disc;    // its disc's id (net::online_disc)
     int players = 0, limit = gt3r::net::kMaxPlayers;
     bool open = true;    // not racing
+    u64 instance = 0; // shared by every interface advertising this host session
     double heard_ms = 0; // its last answer (gt3r::net::now_ms)
 };
 
@@ -68,6 +69,7 @@ private:
     bool loopback_ = false, hosting_ = false;
     double asked_ms_ = -1e9;
     u32 nonce_ = 0;
+    u64 instance_ = 0;
     std::vector<FoundLobby> found_;
 };
 
