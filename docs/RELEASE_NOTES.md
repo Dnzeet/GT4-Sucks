@@ -1,10 +1,13 @@
-# GT4 SpecII Revisited (next release)
+# GT4 SpecII Revisited 0.9.9
 
 - **Drivers and pit crew:** whole again, with their bodies, arms and hands on the steering wheel; Spec II's figures are now read in their own format and posed right, in place of the guard that left out everything but the helmet. The same fix covers the people in GT Auto, the oil change and the photo mode
 - **Race sound:** mixed by Spec II's own rules and numbers, read from its program and checked against the game: its exhaust sounds, engine and exhaust levels on and off the throttle, gearbox whine by the Transmission volume setting. Sounds are no longer made louder than the game has them
 - **Car names:** shown in every language in the dealerships and the car lists (the disc has American and Japanese names only; the other languages now use the American ones)
 - **Spec II settings:** the settings page starts with Spec II's own defaults, and the settings are kept between runs
 - **Cameras:** Spec II's camera settings work: Loose Chase Camera swings the chase view more freely behind the car, and the bonnet, roof and interior views you switch on are in the View button's round. The settings are kept even if you close the game straight after OK
+- **Race Settings switches:** G-Meter Display, Suggested Gear Display and Steering Display now do what they say. As in the original, the steering display takes the G-meter's place and puts the small digital meters on in every view
+- **Race Gauge Mode:** the Spec II setting works: the dials or the digital meters in every view, or by the view
+- **Prize Car and Track Randomizer:** they no longer show as on when they were never switched on, and stay off once you switch them off. Settings saved by older builds are put right
 - **Photo Lab:** its tabs (Film, Photo, Slideshow, Print) and buttons are on the screen again, so saved photos can be opened; Spec II's menu pages are now laid out by its own program's rules
 - **Online races:** a lobby on the local network is listed once, also when its host has several network addresses
 

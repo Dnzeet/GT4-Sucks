@@ -76,6 +76,9 @@ struct ViewPose {
 // are a cut apart (the eye more than `cut` metres away, or another lens or body setting).
 ViewPose blend_poses(const ViewPose& a, const ViewPose& b, float t, float cut = 3.0f);
 
+// One of the numbers Spec II's scripts keep in option.entrance_addr ("r=0;o=-1;..;c=8;g=-1;tm=2"); none when it is not there.
+std::optional<int> specii_setting(const std::map<std::string, std::variant<gt3r::s32, float, std::string>>& options, std::string_view key);
+
 // Spec II's own camera settings (its settings page's Bonnet, Interior, Roof and Loose Chase Camera), kept by its scripts as the
 // bits of "c=" in option.entrance_addr: 1, 2, 8 and 4. docs/formats/camera.md "Spec II's views".
 struct SpecIICameras {

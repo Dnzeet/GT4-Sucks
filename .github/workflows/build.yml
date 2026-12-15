@@ -490,7 +490,7 @@ jobs:
         # linux-arm64-vr, for the Steam Frame and other Linux headsets and, on a screen, arm64 computers (the VR build
         # plays flat when no headset runtime answers), an AppImage (the engine's tools/release/appimage.sh); a manual
         # run may take one platform.
-        include: ${{ fromJSON(github.ref == 'refs/heads/ReSpecII' && inputs.release_tag != '' && '[{"os":"windows-2022","name":"windows-x64"},{"os":"ubuntu-22.04","name":"linux-x86_64"}]' || !inputs.nightly && inputs.platforms == 'windows' && '[{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"}]' || !inputs.nightly && inputs.platforms == 'macos' && '[{"os":"macos-15","name":"macos-arm64"}]' || !inputs.nightly && inputs.platforms == 'linux' && '[{"os":"ubuntu-22.04","name":"linux-x86_64"},{"os":"ubuntu-22.04-arm","name":"linux-arm64-vr","cmake":"-DGT3R_XR=ON"}]' || '[{"os":"macos-15","name":"macos-arm64"},{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"},{"os":"ubuntu-22.04","name":"linux-x86_64"},{"os":"ubuntu-22.04-arm","name":"linux-arm64-vr","cmake":"-DGT3R_XR=ON"}]') }}
+        include: ${{ fromJSON(!inputs.nightly && inputs.platforms == 'windows' && '[{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"}]' || !inputs.nightly && inputs.platforms == 'macos' && '[{"os":"macos-15","name":"macos-arm64"}]' || !inputs.nightly && inputs.platforms == 'linux' && '[{"os":"ubuntu-22.04","name":"linux-x86_64"},{"os":"ubuntu-22.04-arm","name":"linux-arm64-vr","cmake":"-DGT3R_XR=ON"}]' || '[{"os":"macos-15","name":"macos-arm64"},{"os":"windows-2022","name":"windows-x64"},{"os":"windows-2022","name":"windows-x64-vr","cmake":"-DGT3R_XR=ON"},{"os":"ubuntu-22.04","name":"linux-x86_64"},{"os":"ubuntu-22.04-arm","name":"linux-arm64-vr","cmake":"-DGT3R_XR=ON"}]') }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: write     # upload to the draft release
@@ -828,7 +828,7 @@ jobs:
   package-quest:
     needs: [nightly, draft]
     if: >-
-      github.ref != 'refs/heads/ReSpecII' && !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') && needs.nightly.result != 'failure' &&
+      !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') && needs.nightly.result != 'failure' &&
       (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.nightly && (inputs.platforms == 'all' || inputs.platforms == 'android')) ||
        needs.nightly.outputs.build == 'true')
     runs-on: ubuntu-24.04
@@ -844,7 +844,9 @@ jobs:
       - name: Package name
         run: |
           name="${RELEASE_TAG:-${NIGHTLY:-$GITHUB_REF_NAME}}"
-          echo "PKG=gt4r-${name//\//-}-quest" >> "$GITHUB_ENV"
+          prefix=gt4r
+          if [ "$GITHUB_REF" = refs/heads/ReSpecII ]; then prefix=gt4-specii; fi
+          echo "PKG=$prefix-${name//\//-}-quest" >> "$GITHUB_ENV"
       - name: Release key present
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -925,8 +927,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "$PKG.apk" gt4r-quest.apk
-          gh release upload "$RELEASE_TAG" gt4r-quest.apk --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$RELEASE_TAG" "$PKG.apk#gt4r-specii-quest.apk" --clobber --repo "$GITHUB_REPOSITORY"
       # Other manual runs: an artifact.
       - uses: actions/upload-artifact@v4
         if: env.RELEASE_TAG == ''
@@ -963,9 +964,9 @@ jobs:
       - name: Checksums
         run: |
           mkdir assets && cd assets
-          gh release download "$TAG" --pattern 'gt4r-*'
+          gh release download "$TAG" --pattern 'gt4*'
           ls -l
-          sha256sum gt4r-* > SHA256SUMS && cat SHA256SUMS
+          sha256sum gt4* > SHA256SUMS && cat SHA256SUMS
           gh release upload "$TAG" SHA256SUMS --clobber
       - name: Repository visibility
         id: repo
@@ -975,7 +976,7 @@ jobs:
       - uses: actions/attest-build-provenance@v2
         if: steps.repo.outputs.private == 'false'
         with:
-          subject-path: assets/gt4r-*
+          subject-path: assets/gt4*
 
   # The nightly: the packages under the releases' stable names (gt4r-<platform>.<ext>), SHA256SUMS
   # and attestations, put into the prerelease `nightly` once every package job passed (a failed one
@@ -1016,7 +1017,7 @@ jobs:
       - uses: actions/attest-build-provenance@v2
         if: steps.repo.outputs.private == 'false'
         with:
-          subject-path: assets/gt4r-*
+          subject-path: assets/gt4*
       - name: Notes
         run: |
           latest=$(gh release view --json tagName --jq .tagName) # the newest published release

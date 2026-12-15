@@ -683,6 +683,9 @@ TEST(drive_camera_specii) {
     c = read("c=4;g=0");
     CHECK(!c.bonnet && !c.interior && c.loose && !c.roof && DriveCamera::specii_views(c).size() == 2);
     CHECK(read("gt4-pubeta.muis.pdonline.scea.com").roof);
+    CHECK(race::specii_setting(o, "g") == std::nullopt);
+    o["entrance_addr"] = std::string("r=0;c=8;g=-1;tm=2");
+    CHECK(race::specii_setting(o, "g") == -1 && race::specii_setting(o, "tm") == 2 && race::specii_setting(o, "r") == 0 && !race::specii_setting(o, "m"));
     for (int v : {0, 1, 6, 7, 18}) CHECK(DriveCamera::specii_first_view(read("c=15"), DriveCamera::option(v), v) == v);
     CHECK(DriveCamera::specii_first_view(read("c=8"), "BONNET", -1) == 7 && DriveCamera::specii_first_view(read("c=0"), "BONNET", 6) == 0);
     CHECK(DriveCamera::specii_first_view(read("c=8"), "SUBJECTIVE", 18) == 0 && DriveCamera::specii_first_view(read("c=8"), "OVERLOOK", 7) == 1);

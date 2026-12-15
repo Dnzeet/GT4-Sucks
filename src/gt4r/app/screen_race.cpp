@@ -912,7 +912,8 @@ public:
             goal_v_ = r.gtrw && r.goal_v > 0 && r.goal_v < r.length - 1 ? r.goal_v : -1;
             gt3_road_ = r.gtrw != nullptr;
             camera_.set_prologue(gt3_road_);
-            if (disc_ && disc_->info().specii) specii_ = race::SpecIICameras::from_options(setup.options), camera_.set_specii(*specii_);
+            if (disc_ && disc_->info().specii) specii_ = race::SpecIICameras::from_options(setup.options), camera_.set_specii(*specii_),
+                                                  gauge_mode_ = race::specii_setting(setup.options, "g").value_or(-1);
             if (gt3_road_ && app.disc()) try { // (Prologue's camera on a finished license test)
                     const sim::Program program = sim::Program::load(*app.disc());
                     const auto real = [&](u32 at) { return std::bit_cast<float>(program.w(at)); };
@@ -2609,6 +2610,10 @@ public:
         // A replay's meters: the driver's panel on the car's in-car place alone, the small panel on its other places and on the
         // course's cameras (race_display.md "The meters").
         h.driver_view = car_view() || (viewing() && !gt3_road_ && view_.ride_on() && view_.mount() == race::DriveCamera::kInCar);
+        // Spec II's Race Gauge Mode ("g=": toggleGaugeMode 0x68C030 puts one answer in place of the view's, 0x238000).
+        if (gauge_mode_ >= 0) h.driver_view = gauge_mode_ == 0;
+        // The player's steering, for the steering display (kept only where the options have it on).
+        h.steering = h.replay || watched_ || shown_car != 0 || inputs_.empty() ? std::nullopt : std::optional<float>(inputs_[0].steer);
         // A hybrid's panel in place of either (0x3A1970's layout 4), outside replays (and B-spec's own display).
         h.hybrid = !h.replay && world_->gt4_hybrid(shown_car, h.hybrid_flags, h.hybrid_store, h.hybrid_mileage, h.hybrid_fuel, h.hybrid_lamp);
         h.hybrid_brake = h.hybrid && h.signs[1] != 0;
@@ -4085,6 +4090,7 @@ private:
     int split_gap_car_ = -1; // the car the gap is to (its picture beside it)
     int mount_ = race::DriveCamera::kChase;
     std::optional<race::SpecIICameras> specii_; // (a Spec II disc's)
+    int gauge_mode_ = -1; // Spec II's Race Gauge Mode: -1 by the view, 0 always the dials, 1 always the small panel
     std::vector<gt3r::race::CustomCamera> customs_; // the player's own cameras that are enabled (Setup::custom_cameras)
     bool editing_ = false; // the camera editor's race (set_editing)
     float rock_ = 0;       // set_rock
@@ -4909,7 +4915,14 @@ public:
                 // The display's parts the options switch off; a replay's display as they say.
                 const menu::GameSettings::Display& d = settings_.display;
                 hud_state_.show_map = d.map, hud_state_.show_time = d.time, hud_state_.show_lap = d.lap;
-                hud_state_.show_position = d.position, hud_state_.show_meter = d.meter, hud_state_.show_car_name = d.car_name;
+                hud_state_.show_position = d.position, hud_state_.show_meter = d.meter;
+                // (Spec II keeps a copy of the transmission's setting in race_display_car_name: its pages have no such switch.)
+                hud_state_.show_car_name = d.car_name || (app.disc() && app.disc()->info().specii);
+                hud_state_.show_g_meter = d.g_meter;
+                if (!d.suggested_gear) hud_state_.suggested_gear = -1, hud_state_.suggested_blink = false;
+                // (With the steering display on, the small panel in every view: 0x3A1EE0, 0x1C8058 in SCUS-97436.)
+                if (!d.steering) hud_state_.steering.reset();
+                else if (hud_state_.steering) hud_state_.driver_view = hud_state_.hybrid = false;
                 hud_state_.replay_display = race_->viewing() && race_->view().style() == race::ReplayStyle::Display;
                 hud_state_.replay_paused = replay_paused_;
                 hud_state_.touch_controls = app.touch_control_bounds(); // (the meters clear of them)

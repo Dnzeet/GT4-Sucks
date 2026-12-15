@@ -47,15 +47,24 @@ RVec turn(const RVec& v, const RVec& k, float angle) {
 float car_heading(const CarState& car) { return std::atan2(car.forward.x, car.forward.z); }
 float car_pitch(const CarState& car) { return std::asin(std::clamp(car.forward.y, -1.0f, 1.0f)); }
 
-SpecIICameras SpecIICameras::from_options(const std::map<std::string, std::variant<gt3r::s32, float, std::string>>& options) {
-    SpecIICameras c;
+std::optional<int> specii_setting(const std::map<std::string, std::variant<gt3r::s32, float, std::string>>& options, std::string_view key) {
     const auto it = options.find("entrance_addr");
     const std::string* t = it == options.end() ? nullptr : std::get_if<std::string>(&it->second);
-    if (!t) return c;
-    const std::string all = ";" + *t;
-    const size_t at = all.find(";c=");
-    if (at == std::string::npos || at + 3 >= all.size() || all[at + 3] < '0' || all[at + 3] > '9') return c;
-    const int bits = std::atoi(all.c_str() + at + 3);
+    if (!t) return std::nullopt;
+    const std::string all = ";" + *t, name = ";" + std::string(key) + "=";
+    const size_t at = all.find(name);
+    if (at == std::string::npos) return std::nullopt;
+    const char* from = all.c_str() + at + name.size();
+    char* end = nullptr;
+    const long v = std::strtol(from, &end, 10);
+    return end == from ? std::nullopt : std::optional<int>(int(v));
+}
+
+SpecIICameras SpecIICameras::from_options(const std::map<std::string, std::variant<gt3r::s32, float, std::string>>& options) {
+    SpecIICameras c;
+    const std::optional<int> kept = specii_setting(options, "c");
+    if (!kept || *kept < 0) return c;
+    const int bits = *kept;
     c.bonnet = bits & 1, c.interior = bits & 2, c.loose = bits & 4, c.roof = bits & 8;
     return c;
 }

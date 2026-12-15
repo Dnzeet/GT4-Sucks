@@ -351,6 +351,15 @@ TEST(menu_game_state) {
     h.options_from_text(g.options_text());
     CHECK(h.option_int("race_laps") == 5 && h.option_text("netconf") == "a \"b\"" && std::get<float>(h.options["some_ratio"]) == 0.25f);
     CHECK(h.option_text("game_zone") == "US"); // the zone by its name (0 UNDEF, 1 JP, 2 US, ...)
+    // Spec II's settings text: kept as it is, its "not set yet" (-1: every randomizer on) and what is missing as a new game's.
+    const auto kept = [&](const char* t) {
+        h.options_from_text("entrance_addr = \"" + std::string(t) + "\"");
+        return h.option_text("entrance_addr");
+    };
+    const std::string fresh = "r=0;o=-1;u=-1;t=-1;as=-1;so=1;vm=1;c=8;g=-1;tm=2";
+    CHECK(kept("r=3;o=0;u=1;t=5;as=-1;so=0;vm=1;c=12;g=0;tm=3") == "r=3;o=0;u=1;t=5;as=-1;so=0;vm=1;c=12;g=0;tm=3");
+    CHECK(kept("r=-1;o=-1;u=-1;t=-1;as=-1;so=-1;vm=-1;c=8;g=-1;tm=2") == fresh && kept("r=-4;c=8") == fresh);
+    CHECK(kept("gt4-pubeta.muis.pdonline.scea.com") == fresh && kept("") == fresh);
 
     menu::RuntimeConfig config;
     config.console_card = true;
