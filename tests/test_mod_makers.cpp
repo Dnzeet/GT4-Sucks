@@ -61,6 +61,7 @@ menu::Runtime::Config menus_config(Disc& d) {
         return out;
     };
     config.program = [&d] { return d.read_program(); };
+    config.program_image = [&d] { return d.program_image(); }, config.specii = d.info().specii; // (Spec II's program, as the app reads it)
     // The disc's zone, product and language (as the app's menus: EU_carlist on the European disc).
     config.region = d.info().region, config.product = d.info().product;
     if (const std::vector<std::string> langs = menu::project_languages(config.list, "boot"); !langs.empty() && std::find(langs.begin(), langs.end(), config.language) == langs.end())
@@ -169,6 +170,14 @@ TEST(disc_mod_maker_dealer) {
     CHECK(usa.items() && !usa.items()->empty() && usa.items()->back().as_string() == "voltra");
     const script::Value list = rt->vm().lookup("GTmodeProject::NewCarData::voltra_carlist");
     CHECK(list.items() && list.items()->size() == 1 && (*list.items())[0].as_string() == "voltra_one_26");
+    // Spec II: the prize randomizer's list has it once, beside the disc's cars; the dealer page's number of photos is there.
+    if (disc->info().specii) {
+        const script::Value prizes = rt->vm().lookup("GTmodeProject::PresentData::allcars_carlist");
+        const size_t in = prizes.items() ? size_t(std::count_if(prizes.items()->begin(), prizes.items()->end(), [](const script::Value& x) { return x.to_string() == "voltra_one_26"; })) : 0;
+        CHECK(in == 1 && prizes.items()->size() == d.cars.size());
+        CHECK(rt->vm().lookup("GTmodeProject::DealerRoot::ExtraDealerInfo::voltra_bgnum").kind == script::Kind::Int);
+        std::printf("  prizes: %zu cars\n", prizes.items() ? prizes.items()->size() : 0);
+    }
     rt->set_focus(*rt->current_page(), rt->current_page()->child("ScrollWindow")->child("clip")->child("space")->child("DealerUSA"));
     press({menu::Key::Accept});
     CHECK(page() == "NationRoot");
