@@ -100,7 +100,22 @@ TEST(mod_maker_file) {
         const std::optional<db::ModCars::Picture> icon = mm.picture("image/piece/tuner_logo2/voltra.png"), logo = mm.picture("piece/tuner_logo/voltra.img");
         CHECK(icon && logo && icon->png.size() > 20 && icon->png.compare(icon->png.size() - 22, 22, "images/voltra_icon.png") == 0 && logo->png.find("voltra_logo") != std::string::npos);
         CHECK(!mm.picture("piece/tuner_logo/toyota.img"));
+        const std::optional<db::ModCars::Picture> left = mm.picture("/piece/tuneshop_left/voltra.img");
+        CHECK(left && left->png.empty() && left->disc == "piece/tuneshop_left/nothing.img");
+        CHECK(v.photos.empty() && v.photo_files().empty());
     }
+    // Spec II's dealer photos: the maker's own, and the numbered paths the page asks for.
+    m = db::parse_mod_maker("[maker]\nname = X\ncountry = US\nphotos = images/a.png, images/b.png ; two\n", "x", &error);
+    CHECK(m && m->photos == std::vector<std::string>({"images/a.png", "images/b.png"}));
+    if (m) {
+        m->photos.push_back("../../secret.png"), m->file = "/mods/x/makers/x.ini";
+        CHECK(m->photo_files() == std::vector<std::string>({"/mods/x/images/a.png", "/mods/x/images/b.png"}));
+    }
+    const auto photo = db::ModMakers::photo_of("piece/tuner_screen/img/mg_mini_3.img");
+    CHECK(photo && photo->first == "mg_mini" && photo->second == 3);
+    for (const char* other : {"piece/tuner_screen/img/mini.img", "piece/tuner_screen/img/_1.img", "piece/tuner_screen/img/mini_.img", "piece/tuner_screen/img/mini_x.img",
+                              "piece/tuner_logo/mini_1.img", "piece/tuner_screen/img/.img"})
+        CHECK(!db::ModMakers::photo_of(other));
 }
 
 // Windows' mod files: the file layer lists them with backslashes ("<mods>\\<mod>\\makers\\<file>"), read alike.

@@ -460,10 +460,13 @@ country = US                        ; JP, US, GB, DE, FR, IT, AU, KR, BE, NL, SE
 description = Voltra: electric cars from a mod.   ; the country page's line about it (default: the name)
 icon = images/voltra_icon.png       ; the country page's button, 128 x 84 (Arcade's at half its size)
 logo = images/voltra_logo.png       ; the dealer page's logo, 378 x 135 (also its tune shop's button)
+photos = images/voltra_a.png, images/voltra_b.png   ; Spec II's dealer page: up to 6 photos shown in turn, 960 x 450
 ```
 
 A maker the game has already is not a new one: its cars name it in `[car] maker`. The dealer page's moving picture at its top
-is left empty. A file with `type = electric` is not loaded: the game has no drive without an engine (its motors,
+is left empty; Spec II's dealer page has photos there instead: the file's `photos` (the middle of a picture of another shape),
+else the `[dealer] picture` of the maker's cars. Spec II's Prize Car Randomizer draws from your mods' cars too, and its
+status page counts them among the cars to own. A file with `type = electric` is not loaded: the game has no drive without an engine (its motors,
 the Priuses', the Insight's and the DN-X's, each work beside one; a car made from one of them keeps it), and a drive of
 ours would behave as no car of the game does; one gear and a curve of your own come closest.
 

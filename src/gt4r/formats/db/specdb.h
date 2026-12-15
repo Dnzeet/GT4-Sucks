@@ -89,8 +89,10 @@ class ModMakers;
 class ModWheels;
 class ModEvents;
 // A mod car's or maker's picture: the disc's picture standing in (its size; else none), the mod's own file (a host path).
+// `fill_w` x `fill_h`: a size the mod's file fills, its middle kept (0: the disc picture's size, else its own).
 struct ModPicture {
     std::string disc, png;
+    u32 fill_w = 0, fill_h = 0;
 };
 
 class SpecDb {
@@ -142,6 +144,10 @@ public:
     const ModMakers& mod_makers();
     // A mod car's or a mod maker's picture the menus ask for by its path (ModCars::picture, ModMakers::picture).
     std::optional<ModPicture> mod_picture(std::string_view path);
+    // The photos Spec II's dealer page shows of a mod maker (host paths): its file's own (`photos`), else the showroom pictures
+    // of its cars, the first kMaxDealerPhotos. Spec II's dealers have 2 to 6 of 960 x 450 (piece/tuner_screen/img/<key>_<n>.img).
+    static constexpr size_t kMaxDealerPhotos = 6;
+    std::vector<std::string> dealer_photos(std::string_view maker_key);
     const ModCars& mod_cars();
     // The mods' wheels (mod_wheels.h), worked out with the mods' cars: their rows and labels in WHEEL, their tiles.
     const ModWheels& mod_wheels();
@@ -168,6 +174,7 @@ public:
 
 private:
     void prepare_mods();
+    void name_paints(const std::string& language, Labels& l);
     Reader read_;
     std::string folder_, language_;
     bool prologue_ = false;
