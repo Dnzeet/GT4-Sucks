@@ -369,6 +369,8 @@ in an emulator (every block, the 55 driven cars' slots) and by Spec II's program
   `v ^ swap16(257 v + 257)`. The same generator codes the garage's header and slots.
 - **The profile** is 0x258 bytes: as here up to payload 0x8F, then u32 `withdrawnGT4` 0x90, `met_type` 0x94, 🔎 the account's
   name 0x95 and password 0xB5, the B-spec book 0xE8. The diary on is 0x40 later.
+- **A garage entry's** bits 10 to 16 at +0x18 (above the 10 of the driving order) are all set, in an empty entry too (0x1FFFF);
+  Gran Turismo 4's are 0.
 - **A car's record** is 0x500 bytes: three sheets of 0x190 (as here to +0x178, +0x169 0xFF in a cleared one; the rest not
   used, its last 5 bytes are garbage), then this record's +0x468 on at +0x4B0. The car driven's is at 0x1363C, the races' units on 0x80 later.
 - **The options' block** is 0x1228 bytes at 0x389B0: the same to Option +0x10F8 but `professional_control_1p`, `_2p` at +0x10DC,

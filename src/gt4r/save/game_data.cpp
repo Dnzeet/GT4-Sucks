@@ -377,6 +377,15 @@ constexpr u32 kOnlineOptionBlock = 0x1228;
 // A sheet's byte +0x169: 0xFF in a cleared record there (0x303CA0), 0 in Gran Turismo 4's; turned over so that either's
 // cleared record is the other's.
 constexpr size_t kOnlineSheetByte = 0x169;
+// A garage entry's bits 10 to 16 at +0x18: all set in each entry there, a car's and an empty one's, 0 in Gran Turismo 4's;
+// turned over likewise. (`garage_list`: where the payload given has its list.)
+constexpr u32 kOnlineEntryBits = 0x1FC00;
+void turn_garage_entries(Bytes& b, size_t garage_list) {
+    for (size_t i = 0; i < GameState::kGarageSize; ++i) {
+        const size_t o = garage_list + 0x20 * i + 0x18;
+        put32(b, o, get32(b, o) ^ kOnlineEntryBits);
+    }
+}
 constexpr size_t online_option(size_t at) { return 0x389A8 + at; }
 // [ours, GT4 Online's, bytes] of what both hold. Of the options, +0x10DC and +0x10E0 are others there (professional_control_1p,
 // _2p), and the fields from split_race_laps on are 8 later (strict_judgment, display_license_bestline before them).
@@ -449,6 +458,7 @@ Bytes to_layout(ByteSpan p, Layout l, ByteSpan base) {
         if (base.size() >= kOnlinePayloadSize) std::memcpy(b.data(), base.data(), kOnlinePayloadSize);
         else put32(b, online_option(0x1100), 1); // (display_license_bestline, as the user's save from the console's program has it)
         for (const auto& m : kOnlineMoved) std::memcpy(b.data() + m[1], p.data() + m[0], m[2]);
+        turn_garage_entries(b, kGarageList + 0x40);
         put32(b, kOnlineMetType, p[0x90]);
         const Bytes record = record_to_layout(p.subspan(kRidingRecord, CarRecord::kSize), l);
         std::memcpy(b.data() + kOnlineRiding, record.data(), record.size());
@@ -478,6 +488,7 @@ std::optional<Bytes> from_layout(ByteSpan p, Layout l) {
         if (!whole(p, kOnlinePayloadSize)) return std::nullopt;
         Bytes b(kPayloadSize, 0);
         for (const auto& m : kOnlineMoved) std::memcpy(b.data() + m[0], p.data() + m[1], m[2]);
+        turn_garage_entries(b, kGarageList);
         b[0x90] = p[kOnlineMetType];
         const Bytes record = record_from_layout(p.subspan(kOnlineRiding, kOnlineRecord), l);
         std::memcpy(b.data() + kRidingRecord, record.data(), record.size());
