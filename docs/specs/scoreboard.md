@@ -1,6 +1,6 @@
 # Online scoreboard
 
-Settings > Disc & saves > Online scoreboard (off by default). After a race the game asks whether to upload the run's best
+Settings > Disc & saves > Online scoreboard (on by default; the game still asks before each upload, and Off stops it). After a race the game asks whether to upload the run's best
 lap; the 20 fastest of each track are at https://gtmods.site/gt4-re-specii/leaderboards. Code: `src/gt4r/app/scoreboard.*`
 (when to ask), `src/gt4r/net/time_upload.*` (the messages, the signature), `server/gt4r-directory` (the lobby directory, which
 hands laps to the website), and in GT Mod Manager's repository `server/internal/api/specii_times.go` and

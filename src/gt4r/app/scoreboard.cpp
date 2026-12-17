@@ -60,7 +60,8 @@ std::string player_id(App& app) {
 
 } // namespace
 
-bool Scoreboard::enabled(App& app) { return app.config().get(kSection, "upload").value_or("off") == "ask"; }
+// (On unless the player turns it off: the game still asks before each upload.)
+bool Scoreboard::enabled(App& app) { return app.config().get(kSection, "upload").value_or("ask") == "ask"; }
 
 void Scoreboard::set_enabled(App& app, bool on) {
     app.config().set(kSection, "upload", on ? "ask" : "off");
