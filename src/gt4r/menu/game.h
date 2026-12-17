@@ -365,6 +365,10 @@ struct GameState {
     // diary sets it (0x42F0E0), as does setNeedSave.
     bool need_save = false;
     bool during_quick_menu = false;
+    // Spec II's own (its plugin's MGame.overrideLaps): the laps an event or a championship's race runs instead of its row's,
+    // -1 its row's. The Event Synthesizer sets it, the race's menus read it and multiply it by the lap option, the prize page
+    // pays by it, and Gran Turismo mode's project puts it back to -1. Not saved.
+    s32 override_laps = -1;
 
     // A race sequence (the menus left for a race, until they are back): what its result routines
     // keep between its runs. A sequence starts when the scripts that asked for it finish.
@@ -377,9 +381,6 @@ struct GameState {
         bool license_open = false;
         DayEvent license_day;       // type 0 until a graded run
         u32 license_best = kNoTime; // the sequence's best graded time (0x11CB38 starts it at 359,999,999)
-        // Payouts applied by race_finished; matching calls from the disc's result scripts are
-        // consumed so the same prize is never credited twice.
-        std::vector<s64> paid_prizes_pending;
         // A course visit's sequence (the free run 1, practice 3, photo drive 4, machine test 6) puts one day when it
         // ends, whatever its runs (0x1179F8, 0x1184DC, 0x11B0D8, 0x115E90): the course's code and the kind (0: none).
         u8 course_kind = 0;

@@ -1011,6 +1011,7 @@ public:
         setup_.player_condition = c, world_->set_condition(0, c), stale_ = true;
     }
     const WorldSetup& world_setup() const { return world_->setup(); }
+    int laps() const { return setup_.laps; } // (Spec II's overrideLaps may have changed them from the screen's)
     // What the player chose for his car (the next run's).
     void set_player(const RaceWorld::PlayerChoice& c) { stale_ = world_->set_player(c) || stale_; }
     // The player's car's parts and settings from the next run on.
@@ -4786,7 +4787,7 @@ public:
         r.car = race_->car_name(0);
         const race::RaceFlow& f = race_->flow();
         r.cars = int(f.car_count()), r.place = r.cars > 0 ? f.place(0) : 0, r.lap = r.cars > 0 ? f.lap_shown(0) : 0;
-        r.laps = setup_.laps, r.finished = f.player_finished();
+        r.laps = race_->laps(), r.finished = f.player_finished();
         if (r.online) r.players = r.cars;
         t = net::race_presence(r);
         return true;
@@ -5636,7 +5637,7 @@ private:
             text("TOTAL", b);
         }
         {
-            const int lap = f.lap_shown(me), laps = setup_.laps;
+            const int lap = f.lap_shown(me), laps = race_->laps();
             std::string line = hud_->word(laps > 0 ? "RaceMonitorLapFormat1" : "RaceMonitorLapFormat2");
             char b[64];
             if (line.empty()) std::snprintf(b, sizeof b, "Lap %d/%d", lap, laps);
@@ -6827,6 +6828,16 @@ private:
 
     // A run of the race: driven (mode 0), watched (1, B-spec) or a demonstration (watched, no result).
     // `shown`: the time trial's and free run's Demonstration (Race::begin_demonstration).
+    int laps_to_run() const { return menus_ ? menu::laps_to_run(menus_->game(), sequence_, setup_.laps) : setup_.laps; }
+    // The race's menus can change its laps as they open, with the race already made behind them (Spec II's lap option): the
+    // race again with those, as Free Qualify makes it again. False when it did not start.
+    bool laps_as_asked(App& app) {
+        if (race_->laps() == laps_to_run()) return true;
+        result_.reset(), result_tried_ = false, reported_ = false;
+        hud_.reset(), race_.reset();
+        start(app);
+        return race_ != nullptr;
+    }
     void start_run(bool watched, bool demo = false, bool shown = false) {
         quick_ = false;
         spectator_ = watched;
@@ -7140,9 +7151,11 @@ private:
             enter_quick(0);
         } else if (command == "COMMAND_START") {
             apply_quick_tune();
+            if (!laps_as_asked(app)) return;
             start_run(setup_.scripted && setup_.bspec);
         } else if (command == "COMMAND_SPECTATOR") {
             apply_quick_tune();
+            if (!laps_as_asked(app)) return;
             start_run(true);
         } else if (command == "COMMAND_CONTINUE" && guide_page_) {
             enter_quick(last_can_replay_, false);
@@ -7972,7 +7985,9 @@ private:
                 setup_.custom_cameras = gt3r::race::load_custom_cameras(app.config());
                 std::erase_if(setup_.custom_cameras, [](const gt3r::race::CustomCamera& c) { return !c.enabled; });
             }
-            race_ = std::make_unique<Race>(app, setup_, cars_);
+            Setup run = setup_;
+            run.laps = laps_to_run();
+            race_ = std::make_unique<Race>(app, run, cars_);
             { // a recent event: the kind of run (the Discord status's words), its course and the player's car
                 net::RacePresence r;
                 r.sequence = sequence_.empty() ? setup_.sequence : sequence_;

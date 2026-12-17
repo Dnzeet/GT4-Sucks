@@ -69,6 +69,9 @@ std::string chosen_course(Runtime& rt);
 // Arcade single race the Options' Race laps (race_laps, a new game's 2) whatever its row's (sample_entry_6: 2); any other race
 // its event's row's (`row_laps`, RACE +0x43), a license test or mission one run when that is 0. 0: no number of laps.
 int laps_without_request(const GameState& g, const std::string& sequence, bool prologue, int row_laps);
+// The laps a race whose own are `own_laps` runs: Spec II's overrideLaps in an event or a championship, else its own. A race
+// of a time limit (0) stays one. The race's menus keep its own (MQuickWork.Laps): their scripts multiply those.
+int laps_to_run(const GameState& g, const std::string& sequence, int own_laps);
 // The license sequence's request for the test after `request`'s (NEXT_RACE, 0x10FCD0): its race, the sequence "license",
 // completed with the test's own course and car whatever the game's driven car. False (the request as it was) when the test
 // has no next.

@@ -307,12 +307,7 @@ void GameState::end_race_sequence() {
         put_day(d);
         race_session.course_kind = 0;
     }
-    // A modded result sequence may omit the script's incMoney call. Defer the
-    // fallback until the prize page has had a chance to run so retail scripts
-    // can animate the payout through incMoney first.
-    for (const s64 amount : race_session.paid_prizes_pending) money += amount;
     race_session.sequence.clear();
-    race_session.paid_prizes_pending.clear();
 }
 
 int GameState::course_unit(u64 code, bool make) {

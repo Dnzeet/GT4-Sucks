@@ -3,6 +3,8 @@
 - **"PSP cars" patch for Spec II:** its 33 cars work. The Mazda Furai, both Corvette ZR1s and the RX-7 GT-Limited no longer stop the race (four more of its cars had the same fault in their models), and the RX-7 Infini III has its model
 - **FPV GT without stripes:** it has its model again, on every Spec II disc
 - **Mod makers' dealerships (Porsche, Maserati, GMC and others):** no more script error. The page shows the maker's own logo, its tune shop and photos of its cars, where it was black or kept the logo and picture of the dealer you visited before. A maker's file may name its own photos (`photos`)
+- **Prize money:** the page after a race shows your prize and counts it into your credits again, instead of "C.--"
+- **Custom race lengths:** the laps chosen in the Event Synthesizer and Spec II's lap multiplier are now the laps raced, and the prize is paid by them
 - **Prize Car Randomizer:** your mods' cars are among the prizes, beside every car of the disc
 - **Online scoreboard:** turn on Settings > Disc & saves > Online scoreboard, and the game asks after a race whether to upload your best lap. The 20 fastest laps of every track are at gtmods.site/gt4-re-specii/leaderboards, by track, car class, drivetrain and car. Your name there is the one set in Online battle. Off until you turn it on
 
