@@ -1,3 +1,7 @@
+# GT4 SpecII Revisited (next)
+
+- **Leaderboard in the game:** press Select to open the Revisited menu and go to the new **Leaderboard** page. It shows the fastest lap on every track from the online leaderboard; choose a track to see its 20 fastest, and choose stock cars, tuned cars or both. Your own times are marked "you". The same times are on gtmods.site/gt4-re-specii/leaderboards
+
 # GT4 SpecII Revisited 1.0.0-rc1
 
 ## ⚠️ ONLINE PLAY NOW NEEDS 1.0.0-rc1 OR NEWER

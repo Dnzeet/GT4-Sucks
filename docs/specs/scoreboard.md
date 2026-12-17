@@ -47,3 +47,13 @@ change the game. These checks make a made-up time slow and difficult to send, an
 
 A replay check (the game uploads its replay of the best lap, which the website keeps for anyone to watch, or replays itself)
 is the step that would close most of these.
+
+## Seeing the times in the game
+
+The Revisited menu's Leaderboard page (screen_settings.cpp) asks the lobby directory for them (`net::BoardQuery`): a
+BOARD_REQUEST (12) with the track (empty: the fastest of each track), which cars (0 both, 1 stock, 2 tuned) and the row to
+start from. The directory takes them from the website's `GET /api/v1/specii/times` (kept 30 s per question, at most 60
+questions a minute from an address) and answers BOARD (13): u8 status (1 ok, 4 not available), u16 rows in all, u16 first
+row, u8 rows here, then each row's track, track name, player, car name, time (u32 ms) and tuned (u8). An answer stays under
+1300 bytes, so a list comes in as many answers as it needs, each asked from the last one's end. The game has no HTTPS or
+JSON of its own, which is why the directory does the asking.

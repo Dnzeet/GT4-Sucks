@@ -57,3 +57,11 @@ and no password: players are told apart by their Online battle name, and a rando
 lets the website refuse a banned game under any name.
 
 `python3 -m unittest discover server/gt4r-directory` runs its tests.
+
+## Leaderboard
+
+`BOARD_REQUEST` (12): str track (empty: the fastest of each track), u8 cars (0 both, 1 stock, 2 tuned), u16 first row.
+`BOARD` (13): u8 status (1 ok, 4 not available), u16 rows in all, u16 first row, u8 rows here, then per row str track, str
+track name, str player, str car name, u32 time in ms, u8 tuned; under 1300 bytes, so the game asks again from the next row.
+The rows come from the website's `GT4R_BOARD_URL` (default: `GT4R_SCORES_URL`, a GET), kept 30 seconds; at most 60
+questions a minute from one address.

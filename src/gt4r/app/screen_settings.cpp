@@ -14,6 +14,7 @@
 #include "gt4r/app/page.h"
 #include "gt4r/app/presence.h"
 #include "gt4r/app/scoreboard.h"
+#include "gt4r/net/time_upload.h"
 #include "gt4r/app/updates.h"
 #include "gt4r/app/texture_dump.h"
 #include "gt4r/input/player_controls.h"
@@ -93,8 +94,8 @@ private:
 
 class SettingsScreen : public Screen {
 public:
-    enum Page { kDisplay, kAudio, kControls, kViews, kDisc, kMods, kPages };
-    static_assert(int(kDisplay) == kDisplayPage && int(kMods) == kModsPage && int(kDisc) == kDiscPage);
+    enum Page { kDisplay, kAudio, kControls, kViews, kDisc, kMods, kBoard, kPages };
+    static_assert(int(kDisplay) == kDisplayPage && int(kMods) == kModsPage && int(kDisc) == kDiscPage && int(kBoard) == kBoardPage);
 
     SettingsScreen(App& app, int page, std::string install) : scripted_(app.scripted()), page_(std::clamp(page, 0, int(kPages) - 1)), install_(std::move(install)) {}
 
@@ -122,6 +123,7 @@ public:
             install(app, path);
         }
         poll(app);
+        board_.poll();
         poll_music_pick(app);
         poll_save_pick(app);
         poll_camera_file(app);
@@ -163,7 +165,7 @@ public:
             return keys_.draw(ui, typed_text_);
         }
         page_header(app, ui, "SETTINGS", "GT4 SpecII Revisited " GT4R_VERSION);
-        static constexpr const char* kNames[kPages] = {"Display", "Audio", "Controls", "Views & replays", "Disc & saves", "Mods"};
+        static constexpr const char* kNames[kPages] = {"Display", "Audio", "Controls", "Views & replays", "Disc & saves", "Mods", "Leaderboard"};
         float x = 20;
         for (int i = 0; i < kPages; ++i) {
             tabs_[i] = {x, 25, ui.tab_width(kNames[i]), 17};
@@ -191,8 +193,14 @@ private:
         rows_.selected = 0, rows_.scroll.first = 0;
         on_tabs_ = keep_tabs;
         look_again_ = page == kMods || page == kDisc;
+        if (page == kBoard && board_.state() != net::BoardQuery::State::Asking) ask_board(""); // (afresh each visit)
     }
     void back(App& app) {
+        if (page_ == kBoard && !board_.course().empty()) { // a track's times: back to every track's fastest
+            ask_board("");
+            rows_.selected = board_row_, rows_.scroll.first = board_first_;
+            return;
+        }
         if (camera_page_) { // a camera's page: back to the list, at it
             select_camera_ = std::exchange(camera_page_, 0);
             return;
@@ -227,6 +235,7 @@ private:
         case kControls: return controls(app);
         case kViews: return views(app);
         case kDisc: return disc(app);
+        case kBoard: return board(app);
         default: return mod_.empty() ? mods(app) : mod(app);
         }
     }
@@ -788,6 +797,71 @@ private:
 
     // --- Disc & saves ---
 
+    // --- Leaderboard: the online scoreboard's times (net::BoardQuery, through the lobby directory) ---
+
+    void ask_board(std::string course) {
+        board_.start(std::move(course), net::BoardQuery::Tune(board_tune_));
+    }
+
+    static std::string lap_time(u32 ms) { // M'SS.mmm
+        char text[24];
+        std::snprintf(text, sizeof text, "%u'%02u.%03u", ms / 60000, ms / 1000 % 60, ms % 1000);
+        return text;
+    }
+
+    void board(App& app) {
+        using Q = net::BoardQuery;
+        if (!app.disc() || !app.disc()->info().specii) {
+            rows_.info("Online leaderboard", "open a Spec II disc to see it");
+            return;
+        }
+        // (on a fresh visit the screen may have opened on this page: ask once)
+        if (board_.state() == Q::State::Idle) ask_board("");
+        const bool all = board_.course().empty();
+        rows_.choice("Cars", {"Stock and tuned", "Stock cars only", "Tuned cars only"}, size_t(board_tune_), [this](size_t i) {
+            board_tune_ = int(i);
+            ask_board(board_.course());
+        });
+        const std::string me = gt3r::to_lower(Scoreboard::player_name(app));
+        switch (board_.state()) {
+        case Q::State::Idle:
+        case Q::State::Asking: rows_.info(all ? "Every track's fastest" : "The track's 20 fastest", "getting the times..."); break;
+        case Q::State::Failed:
+            rows_.info("The leaderboard", "could not be reached").bad = true;
+            rows_.action("Try again", "", "ask again", [this] { ask_board(board_.course()); });
+            break;
+        case Q::State::Ready:
+            if (board_.rows().empty()) {
+                rows_.info(all ? "No times yet" : "No times on this track yet", board_tune_ ? "with these cars" : "");
+                break;
+            }
+            if (all) {
+                rows_.heading("Fastest on each track: choose one for its 20 fastest");
+                for (const Q::Row& r : board_.rows()) {
+                    const std::string course = r.course;
+                    PageRow& row = rows_.action(r.course_name, lap_time(r.time_ms) + "  " + r.player, "its 20 fastest", [this, course] {
+                        board_row_ = rows_.selected, board_first_ = rows_.scroll.first;
+                        rows_.selected = 0, rows_.scroll.first = 0;
+                        ask_board(course);
+                    });
+                    if (gt3r::to_lower(r.player) == me) row.tag = "you";
+                }
+            } else {
+                rows_.heading(board_.rows().front().course_name);
+                int place = 0;
+                for (const Q::Row& r : board_.rows()) {
+                    PageRow& row = rows_.info(std::to_string(++place) + ". " + r.player,
+                                              lap_time(r.time_ms) + "  " + r.car_name + (r.tuned ? "  (tuned)" : ""));
+                    if (gt3r::to_lower(r.player) == me) row.tag = "you";
+                }
+            }
+            break;
+        }
+        rows_.heading("");
+        rows_.info("Your name there", Scoreboard::named(app) ? Scoreboard::player_name(app) + "  (set in Online battle)" : std::string("none yet: set it in Online battle"));
+        rows_.action("See it on the web", "gtmods.site", "open the page", [] { SDL_OpenURL("https://gtmods.site/gt4-re-specii/leaderboards"); });
+    }
+
     void disc(App& app) {
         App* a = &app;
         if (!discs_known_) {
@@ -1275,6 +1349,9 @@ private:
     bool on_tabs_ = false, look_again_ = true, discs_known_ = false, message_bad_ = false, previewing_ = false, asked_ = false;
     bool song_list_ = false, music_picking_ = false, music_refused_ = false; // (Your music)
     PageRows rows_;
+    net::BoardQuery board_;
+    int board_tune_ = 0;               // net::BoardQuery::Tune
+    int board_row_ = 0, board_first_ = 0; // where the list of tracks was, for coming back to it
     UiRect tabs_[kPages];
     PageQuestion question_;
     std::vector<Known> discs_;
