@@ -341,6 +341,9 @@ struct GameState {
     // Everything saved that is not named above, as the last loaded game had it (a new game: as
     // the program's constructors make it). The save module writes the named fields over it.
     Bytes saved_image;
+    // A release's game data whose layout holds more than saved_image's (GT4 Online's, Spec II's): the payload as it was read
+    // or written last, for the fields of its own. Empty: none yet.
+    Bytes release_image;
 
     // The title's demonstrations (MDemonstration, Status + 0x3B018; made by 0x434590): the kind of the one chosen (0 none,
     // 1 autodemo, 2 menu, 3 replay, 4 skip_replay), its name and argument, and the counts the autodemo sequence keeps.
@@ -369,6 +372,9 @@ struct GameState {
     // -1 its row's. The Event Synthesizer sets it, the race's menus read it and multiply it by the lap option, the prize page
     // pays by it, and Gran Turismo mode's project puts it back to -1. Not saved.
     s32 override_laps = -1;
+    // Spec II's own (its plugin's MGame.toggleMultiCategoryAI): the opponent picker takes cars of every category, not only the
+    // player's car's. The Event Synthesizer sets it ("all categories"), Gran Turismo mode's project clears it. Not saved.
+    bool multi_category_ai = false;
 
     // A race sequence (the menus left for a race, until they are back): what its result routines
     // keep between its runs. A sequence starts when the scripts that asked for it finish.

@@ -1,5 +1,7 @@
 // App's settings: what the Settings page changes, applied to the window, the 3D device, the sound, the discs and the mods.
 
+#include "gt4r/settings/disc_list.h"
+#include "platform/ios_files.h"
 #include "gt4r/app/app.h"
 #include "gt4r/app/game_area.h"
 #include "gt4r/app/picture_shape.h"
@@ -426,18 +428,29 @@ void App::apply_sound() {
 
 // --- discs ---
 
-std::vector<std::string> App::recent_discs() const {
-    std::vector<std::string> list = gt3r::platform::load_recent_discs(config_);
-    if (list.empty())
-        if (const auto d = config_.get("game", "disc"); d && !d->empty()) list.push_back(*d); // (a config from before the list)
-    return list;
+void App::load_discs() {
+    const std::string path = data_dir_ + settings::kDiscListFile;
+    if (auto own = gt3r::IniDocument::load(path)) discs_ = std::move(*own);
+    else if (settings::take_specii_discs(config_, discs_)) {
+        save_discs();
+        save_config();
+        LOG_INFO("The Spec II discs of config.ini are kept in %s from now on", settings::kDiscListFile);
+    }
+    if (gt3r::platform::restore_disc_access(discs_, data_dir_)) save_discs(); // (iOS)
 }
 
-std::optional<gt3r::platform::DiscRecord> App::disc_record(const std::string& path) const { return gt3r::platform::load_disc_record(config_, path); }
+void App::save_discs() {
+    const std::string path = data_dir_ + settings::kDiscListFile;
+    if (!discs_.save(path)) LOG_WARN("Could not save %s", path.c_str());
+}
+
+std::vector<std::string> App::recent_discs() const { return gt3r::platform::load_recent_discs(discs_); }
+
+std::optional<gt3r::platform::DiscRecord> App::disc_record(const std::string& path) const { return gt3r::platform::load_disc_record(discs_, path); }
 
 void App::forget_disc(const std::string& path) {
-    gt3r::platform::save_recent_discs(config_, gt3r::platform::remove_recent_disc(recent_discs(), path));
-    save_config();
+    gt3r::platform::save_recent_discs(discs_, gt3r::platform::remove_recent_disc(recent_discs(), path));
+    save_discs();
 }
 
 // --- saves ---

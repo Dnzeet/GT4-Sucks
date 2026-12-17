@@ -236,9 +236,9 @@ bool App::init(int argc, char** argv) {
     if (auto cfg = gt3r::IniDocument::load(config_path_)) config_ = std::move(*cfg);
     // iOS: the disc images and folders picked in the Files app's picker are readable again (their bookmarks), and those of the
     // app's own folder from an earlier install are found in this one's (the engine's platform/ios_files.h). Elsewhere nothing.
+    load_discs();
     {
-        bool restored = gt3r::platform::restore_disc_access(config_, data_dir_);
-        restored = gt3r::platform::restore_folder_access(config_, "music", "folder", data_dir_) || restored;
+        bool restored = gt3r::platform::restore_folder_access(config_, "music", "folder", data_dir_);
         restored = gt3r::platform::restore_folder_access(config_, "saves", "folder", data_dir_) || restored;
         if (restored) save_config();
     }
@@ -376,7 +376,7 @@ bool App::init(int argc, char** argv) {
     }
     if (scripted_) keep_pace_in_background();
     if (recorder_) apply_sound(); // (no music in a recording)
-    if (disc_path.empty()) disc_path = config_.get("game", "disc").value_or("");
+    if (disc_path.empty()) disc_path = remembered_disc();
     if (!disc_path.empty()) last_error_ = open_disc(disc_path);
     if (disc_) {
         push(make_hub_screen());
@@ -450,6 +450,10 @@ std::string App::open_disc(const std::string& path) {
         LOG_WARN("Could not open %s: %s", path.c_str(), e.what());
         return e.what();
     }
+    if (std::string refusal = disc_refusal(disc->info()); !refusal.empty()) {
+        LOG_WARN("Not opened: %s (%s)", path.c_str(), disc->info().description.c_str());
+        return refusal;
+    }
     // The screens go first: they read the disc on threads of their own (a menu car's files, a race's results), which
     // their destruction waits for.
     gt3r::flight_recorder::record("screen", "clear (another disc)");
@@ -479,12 +483,12 @@ std::string App::open_disc(const std::string& path) {
     // The disc opened at the next start, the list of the discs opened, what this one is.
     const DiscInfo& d = disc_->info();
     gt3r::flight_recorder::record("disc", "open %s (%s%s)", d.serial.c_str(), d.region.c_str(), d.game == Game::Prologue ? ", Prologue" : "");
-    const std::string before = config_.serialize();
+    const std::string before = discs_.serialize();
     std::vector<std::string> recent = recent_discs();
-    config_.set("game", "disc", saved);
-    gt3r::platform::save_recent_discs(config_, gt3r::platform::push_recent_disc(std::move(recent), saved));
-    gt3r::platform::save_disc_record(config_, saved, {d.serial, d.version, "", d.digest, d.key, d.description, d.verified, d.modified});
-    if (config_.serialize() != before) save_config();
+    discs_.set("game", "disc", saved);
+    gt3r::platform::save_recent_discs(discs_, gt3r::platform::push_recent_disc(std::move(recent), saved));
+    gt3r::platform::save_disc_record(discs_, saved, {d.serial, d.version, "", d.digest, d.key, d.description, d.verified, d.modified});
+    if (discs_.serialize() != before) save_discs();
     return {};
 }
 

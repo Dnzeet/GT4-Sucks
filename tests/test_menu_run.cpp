@@ -405,6 +405,10 @@ TEST(menu_game_state) {
     CHECK(call(vm, game, "overrideLaps").i == 12 && rt.game().override_laps == 12);
     call(vm, game, "overrideLaps", {Value::integer(-1)});
     CHECK(call(vm, game, "overrideLaps").i == -1);
+    call(vm, game, "toggleMultiCategoryAI", {Value::integer(1)});
+    CHECK(rt.game().multi_category_ai);
+    call(vm, game, "toggleMultiCategoryAI", {Value::integer(0)});
+    CHECK(!rt.game().multi_category_ai);
     const Value garage = vm.attribute(game, "garage");
     CHECK(call(vm, garage, "hasRidingCar").i == 0 && vm.attribute(garage, "count").i == 0);
     CHECK(call(vm, garage, "addNewCar", {Value::string("ka_01"), Value::integer(2)}).i == 0);

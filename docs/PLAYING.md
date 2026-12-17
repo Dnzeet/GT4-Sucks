@@ -1,16 +1,19 @@
 # Playing GT4 SpecII Revisited
 
-GT4 SpecII Revisited runs Gran Turismo 4 from your own disc image. This page says how to start, how to
-play, what works and what does not yet. It describes the US disc (SCUS-97328); the European (SCES-51719), Japanese
-(SCPS-17001), Korean (SCKA-30001), Simplified Chinese (SCCS-60002) and Traditional Chinese (SCAJ-30007) discs and the
-Japanese (SCPS-15055) and Traditional Chinese (SCAJ-20066) Prologue discs start the same way. The European disc asks for its language (English,
-Français, Deutsch, Italiano, Español) when there is no saved game and sets the units by it; a saved game keeps its
-language, and the options' Language changes it.
+GT4 SpecII Revisited runs Gran Turismo 4 Spec II from your own disc image. This page says how to start, how to
+play, what works and what does not yet. It plays only these images, and starts neither the game nor an online battle from any other:
+
+- Gran Turismo 4 Spec II
+- Gran Turismo 4 Spec II with the PSP cars patch
+
+Both are made from the Gran Turismo 4 Online Public Beta image, the USA one or the Japan / South Korea one, by applying the Spec II patch.
+The Online Beta without the patch, the Gran Turismo 4 and Prologue releases (GT4 Revisited plays those) and other games
+are refused with a message that names the images that can be used. Where this page speaks of the other releases it is GT4 Revisited's text.
 
 ## Starting
 
 1. Start `gt4r`. Without a disc it asks for one: *Choose a disc image* (Enter or Cross) opens a file window for
-   your Gran Turismo 4 or Gran Turismo 4 Prologue disc image (`.iso`, or `.chd` made from one), or drop the file
+   your Spec II disc image (`.iso`, or `.chd` made from one), or drop the file
    on the window (on Android the system's file picker; on iOS the Files app's picker, the image anywhere it reaches and
    read where it is). Nothing is copied from the disc; the game's files are read from the image as they are needed.
    The disc images opened before that are still there are offered below it. A file that cannot be played says
@@ -20,7 +23,8 @@ language, and the options' Language changes it.
 2. With a disc chosen, the game starts as the console does, without its questions about a memory card. The first
    time, it asks for your name (the game's own name entry; your game is made then, so everything from the start is
    saved); then the Polyphony Digital logo, the opening movie (any button skips it), the title. The disc is remembered:
-   the next launch goes straight there. `gt4r <disc image>` starts with that disc.
+   the next launch goes straight there. `gt4r <disc image>` starts with that disc. The discs are remembered in
+   `specii-discs.ini` in the data folder, apart from GT4 Revisited's (its `config.ini`, in the same folder): each game starts its own disc.
 3. Your saved games, options and replays are kept in the app's data folder (on macOS
    `~/Library/Application Support/GT4Revisited/GT4Revisited/`; on iOS the app's Documents, in the Files app On My
    iPhone › GT4 SpecII Revisited; a `portable.ini` beside the program

@@ -215,7 +215,10 @@ count, from +0x30 six entrants {u64 car, s32 paint, s32 points}, the player's fi
   in that same order, whatever the points.
 - The session's code (0x3EF388) is the series' label with its last two digits races run + 1. Each race
   of a series has its own RACE row by that code ("jp_mazda_roadster_0504" the cup's fourth race), whose
-  first code is its course: the order of the courses is the event's own, nothing drawn or saved.
+  first code is its course: the order of the courses is the event's own, nothing drawn or saved. The field, the rules and the
+  drivers' pace come from that row too (`sim::ai::field_race`), not from the series' own ("..._00"): GT4's two pools are the
+  same, but Spec II's series' rows have none for jp_jgtc300_0500, jp_jgtc500_0800 and pr_clubman_race_0400, and one car for
+  ex_eightcyl_0500.
 - Exit (0x119618): when no race was run since the menus opened (the race's work +0x480 0) the series
   is kept as it is; after a race it is kept with the races run counted (0x3EF088), or closed when that
   race was its last (0x3EF330). 0x119BD8 always writes the kept flag; when kept, it writes the rest of

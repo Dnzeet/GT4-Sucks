@@ -900,7 +900,9 @@ a race under 3,000 m and 0.01 under 5,000 m; range 0.005; count `max_entry - 1`.
   (0x4443A8; 0 when it cannot be), by the showroom car's evaluation (below);
 - keeps the list's cars whose category (GENERIC_CAR +0x11 modulo 100, 0x448908; a concept car (3)
   counts as normal (0)) is the player's car's, or racing (1) for a tuned (2) player's car; a label the
-  database lacks keeps the category last read;
+  database lacks keeps the category last read. Spec II's `MGame.toggleMultiCategoryAI(1)` (its plugin's, 0x68BA98 in
+  SCUS_974.36; the Event Synthesizer's "all categories") makes that routine (0x308560 there) answer 0 for every car, so every
+  category races; its project clears it with 0;
 - sorts them, the highest evaluation first (the C library's qsort 0x5A4BF8, the order 0x130660);
 - finds the window [lo, hi): lo the search (0x130618) for target + range, hi for target - range, target
   = the player's evaluation + offset; the search halves [lo, hi) until its middle is lo, taking the upper
