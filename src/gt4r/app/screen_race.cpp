@@ -4095,6 +4095,7 @@ private:
         if (demo_run_ || !app_) return;
         const s64 t = flow_.time_ms();
         if (scoreboard_clock_ms_ < 0 || t < scoreboard_clock_ms_) {
+            LOG_INFO("Scoreboard: a new run (race clock %lld after %lld), %zu laps before", (long long)t, (long long)scoreboard_clock_ms_, run_laps_.size());
             run_laps_.clear();
             if (!setup_.auto_drive && !setup_.online && !world_->setup().entries.empty()) Scoreboard::start_run(*app_, setup_.course, entry(0).label);
         }
