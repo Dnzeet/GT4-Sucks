@@ -6,7 +6,7 @@
 - **Prize money:** the page after a race shows your prize and counts it into your credits again, instead of "C.--"
 - **Custom race lengths:** the laps chosen in the Event Synthesizer and Spec II's lap multiplier are now the laps raced, and the prize is paid by them
 - **Prize Car Randomizer:** your mods' cars are among the prizes, beside every car of the disc
-- **Online scoreboard:** turn on Settings > Disc & saves > Online scoreboard, and the game asks after a race whether to upload your best lap. The 20 fastest laps of every track are at gtmods.site/gt4-re-specii/leaderboards, by track, car class, drivetrain and car. Your name there is the one set in Online battle. Off until you turn it on
+- **Online scoreboard:** turn on Settings > Disc & saves > Online scoreboard, and the game asks after a race whether to upload your best lap. The 20 fastest laps of every track are at gtmods.site/gt4-re-specii/leaderboards, by track, car class, drivetrain and car. Your name there is the one set in Online battle. Off until you turn it on. Uploads need a race ticket from the server, every lap of the run and an official build; suspicious times wait for a check (docs/specs/scoreboard.md)
 
 # GT4 SpecII Revisited 0.9.9
 

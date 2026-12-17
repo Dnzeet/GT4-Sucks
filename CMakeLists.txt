@@ -161,6 +161,7 @@ if(NOT GT4R_VERSION_SUFFIX STREQUAL "" AND NOT GT4R_VERSION_SUFFIX MATCHES "^-[A
 endif()
 set(GT4R_VERSION "${PROJECT_VERSION}${GT4R_VERSION_SUFFIX}")
 configure_file(${CMAKE_SOURCE_DIR}/cmake/gt4r_version.h.in ${CMAKE_BINARY_DIR}/generated/gt4r_version.h @ONLY)
+include(cmake/scores_key.cmake)
 file(GLOB_RECURSE GT4R_ENGINE_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/gt4r/*.cpp)
 list(FILTER GT4R_ENGINE_SOURCES EXCLUDE REGEX "/src/gt4r/app/")
 add_library(gt4r_engine STATIC ${GT4R_ENGINE_SOURCES})

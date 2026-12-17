@@ -838,7 +838,10 @@ private:
         }
         if (app.disc() && app.disc()->info().specii) {
             rows_.heading("Online scoreboard");
-            rows_.choice("Upload best laps", {"Off", "Ask after each race"}, Scoreboard::enabled(app), [a](size_t i) { Scoreboard::set_enabled(*a, i == 1); });
+            if (net::can_sign_laps())
+                rows_.choice("Upload best laps", {"Off", "Ask after each race"}, Scoreboard::enabled(app), [a](size_t i) { Scoreboard::set_enabled(*a, i == 1); });
+            else
+                rows_.info("Upload best laps", "only in the official builds"); // (cmake/scores_key.cmake)
             rows_.info("Your name there", Scoreboard::named(app) ? Scoreboard::player_name(app) + "  (set in Online battle)" : std::string("none yet: set it in Online battle"));
             rows_.action("See the times", "gtmods.site", "open the page", [] { SDL_OpenURL("https://gtmods.site/gt4-re-specii/leaderboards"); });
         }

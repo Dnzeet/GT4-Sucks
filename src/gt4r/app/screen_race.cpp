@@ -1514,6 +1514,7 @@ public:
         // A free run's hand-over, 3 s from the set-up (DynamicsConductorFreeRun::vf14).
         if (!hold && world_->count_rolling(0)) world_->release_start(0), flow_.signal_start(), hand_over_step_ = shown_steps_;
         const race::RaceFlow::Events ev = flow_.step(world_->cars());
+        step_scoreboard_run(ev);
         // (`pit=1`: the command taken once the race lets the car ask, after its first crossing)
         if (pit_pending_ && !hold) world_->pit_command(0, true), pit_pending_ = !world_->pit_requested(0);
         if (net_) step_online(ev);
@@ -4082,9 +4083,26 @@ public:
         return standing_opening() && length > 0 ? display_window(float(shown_steps_) / 60, 0.5f, length, 0.5f, 1.0f) : 0;
     }
     bool menu_scene() const { return menu_scene_; }
+    // The player's run so far for the online scoreboard: every lap the car finished, in order (step_scoreboard_run).
+    const std::vector<u32>& run_laps() const { return run_laps_; }
 
 
 private:
+    // The online scoreboard's record of the run (app/scoreboard.h): its laps, and a race ticket asked for when it starts (the
+    // race clock back at its start: a new race or a restart).
+    void step_scoreboard_run(const race::RaceFlow::Events& ev) {
+        if (demo_run_ || !app_) return;
+        const s64 t = flow_.time_ms();
+        if (scoreboard_clock_ms_ < 0 || t < scoreboard_clock_ms_) {
+            run_laps_.clear();
+            if (!setup_.auto_drive && !setup_.online && !world_->setup().entries.empty()) Scoreboard::start_run(*app_, setup_.course, entry(0).label);
+        }
+        scoreboard_clock_ms_ = t;
+        if (ev.lap_done(0) && flow_.car(0).last_lap_ms > 0) run_laps_.push_back(u32(flow_.car(0).last_lap_ms));
+    }
+
+    std::vector<u32> run_laps_;
+    s64 scoreboard_clock_ms_ = -1;
     App* app_ = nullptr;
     Setup setup_;
     std::unique_ptr<RaceWorld> world_;
@@ -7002,7 +7020,7 @@ private:
             r.order.push_back(std::move(f));
         }
         // (an earlier run's lap not asked about yet is kept while it is the faster one on the same course with the same car)
-        if (std::optional<net::BestLap> lap = setup_.auto_drive || setup_.online ? std::nullopt : Scoreboard::candidate(app_, sequence_, setup_.course, r))
+        if (std::optional<net::BestLap> lap = setup_.auto_drive || setup_.online ? std::nullopt : Scoreboard::candidate(app_, sequence_, setup_.course, r, race_->run_laps()))
             if (!best_lap_ || best_lap_->course != lap->course || best_lap_->car != lap->car || lap->time_ms < best_lap_->time_ms) best_lap_ = std::move(lap);
         try {
             const s64 prize = menus_->race_finished(r); // (the single race keeps its course's best A-spec score: 0x111E98)
@@ -7087,6 +7105,7 @@ private:
         if (!best_lap_ || menus_->fade_cover() > 0) return;
         const net::BestLap lap = *std::exchange(best_lap_, std::nullopt);
         if (!Scoreboard::named(app)) return Scoreboard::ask_for_name();
+        if (lap.ticket.empty()) return Scoreboard::no_ticket(); // (the directory did not answer at the run's start)
         upload_question_.ask("Upload your best lap?",
                              {race::format_lap_time(lap.time_ms) + "   " + course_title(app, lap.course), race_->car_name(0),
                               "It goes on the public scoreboard at gtmods.site as \"" + lap.name + "\"."},
