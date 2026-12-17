@@ -320,6 +320,9 @@ TEST(menu_picker_every_category) {
         for (const menu::opponents::Pick& p : menu::opponents::pick(in, random)) CHECK(p.car[0] == 'n' && p.car != "n0");
     in.every_category = true;
     for (int k = 0; k < 40; ++k)
-        for (const menu::opponents::Pick& p : menu::opponents::pick(in, random)) ++(p.car[0] == 'r' ? racing : normal), CHECK(p.car != "n0");
+        for (const menu::opponents::Pick& p : menu::opponents::pick(in, random)) {
+            ++(p.car[0] == 'r' ? racing : normal);
+            CHECK(p.car != "n0");
+        }
     CHECK(racing > 0 && normal > 0);
 }
