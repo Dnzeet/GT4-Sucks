@@ -275,6 +275,10 @@ TEST(net_lobby_identity) {
     const auto a = net::online_disc(gt4), b = net::online_disc(changed);
     CHECK(a && a->id == "gt4" && b && b->id == "gt4:0022" && !net::online_disc(pro));
     for (const auto& d : {a, b}) CHECK(d && d->name.find("Gran") == std::string::npos && d->name.find("4") == std::string::npos);
+    // Spec II's tested images are discs of their own, named by their files as in the versions before they were marked tested.
+    DiscInfo specii = gt4;
+    specii.specii = true;
+    CHECK(net::online_disc(specii)->id == "gt4:0011");
     // The releases meet by region group: the US and Korean releases together, every other region on its own; a modified
     // copy of any of them meets only its own files.
     const auto release = [](const char* region, bool modified = false) {

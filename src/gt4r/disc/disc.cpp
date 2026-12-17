@@ -37,7 +37,15 @@ constexpr KnownDisc kKnownDiscs[] = {
     {"SCAJ_300.07", "1.01", Game::GT4, "Gran Turismo 4 (Asia, Traditional Chinese)", "75a1eb8db010e435"},
 };
 
-constexpr const char* kPspCarsDigest = "e50371cad6aaaf4e"; // Spec II v1.10 with the PSP cars patch v1.0.1
+// The Spec II images tested: every one says version 1.00 (the Online Beta's) in SYSTEM.CNF, so its files tell which it is.
+struct KnownSpecII {
+    const char* digest;
+    const char* description;
+};
+constexpr KnownSpecII kKnownSpecII[] = {
+    {"20cef37740c50897", "Gran Turismo 4 Spec II v1.10"},
+    {"e50371cad6aaaf4e", "Gran Turismo 4 Spec II v1.10 with the PSP cars patch"}, // v1.0.1 of the patch
+};
 
 } // namespace
 
@@ -221,7 +229,11 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
     // The game: Gran Turismo 4's volumes have a paged index, Prologue's are read from their front table.
     info.game = info.specii || disc->volumes_[0].paged ? Game::GT4 : Game::Prologue;
     info.description = std::string("Unverified ") + game_name(info.game) + " disc";
-    if (info.specii) info.description = info.digest == kPspCarsDigest ? "Gran Turismo 4 Spec II with the PSP cars patch" : "Gran Turismo 4 Spec II";
+    if (info.specii) {
+        info.description = "Gran Turismo 4 Spec II";
+        for (const KnownSpecII& k : kKnownSpecII)
+            if (info.digest == k.digest) info.description = k.description, info.verified = true;
+    }
     for (const KnownDisc& k : kKnownDiscs)
         if (info.serial == k.serial && info.version == k.version) {
             info.game = k.game;

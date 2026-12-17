@@ -798,7 +798,7 @@ private:
         const std::string current = app.disc() ? app.remembered_disc() : std::string();
         if (app.disc()) {
             const DiscInfo& d = app.disc()->info();
-            rows_.info("Disc", d.description + (d.serial.empty() ? std::string() : ", " + d.key + " v" + d.version));
+            rows_.info("Disc", d.description + (d.serial.empty() ? std::string() : ", " + d.key + (d.specii ? std::string() : " v" + d.version)));
             rows_.info("Its files", d.verified ? "a tested release's own" : d.modified ? "a modified copy of a tested release" : "not a tested release");
             if (d.problem.empty()) rows_.info("The image", "complete");
             else {

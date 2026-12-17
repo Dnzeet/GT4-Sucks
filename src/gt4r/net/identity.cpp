@@ -39,7 +39,8 @@ std::string words_of(const std::string& name) {
 std::optional<gt3r::net::OnlineDisc> online_disc(const DiscInfo& info) {
     if (info.game != Game::GT4) return std::nullopt;
     gt3r::net::OnlineDisc d;
-    if (info.verified && !info.modified)
+    // (Spec II's images differ in their cars, so each is a disc of its own, a tested one too.)
+    if (info.verified && !info.modified && !info.specii)
         for (const RegionGroup& g : kGroups)
             if (info.region == g.region) {
                 d.id = g.id, d.name = g.name;
