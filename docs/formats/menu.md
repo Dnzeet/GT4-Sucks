@@ -839,7 +839,8 @@ race_flow.md.
 
 The prize page of the quick projects counts the prize into the credits (`incMoney`, ten at a
 time); the result routines pay nothing themselves. Spec II's page asks `MGame.overrideLaps()` first (its plugin's: the laps an
-event runs instead of its row's, -1 none) and pays by those laps. The presents (prize cars,
+event runs instead of its row's, -1 none) and, by the race code's `beginWith("eventgen")`, whether the Event Synthesizer made the
+race, and pays such a race by its laps. The presents (prize cars,
 licenses) are given by Gran Turismo mode's present page on
 the way back, from the records' `present_result`. **The car's condition** after a run: the race
 starts from the garage car's block (CarGarage +0x498, 0x20 bytes, into the car's +0x6DC), its step
