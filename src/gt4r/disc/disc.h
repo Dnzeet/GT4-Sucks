@@ -28,6 +28,7 @@ struct DiscInfo {
     std::string volume_id;
     Game game = Game::GT4;
     bool specii = false; // Spec II, with or without more cars: its ELF (GT4 Online's), GT4 assets and v7 scripts
+    bool psp_cars = false; // Spec II with the "PSP cars" patch
     bool verified = false; // a release in the tested list with that release's files
     bool modified = false; // a release in the list whose files are not that release's
     std::string description;

@@ -180,6 +180,8 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
             disc->volumes_.push_back(std::move(v));
         }
     info.specii = elf_program && std::any_of(files.begin(), files.end(), [](const ImageFile& f) { return f.path.starts_with("carsound/exh0/"); });
+    // (the patch by a car of its own, the Veyron's model)
+    info.psp_cars = info.specii && std::any_of(files.begin(), files.end(), [](const ImageFile& f) { return f.path == "car/lod/buga0002"; });
     if (online && !info.specii) throw DiscMessage(kOnlineBeta);
     // Spec II keeps GT4's race audio in different volume folders. Present those files at the
     // paths the existing GT4 sound loaders use; the entries still read the same bytes from disc.
@@ -230,7 +232,7 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
     info.game = info.specii || disc->volumes_[0].paged ? Game::GT4 : Game::Prologue;
     info.description = std::string("Unverified ") + game_name(info.game) + " disc";
     if (info.specii) {
-        info.description = "Gran Turismo 4 Spec II";
+        info.description = info.psp_cars ? "Gran Turismo 4 Spec II with the PSP cars patch" : "Gran Turismo 4 Spec II";
         for (const KnownSpecII& k : kKnownSpecII)
             if (info.digest == k.digest) info.description = k.description, info.verified = true;
     }

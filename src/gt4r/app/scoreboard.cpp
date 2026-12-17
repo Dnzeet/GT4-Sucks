@@ -63,12 +63,12 @@ std::optional<net::BestLap> Scoreboard::candidate(App& app, const std::string& s
     const char* directory = std::getenv("GT4R_DIRECTORY_HOST");
     if (app.scripted() && !(directory && *directory)) return std::nullopt;
     if (!enabled(app) || !app.disc() || !app.disc()->info().specii || !app.db() || !app.vfs() || !menu::scoreboard_run(sequence, r)) return std::nullopt;
-    const std::optional<gt3r::net::OnlineDisc> disc = net::online_disc(app.disc()->info());
     net::BestLap lap;
     for (const menu::RaceResult::Finisher& f : r.order)
         if (f.entry == 0) lap.car = f.car;
-    if (!disc || course.empty() || lap.car.empty() || app.db()->mod_cars().def(lap.car) || laps_modded(app)) return std::nullopt;
-    lap.disc = disc->id, lap.course = course, lap.time_ms = r.best_lap_ms;
+    if (course.empty() || lap.car.empty() || app.db()->mod_cars().def(lap.car) || laps_modded(app)) return std::nullopt;
+    lap.disc = "gt4:" + app.disc()->info().digest; // (by the disc's files: the boards keep the discs apart)
+    lap.course = course, lap.time_ms = r.best_lap_ms;
     lap.name = player_name(app), lap.version = net::this_version().to_string();
     const std::string sent = app.config().get(kSection, sent_key(lap)).value_or(""); // "<ms> <name>"
     const int ms = std::atoi(sent.c_str());
