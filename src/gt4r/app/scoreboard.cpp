@@ -93,18 +93,23 @@ void Scoreboard::start_run(App& app, const std::string& course, const std::strin
 std::optional<net::BestLap> Scoreboard::candidate(App& app, const std::string& sequence, const std::string& course, const menu::RaceResult& r,
                                                   const std::vector<u32>& laps) {
     // (each reason a run is not offered is logged: a player's "it never asked" can be traced in gt4r.log)
-    const auto no = [&](const char* why) -> std::optional<net::BestLap> {
+    const auto no = [&](const char* why, const char* tell = nullptr) -> std::optional<net::BestLap> {
         LOG_INFO("Scoreboard: %s run on %s not offered: %s", sequence.c_str(), course.c_str(), why);
+        if (tell) told = tell, told_ms = gt3r::net::now_ms(); // (the player is told why, after the race as other notices)
         return std::nullopt;
     };
     if (!enabled(app)) return std::nullopt; // (turned off: nothing to say)
     if (!menu::scoreboard_run(sequence, r)) return no("not a run the board takes (or no lap finished)");
-    if (!may_upload(app)) return no(laps_modded(app) ? "a mod changes cars' data or courses" : "not a signed build, or not a Spec II disc");
+    if (!may_upload(app)) {
+        if (laps_modded(app))
+            return no("a mod changes cars' data or courses", "Not for the leaderboard: a mod that changes cars' data or tracks is turned on");
+        return no("not a signed build, or not a Spec II disc");
+    }
     net::BestLap lap;
     for (const menu::RaceResult::Finisher& f : r.order)
         if (f.entry == 0) lap.car = f.car;
     if (course.empty() || lap.car.empty()) return no("its track or car is not known");
-    if (app.db()->mod_cars().def(lap.car)) return no("a mod car");
+    if (app.db()->mod_cars().def(lap.car)) return no("a mod car", "Not for the leaderboard: mod cars cannot go on it");
     lap.disc = "gt4:" + app.disc()->info().digest; // (by the disc's files: the website keeps it with the time)
     lap.course = course, lap.time_ms = r.best_lap_ms;
     if (!r.equipment) return no("the car's parts are not known");

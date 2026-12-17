@@ -1,5 +1,6 @@
 # GT4 SpecII Revisited (next)
 
+- **Leaderboard: always says why:** with no Online battle name set, the game now asks you to set one after the race (before, it said nothing and offered nothing). When a mod that changes cars' data or tracks is on, or the car is a mod car, it says the lap can't go on the leaderboard instead of saying nothing
 - **Leaderboard in the game:** press Select to open the Revisited menu and go to the new **Leaderboard** page. It shows the fastest lap on every track from the online leaderboard; choose a track to see its 20 fastest, and choose stock cars, tuned cars or both. Your own times are marked "you". The same times are on gtmods.site/gt4-re-specii/leaderboards
 
 # GT4 SpecII Revisited 1.0.0-rc1
