@@ -381,7 +381,7 @@ void GameState::new_game() {
     suspended_racecode.clear(), suspended = 0, suspended_session = 0;
     championship_rest.assign(0x88 - 0x22, 0);
     saved_menu_depth = -1, saved_menu_stack.assign(0x100, 0);
-    saved_image.clear();
+    saved_image.clear(), release_image.clear();
 }
 
 void GameState::put_day(const DayEvent& e) {

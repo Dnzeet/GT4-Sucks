@@ -341,6 +341,9 @@ struct GameState {
     // Everything saved that is not named above, as the last loaded game had it (a new game: as
     // the program's constructors make it). The save module writes the named fields over it.
     Bytes saved_image;
+    // A release's game data whose layout holds more than saved_image's (GT4 Online's, Spec II's): the payload as it was read
+    // or written last, for the fields of its own. Empty: none yet.
+    Bytes release_image;
 
     // The title's demonstrations (MDemonstration, Status + 0x3B018; made by 0x434590): the kind of the one chosen (0 none,
     // 1 autodemo, 2 menu, 3 replay, 4 skip_replay), its name and argument, and the counts the autodemo sequence keeps.
