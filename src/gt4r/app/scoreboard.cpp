@@ -76,8 +76,8 @@ bool Scoreboard::may_upload(App& app) {
     // (A scripted run uploads only with a directory of its own named, as net/time_upload.cpp reads it: never to the public board.)
     const char* directory = std::getenv("GT4R_DIRECTORY_HOST");
     if (app.scripted() && !(directory && *directory)) return false;
-    return enabled(app) && named(app) && net::can_sign_laps() && app.disc() && app.disc()->info().specii && app.db() && app.vfs() && !laps_modded(app) &&
-           net::online_disc(app.disc()->info());
+    // (Every Spec II disc: made from the USA or the Japan / South Korea Online Beta, with or without the PSP cars patch.)
+    return enabled(app) && named(app) && net::can_sign_laps() && app.disc() && app.disc()->info().specii && app.db() && app.vfs() && !laps_modded(app);
 }
 
 void Scoreboard::start_run(App& app, const std::string& course, const std::string& car) {
@@ -88,12 +88,12 @@ void Scoreboard::start_run(App& app, const std::string& course, const std::strin
 std::optional<net::BestLap> Scoreboard::candidate(App& app, const std::string& sequence, const std::string& course, const menu::RaceResult& r,
                                                   const std::vector<u32>& laps) {
     if (!may_upload(app) || !menu::scoreboard_run(sequence, r)) return std::nullopt;
-    const std::optional<gt3r::net::OnlineDisc> disc = net::online_disc(app.disc()->info());
     net::BestLap lap;
     for (const menu::RaceResult::Finisher& f : r.order)
         if (f.entry == 0) lap.car = f.car;
-    if (!disc || course.empty() || lap.car.empty() || app.db()->mod_cars().def(lap.car)) return std::nullopt;
-    lap.disc = disc->id, lap.course = course, lap.time_ms = r.best_lap_ms;
+    if (course.empty() || lap.car.empty() || app.db()->mod_cars().def(lap.car)) return std::nullopt;
+    lap.disc = "gt4:" + app.disc()->info().digest; // (by the disc's files: the website keeps it with the time)
+    lap.course = course, lap.time_ms = r.best_lap_ms;
     // The run's laps hold its best (the flow's own best lap, taken at the line as these are).
     lap.laps = laps;
     if (std::find(lap.laps.begin(), lap.laps.end(), lap.time_ms) == lap.laps.end()) return std::nullopt;
