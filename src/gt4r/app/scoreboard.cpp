@@ -5,6 +5,8 @@
 #include "gt4r/net/identity.h"
 #include "gt4r/net/version_check.h"
 #include "gt4r/race/race_display.h"
+#include "gt4r/sim/car_spec.h"
+#include "gt4r/sim/program.h"
 
 #include "base/config.h"
 #include "base/log.h"
@@ -24,7 +26,8 @@ constexpr double kStatusMs = 6000;
 double answered_ms = -1e9, told_ms = -1e9;
 std::string told; // a notice of status()'s, shown from told_ms
 
-std::string sent_key(const net::BestLap& lap) { return "sent." + lap.course + "." + lap.car; }
+// (stock and tuned laps are kept apart on the board)
+std::string sent_key(const net::BestLap& lap) { return "sent." + lap.course + "." + lap.car + (lap.tune ? ".tuned" : ""); }
 
 // A mod that replaces the disc's car data or a course's files: its laps are not the disc's.
 bool laps_modded(App& app) {
@@ -94,6 +97,8 @@ std::optional<net::BestLap> Scoreboard::candidate(App& app, const std::string& s
     if (course.empty() || lap.car.empty() || app.db()->mod_cars().def(lap.car)) return std::nullopt;
     lap.disc = "gt4:" + app.disc()->info().digest; // (by the disc's files: the website keeps it with the time)
     lap.course = course, lap.time_ms = r.best_lap_ms;
+    if (!r.equipment) return std::nullopt; // (its tuning is not known)
+    lap.tune = tuning(app, lap.car, *r.equipment);
     // The run's laps hold its best (the flow's own best lap, taken at the line as these are).
     lap.laps = laps;
     if (std::find(lap.laps.begin(), lap.laps.end(), lap.time_ms) == lap.laps.end()) return std::nullopt;
@@ -121,6 +126,31 @@ void Scoreboard::poll(App& app) {
     if (up.state() != net::TimeUpload::State::Saved && up.state() != net::TimeUpload::State::Held) return;
     app.config().set(kSection, sent_key(up.lap()), std::to_string(up.lap().time_ms) + " " + up.lap().name);
     app.save_config();
+}
+
+u8 Scoreboard::tuning(App& app, const std::string& car, const sim::Equipment& eq) {
+    sim::Equipment stock;
+    try {
+        if (!app.disc() || !app.db() || !sim::stock_car(*app.db(), sim::Program::load(*app.disc()), car, stock)) return net::kTuneParts;
+    } catch (const std::exception& e) {
+        LOG_WARN("Scoreboard: the stock %s: %s", car.c_str(), e.what());
+        return net::kTuneParts;
+    }
+    using E = sim::Equipment;
+    u8 tune = 0;
+    std::string differ;
+    for (u32 slot = E::Brake; slot < E::GearRatios; slot += 8) {
+        if (slot == E::Wheel || eq.part(slot) == stock.part(slot)) continue; // (the wheels' look)
+        tune |= slot == E::FrontTire || slot == E::RearTire ? net::kTuneTires : net::kTuneParts;
+        differ += " part@" + std::to_string(slot);
+    }
+    for (u32 o = E::GearRatios; o <= E::GripAdd; ++o) {
+        if ((o >= E::TcscIndex && o < E::Ballast) || eq.b(o) == stock.b(o)) continue; // (the driving aids)
+        tune |= net::kTuneSetup;
+        differ += " setting@" + std::to_string(o);
+    }
+    LOG_INFO("Scoreboard: %s as driven: %s%s", car.c_str(), tune ? "tuned:" : "stock", differ.c_str());
+    return tune;
 }
 
 std::string Scoreboard::status() {

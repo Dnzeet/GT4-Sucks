@@ -23,8 +23,12 @@ struct BestLap {
     std::string version; // the game's
     std::vector<u32> laps; // every lap of the run, in order (time_ms is the smallest)
     std::string ticket;    // the race ticket the directory gave at the run's start (RaceTicket)
+    u8 tune = 0;           // how the car differed from the car as sold (kTune*; 0: stock)
     bool operator==(const BestLap&) const = default;
 };
+
+// BestLap::tune's bits: the car's settings (setup), its parts other than its tires, and its tires.
+constexpr u8 kTuneSetup = 1, kTuneParts = 2, kTuneTires = 4;
 
 // Whether this build can sign laps: an official build, given the key by GitHub Actions (cmake/scores_key.cmake).
 bool can_sign_laps();

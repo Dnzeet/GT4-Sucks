@@ -57,7 +57,7 @@ TEST(time_upload_answers_the_cookie_and_reads_the_result) {
     CHECK(r.str() == std::string(32, 'a') && r.str() == "Racer" && r.str() == "gt4:1" && r.str() == "tsukuba" && r.str() == "some_car_00");
     CHECK(r.u32_() == 61234u && r.str() == "0.9.9" && r.str() == "1.2.3");
     CHECK(r.u8_() == 2 && r.u32_() == 62000u && r.u32_() == 61234u);
-    CHECK(r.str() == net::lap_signature(lap()) && r.ok()); // ("" in a build without the key)
+    CHECK(r.str() == net::lap_signature(lap()) && r.u8_() == 0 && r.ok()); // ("" in a build without the key)
     server.socket.send_to(server.from, answer(9, 0x1122334455667788ull, [](rv::Writer& w) { w.u8_(1), w.u16_(4), w.str(""); }));
     for (int i = 0; i < 2000000 && up.state() == net::TimeUpload::State::Sending; ++i) up.poll();
     CHECK(up.state() == net::TimeUpload::State::Saved);
@@ -100,7 +100,7 @@ TEST(time_upload_signs_as_the_website_checks) {
     // (server: SpecIILapSignature, the same message and HMAC-SHA256)
     const std::string key = "test-key";
     CHECK(net::lap_signature(ByteSpan(reinterpret_cast<const u8*>(key.data()), key.size()), lap()) ==
-          "52d3be919adf8e8eff4ce72267e4f0f7f0068d98525184606b692ef45abe6d79");
+          "f998dd452512e621bc78712ff7ea26b8bb2fe9e6cb0c0a3354bc3ff547996d86");
 }
 
 TEST(race_ticket_answers_the_cookie_and_reads_the_ticket) {

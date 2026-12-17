@@ -78,7 +78,8 @@ std::string lap_signature(ByteSpan key, const BestLap& lap) {
     std::string laps;
     for (u32 l : lap.laps) laps += (laps.empty() ? "" : ",") + std::to_string(l);
     std::string message = "specii-lap-v1";
-    for (const std::string& part : {lap.player, lap.name, lap.disc, lap.course, lap.car, std::to_string(lap.time_ms), laps, lap.version, lap.ticket})
+    for (const std::string& part : {lap.player, lap.name, lap.disc, lap.course, lap.car, std::to_string(lap.time_ms), laps, lap.version, lap.ticket,
+                                    std::to_string(lap.tune)})
         message += "\n" + part;
     const std::array<u8, 32> mac = hmac_sha256(key, message);
     return hex(mac.data(), mac.size());
@@ -164,6 +165,7 @@ void TimeUpload::send() {
     w.u8_(u8(lap_.laps.size()));
     for (u32 l : lap_.laps) w.u32_(l);
     w.str(signature_);
+    w.u8_(lap_.tune);
     if (w.data.size() < kRequestSize) w.data.resize(kRequestSize, 0);
     socket_.send_to(address_, w.data);
     sent_ms_ = rv::now_ms();

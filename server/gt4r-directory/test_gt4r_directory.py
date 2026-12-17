@@ -37,7 +37,7 @@ class Website(http.server.BaseHTTPRequestHandler):
 def lap(ms=61234):
     text = d._string
     return (text("ab" * 16) + text("Racer") + text("gt4:1") + text("tsukuba") + text("car") + struct.pack("<I", ms) + text("0.9.9") +
-            text("1.2.3") + bytes((2,)) + struct.pack("<II", ms + 900, ms) + text("cd" * 32))
+            text("1.2.3") + bytes((2,)) + struct.pack("<II", ms + 900, ms) + text("cd" * 32) + bytes((3,)))
 
 
 class BestLaps(unittest.TestCase):
@@ -72,7 +72,7 @@ class BestLaps(unittest.TestCase):
         self.assertEqual(self.result(self.ask(lap())), (d.TIME_SAVED, 3, ""))
         key, entry = Website.got[0]
         self.assertEqual((key, entry["course"], entry["time_ms"], entry["name"]), ("k", "tsukuba", 61234, "Racer"))
-        self.assertEqual((entry["ticket"], entry["laps"], entry["signature"]), ("1.2.3", [62134, 61234], "cd" * 32))
+        self.assertEqual((entry["ticket"], entry["laps"], entry["signature"], entry["tune"]), ("1.2.3", [62134, 61234], "cd" * 32, 3))
         Website.answer = (200, {"saved": False, "held": True, "rank": 0})
         self.assertEqual(self.result(self.ask(lap())), (d.TIME_HELD, 0, ""))
         Website.answer = (200, {"saved": False, "rank": 2})

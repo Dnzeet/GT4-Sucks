@@ -6,6 +6,16 @@ lap; the 20 fastest of each track are at https://gtmods.site/gt4-re-specii/leade
 hands laps to the website), and in GT Mod Manager's repository `server/internal/api/specii_times.go` and
 `server/internal/database/specii_times.go` (the checks and the board).
 
+## Cars, stock and tuned
+
+Only the disc's own cars go on the board: Spec II's, and the PSP cars patch's. Mod cars, the hybrids GT Mod Manager makes
+(mod cars of their own) and any mod that changes cars' data or courses are left out, by the game and by the website (which
+knows the disc's cars). Tuned cars are welcome and marked: the game compares the car as the race ran it with the car as sold
+(`sim::stock_car`) and sends three bits, its setup (settings), its parts other than tires, and its tires (an Arcade race's
+tire choice too); the driving aids and the wheels' look do not count. A player has a stock and a tuned entry for each track
+and car, so a tuned lap never takes the place of a stock one; the board shows Stock or Tuned (what was changed on hovering)
+and filters by it.
+
 ## What makes a time hard to make up
 
 The game's source is public and runs on the player's computer, so nothing it sends can be proven true: a determined person can

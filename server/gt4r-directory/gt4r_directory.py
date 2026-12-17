@@ -167,6 +167,7 @@ class Directory:
             raise ValueError("too many laps")
         entry["laps"] = [r.u32() for _ in range(count)]
         entry["signature"] = r.string(64)
+        entry["tune"] = r.u8()
         if not SCORES_KEY:
             return TIME_UNAVAILABLE, 0, "The scoreboard is not available now"
         if self._times_limited(addr):

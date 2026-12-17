@@ -9,6 +9,7 @@
 
 #include "gt4r/menu/scoreboard_run.h"
 #include "gt4r/net/time_upload.h"
+#include "gt4r/sim/equipment.h"
 
 #include <optional>
 #include <string>
@@ -36,6 +37,9 @@ public:
     static std::optional<net::BestLap> candidate(App& app, const std::string& sequence, const std::string& course, const menu::RaceResult& r,
                                                  const std::vector<u32>& laps);
     static void upload(App& app, net::BestLap lap);
+    // How the car driven differs from the car as sold (net::kTune* bits: settings, parts, tires), by its parts and settings as
+    // the race ran it. Driving aids (TCS, ASM) do not count.
+    static u8 tuning(App& app, const std::string& car, const sim::Equipment& eq);
     static void ask_for_name(); // status(): that a name must be set first
     static void no_ticket();    // status(): that the run had no race ticket (the scoreboard was not reached at its start)
     static void poll(App& app);
