@@ -795,7 +795,7 @@ private:
             discs_.clear();
             for (const std::string& p : app.recent_discs()) discs_.push_back({p, p.find("://") != std::string::npos || gt3r::host_path_exists(p), app.disc_record(p)});
         }
-        const std::string current = app.disc() ? app.config().get("game", "disc").value_or("") : "";
+        const std::string current = app.disc() ? app.remembered_disc() : std::string();
         if (app.disc()) {
             const DiscInfo& d = app.disc()->info();
             rows_.info("Disc", d.description + (d.serial.empty() ? std::string() : ", " + d.key + " v" + d.version));

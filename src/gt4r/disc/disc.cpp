@@ -37,6 +37,8 @@ constexpr KnownDisc kKnownDiscs[] = {
     {"SCAJ_300.07", "1.01", Game::GT4, "Gran Turismo 4 (Asia, Traditional Chinese)", "75a1eb8db010e435"},
 };
 
+constexpr const char* kPspCarsDigest = "e50371cad6aaaf4e"; // Spec II v1.10 with the PSP cars patch v1.0.1
+
 } // namespace
 
 const char* game_name(Game g) { return g == Game::Prologue ? "Gran Turismo 4 Prologue" : "Gran Turismo 4"; }
@@ -51,13 +53,24 @@ std::string missing_file_message(const std::string& path) {
     return gt3r::host_path_exists(path) ? "This file could not be read: " + path + ". Check that it can be opened, then choose it again."
                                         : "This file is not there: " + path + ". It may have been moved or renamed, or be on a drive that is not connected.";
 }
-const char* const kNotADiscImage = "This file is not a disc image. Choose an .iso or .chd image made from your Gran Turismo 4 disc.";
-const char* const kOtherGame = "This is not a Gran Turismo 4 disc image. Choose an image made from your Gran Turismo 4 or Gran Turismo 4 Prologue disc.";
-const char* const kGt3Disc = "This is a Gran Turismo 3 A-Spec or Gran Turismo Concept disc image (GT3 Revisited plays those). Choose an image made from your Gran Turismo 4 or Gran Turismo 4 Prologue disc.";
-const char* const kOnlineBeta = "This is the Gran Turismo 4 Online Public Beta (SCUS-97436). GT4 SpecII Revisited supports Spec II's disc layout but not the Online Beta executable.";
+#define GT4R_PLAYABLE_DISCS                                                                                                       \
+    "GT4 SpecII Revisited plays only Gran Turismo 4 Spec II, or Spec II with the PSP cars patch, made from the Gran Turismo 4 "    \
+    "Online Public Beta image: the USA one or the Japan / South Korea one."
+const char* const kNotADiscImage = "This file is not a disc image (.iso or .chd). " GT4R_PLAYABLE_DISCS;
+const char* const kOtherGame = "This is not a Gran Turismo 4 Spec II disc image. " GT4R_PLAYABLE_DISCS;
+const char* const kGt3Disc = "This is a Gran Turismo 3 A-Spec or Gran Turismo Concept disc image (GT3 Revisited plays those). " GT4R_PLAYABLE_DISCS;
+const char* const kOnlineBeta = "This is the Gran Turismo 4 Online Public Beta without Spec II: it has to be patched with Spec II first. " GT4R_PLAYABLE_DISCS;
 const char* const kUnreadable = "This Gran Turismo 4 disc image could not be read: it may be damaged. Make the image again from your disc.";
 
 } // namespace
+
+const char* playable_discs() { return GT4R_PLAYABLE_DISCS; }
+
+std::string disc_refusal(const DiscInfo& info) {
+    if (info.specii) return {};
+    return std::string("This is a ") + game_name(info.game) + " disc image" + (info.serial.empty() ? std::string() : " (" + info.key + ")") +
+           ", not Spec II. GT4 Revisited plays those. " + playable_discs();
+}
 
 // An image whose files cannot be read because it is cut short says that; a file that is no disc
 // image, or another game's, says so in the player's words (the reason itself goes to the log).
@@ -106,18 +119,22 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
     }
     // The volumes: every *.VOL in the layers' roots with the volume magic, in layer order.
     const auto core = disc->find_file("CORE.GT4");
-    const auto elf = info.serial == "SCUS_974.36" ? disc->find_file("SCUS_974.36") : std::nullopt;
-    if (!core && elf) {
+    // Spec II, by what it is and not by the serial alone (the Online Beta it is made from has the same one): the program is a
+    // plain ELF in place of CORE.GT4, and its exhaust sounds are in folders of its own (below).
+    const auto elf = core || info.serial.empty() ? std::nullopt : disc->find_file(info.serial);
+    bool elf_program = false;
+    if (elf) {
         try {
             (void)decode_elf_image(elf->first->read(elf->second));
-            info.specii = true;
+            elf_program = true;
         } catch (const FormatError&) {
         }
     }
-    if (info.serial == "SCUS_974.36" && !info.specii) throw DiscMessage(kOnlineBeta);
+    const bool online = info.serial == "SCUS_974.36"; // GT4 Online's
+    if (online && !elf_program) throw DiscMessage(kOnlineBeta);
     gt3r::Sha256 hash;
     if (core) hash.update(core->first->read(core->second));
-    else if (info.specii) hash.update(elf->first->read(elf->second));
+    else if (elf_program) hash.update(elf->first->read(elf->second));
     std::vector<ImageFile> files;
     std::set<std::string> seen;
     for (gt3r::Iso9660* fs : disc->file_systems())
@@ -154,6 +171,8 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
             LOG_INFO("%s: %zu files (%s)", v.name.c_str(), v.files, v.paged ? "paged index" : "front table");
             disc->volumes_.push_back(std::move(v));
         }
+    info.specii = elf_program && std::any_of(files.begin(), files.end(), [](const ImageFile& f) { return f.path.starts_with("carsound/exh0/"); });
+    if (online && !info.specii) throw DiscMessage(kOnlineBeta);
     // Spec II keeps GT4's race audio in different volume folders. Present those files at the
     // paths the existing GT4 sound loaders use; the entries still read the same bytes from disc.
     // Keep the original paths and prefer them if a future Spec II image contains both layouts.
@@ -202,7 +221,7 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
     // The game: Gran Turismo 4's volumes have a paged index, Prologue's are read from their front table.
     info.game = info.specii || disc->volumes_[0].paged ? Game::GT4 : Game::Prologue;
     info.description = std::string("Unverified ") + game_name(info.game) + " disc";
-    if (info.specii) info.description = "Gran Turismo 4 Spec II (experimental executable support)";
+    if (info.specii) info.description = info.digest == kPspCarsDigest ? "Gran Turismo 4 Spec II with the PSP cars patch" : "Gran Turismo 4 Spec II";
     for (const KnownDisc& k : kKnownDiscs)
         if (info.serial == k.serial && info.version == k.version) {
             info.game = k.game;
@@ -225,6 +244,8 @@ std::unique_ptr<Disc> Disc::open_image(const std::string& path, std::string& pro
     info.region = europe ? "uk" : traditional_chinese ? "tw" : japan ? "jp" : korea ? "kr" : simplified_chinese ? "cn" : "us";
     info.language = europe ? "GB" : traditional_chinese ? "TW" : japan ? "JP" : korea ? "KR" : simplified_chinese ? "CN" : "US";
     info.product = std::string(europe ? "BE" : japan ? "BI" : korea ? "BK" : simplified_chinese ? "BC" : "BA") + (gt3r::short_serial(info.serial).empty() ? "SCUS-97328" : gt3r::short_serial(info.serial));
+    // Spec II is one program, whichever Online Beta image it was put on: its saves and mod choices are in one place.
+    if (info.specii) info.key = "SCUS-97436", info.product = "BASCUS-97436", info.region = "us", info.language = "US";
 
     disc->image_ = std::make_unique<ArchiveImage>(image, std::move(files));
     for (size_t i = 0; i < disc->image_->files().size(); ++i) disc->by_path_[disc->image_->files()[i].path] = i;
@@ -244,7 +265,7 @@ const ImageFile* Disc::file(const std::string& path) const {
 
 Bytes Disc::read_program() {
     if (info_.specii) {
-        const auto elf = find_file("SCUS_974.36");
+        const auto elf = find_file(info_.serial);
         if (!elf) throw FormatError("Spec II executable missing");
         return elf->first->read(elf->second);
     }

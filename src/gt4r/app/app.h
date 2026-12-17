@@ -113,10 +113,12 @@ public:
     void show_open_dialog();
     // A disc to open on the next frame (the dialog's answer, a dropped file).
     void request_disc(std::string path);
-    // The discs opened before ([game] recent1.., the latest first), what each was then, and one taken off the list.
+    // The discs opened before (specii-discs.ini's [game] recent1.., the latest first), what each was then, and one taken off the list.
     std::vector<std::string> recent_discs() const;
     std::optional<gt3r::platform::DiscRecord> disc_record(const std::string& path) const;
     void forget_disc(const std::string& path);
+    // The disc the next start opens ("": none yet).
+    std::string remembered_disc() const { return discs_.get("game", "disc").value_or(""); }
 
     // The display's settings (settings/video.h), applied at once and kept in config.ini; the 3D renderer is taken at the start.
     const settings::Video& video() const { return video_; }
@@ -407,10 +409,13 @@ private:
     audio::YourMusic music_;                 // (its measuring reads vfs_: stopped before a disc goes)
     bool music_access_ = true;
     std::string measured_key_;               // the disc's pieces given to music_ to measure
+    void load_discs();
+    void save_discs();
     void forget_disc_music();
     bool db_tried_ = false;
     u32 mods_generation_ = 0;
     gt3r::IniDocument config_;
+    gt3r::IniDocument discs_; // the discs remembered, apart from GT4 Revisited's (settings/disc_list.h)
     std::string data_dir_, config_path_;
     MenuInput menu_;
     std::vector<std::unique_ptr<Screen>> screens_, pending_;

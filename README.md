@@ -71,7 +71,8 @@ needs one extra step:
   app's folder) and is read where it is, never copied; it is remembered.
 
 On a computer, the first start asks for your disc image: press Enter (or Cross) and choose your
-Gran Turismo 4 image (`.iso` or `.chd`, made from your own disc), or drop the file on the window.
+Gran Turismo 4 Spec II image (`.iso` or `.chd`; with the PSP cars patch or without), or drop the file on the window.
+No other disc image is accepted.
 It is remembered, and later launches go straight to the game. Your saved games and settings are
 kept in the app's data folder, not beside the program, so a new version replaces the old one
 without touching them. [docs/PLAYING.md](docs/PLAYING.md) has the controls and what works.
