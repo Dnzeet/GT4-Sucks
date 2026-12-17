@@ -566,6 +566,7 @@ void draw_grid(App& app, Setup& setup, const menu::RaceRequest& q) {
             }
         }
         if (!setup.opponents.empty()) setup.cars = int(setup.opponents.size()) + 1;
+        else if (event && event->grid > 1) LOG_WARN("Drive: the event %s has no opponents: the default field races", q.race.c_str());
         // (An arcade race of a car without an event's row: sample_entry_6, the original's, whatever its number of cars; it counts fuel.)
         const std::string race = q.race.empty() && (q.sequence == "single_race" || setup.sequence == "single_race") ? std::string("sample_entry_6") : q.race;
         if (const std::optional<db::RaceEvent> e = db::find_event(events, race, region_of(app))) setup.pace = sim::ai::pace_for(*e), setup.event_row = e->bytes;
@@ -4473,6 +4474,7 @@ public:
                 // A championship entered again after it was left: the field it raced (its entrants kept in the save).
                 menu::RaceRequest grid_q = q;
                 if (sequence_ == "championship") menu::resumed_championship_field(*menus_, grid_q);
+                grid_q.race = field_race(app, q);
                 draw_grid(app, setup_, grid_q);
                 if (!chosen->grid_slots.empty() && chosen->grid_slots.size() == setup_.opponents.size() + 1) setup_.grid_slots = chosen->grid_slots;
                 // A kept championship taken up again lines up by its entrants' cars; a new one in its drawn order
@@ -7593,6 +7595,23 @@ private:
         setup_.grid_slots.assign(n + 1, 0);
         setup_.grid_slots[0] = m->place ? 0 : int(n);
         for (size_t k = 0; k < n; ++k) setup_.grid_slots[order[k] + 1] = int(k) + (m->place ? 1 : 0);
+    }
+
+    // The row the race's field is drawn from: a championship's race's own (sim::ai::field_race), its Preview's the first race's.
+    std::string field_race(App& app, const menu::RaceRequest& q) const {
+        std::string race;
+        if (sequence_ == "championship") race = championship_race();
+        else if (sequence_ == "race_view" && menu::is_championship(q.race)) race = race::championship_race_code(q.race, 1);
+        db::SpecDb* sdb = app.db();
+        if (race.empty() || !sdb) return q.race;
+        try {
+            gt3r::Vfs* vfs = app.vfs();
+            const db::RaceEvents events(*sdb, [vfs](const std::string& path) { return vfs->read(path); });
+            return sim::ai::field_race(events, race, q.race);
+        } catch (const std::exception& e) {
+            LOG_WARN("Drive: the championship's field: %s", e.what());
+        }
+        return q.race;
     }
 
     // The race's entries as the championship's grid reads them: entry 0 the player's car, then the opponents, each with its

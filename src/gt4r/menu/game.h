@@ -369,6 +369,9 @@ struct GameState {
     // -1 its row's. The Event Synthesizer sets it, the race's menus read it and multiply it by the lap option, the prize page
     // pays by it, and Gran Turismo mode's project puts it back to -1. Not saved.
     s32 override_laps = -1;
+    // Spec II's own (its plugin's MGame.toggleMultiCategoryAI): the opponent picker takes cars of every category, not only the
+    // player's car's. The Event Synthesizer sets it ("all categories"), Gran Turismo mode's project clears it. Not saved.
+    bool multi_category_ai = false;
 
     // A race sequence (the menus left for a race, until they are back): what its result routines
     // keep between its runs. A sequence starts when the scripts that asked for it finish.

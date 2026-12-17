@@ -9,6 +9,7 @@
 #include "gt4r/menu/race_natives.h"
 #include "gt4r/menu/prologue_passcode.h"
 #include "gt4r/menu/prologue_license.h"
+#include "gt4r/race/start_rule.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/pit_tires.h"
 #include "gt4r/sim/showroom.h"
@@ -263,6 +264,10 @@ std::optional<std::vector<int>> championship_start_places(Runtime& rt, const std
     return championship_grid_places(rt, entries);
 }
 
+bool is_championship(const std::string& label) {
+    return label.size() >= 6 && label.compare(label.size() - 2, 2, "00") == 0 && series_race_count(label) > 0;
+}
+
 bool championship_kept(const GameState& s) { return s.suspended && !s.series.label.empty() && s.series.label == s.suspended_racecode; }
 
 void record_championship_field(Runtime& rt, const std::vector<std::pair<std::string, int>>& cars) {
@@ -281,8 +286,10 @@ bool resumed_championship_field(Runtime& rt, RaceRequest& q) {
     if (!n || q.sequence != "championship" || !championship_kept(s) || q.overwrite_enemy_num > 0 || s.series.entrants.size() < 2) return false;
     Database& d = n->db();
     std::vector<std::pair<std::string, int>> pool;
-    for (const std::string& label : db::race_labels(q.race, rt.region()))
-        if (pool.empty() && !label.empty()) pool = race_entries(d, label);
+    // (the pool its first race drew them from, else the series' own: sim::ai::field_race)
+    for (const std::string& code : {race::championship_race_code(q.race, 1), q.race})
+        for (const std::string& label : db::race_labels(code, rt.region()))
+            if (pool.empty() && !label.empty()) pool = race_entries(d, label);
     std::vector<bool> taken(pool.size());
     RaceRequest out = q;
     out.entries.assign(1, q.car), out.entry_paints.assign(1, -1), out.entry_enemies.assign(1, std::string());

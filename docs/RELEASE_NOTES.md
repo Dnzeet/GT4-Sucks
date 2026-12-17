@@ -5,6 +5,8 @@
 - **Mod makers' dealerships (Porsche, Maserati, GMC and others):** no more script error. The page shows the maker's own logo, its tune shop and photos of its cars, where it was black or kept the logo and picture of the dealer you visited before. A maker's file may name its own photos (`photos`)
 - **Prize money:** the page after a race shows your prize and counts it into your credits again, instead of "C.--"
 - **Custom race lengths:** the laps chosen in the Event Synthesizer and Spec II's lap multiplier are now the laps raced, and the prize is paid by them
+- **Championship opponents:** the GT300, GT500 and Clubman championships race their own cars again instead of random ones, and the Eight Cylinder championship draws from its full list instead of five of the same car. A championship you had already started keeps the cars it was saved with: retire from it and enter it again
+- **Event Synthesizer:** the all categories choice works: opponents come from every category, not only your car's
 - **Prize Car Randomizer:** your mods' cars are among the prizes, beside every car of the disc
 - **Online scoreboard:** turn on Settings > Disc & saves > Online scoreboard, and the game asks after a race whether to upload your best lap. The 20 fastest laps of every track are at gtmods.site/gt4-re-specii/leaderboards, by track, car class, drivetrain and car. Your name there is the one set in Online battle. Off until you turn it on
 

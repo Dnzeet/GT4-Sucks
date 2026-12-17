@@ -79,6 +79,8 @@ bool next_license_request(Runtime& rt, RaceRequest& request);
 // The championship under way is the one kept (left with Exit, 0x119BD8, and not closed since): its kept flag (game+0x38C20,
 // read by the sequence's start 0x1197B8) and its label the kept one.
 bool championship_kept(const GameState& game);
+// Whether a race's label is a championship's: "<series>_NN00", NN its number of races.
+bool is_championship(const std::string& label);
 // A new championship's field as its sequence draws it at its start (0x3EF0E8 clears the series' six entrants, the race its
 // code names enters them): each entrant's car and paint, 0 the player's, no points. Kept in the series from then on, so a
 // championship left before its first race is saved with the field it would have raced (0x119BD8 writes the six entrants

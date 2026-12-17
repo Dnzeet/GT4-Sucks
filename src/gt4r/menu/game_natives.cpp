@@ -1096,6 +1096,12 @@ g.method("menuRef", [s](Vm&, const Value&, Args a) {
         if (!a.empty()) s->override_laps = script::value_int(a[0]);
         return number(s->override_laps);
     });
+    // Spec II's own (its plugin's): toggleMultiCategoryAI(on) has the opponent picker take cars of every category: it makes the
+    // category's routine (0x308560 in its program: GENERIC_CAR +0x11 modulo 100) answer 0 for every car.
+    g.method("toggleMultiCategoryAI", [s](Vm&, const Value&, Args a) {
+        if (!a.empty()) s->multi_category_ai = script::value_int(a[0]) != 0;
+        return Value{};
+    });
     // Spec II's own (its plugin's): the gearbox whine's volume, 0 off, 1 quiet, 2 normal, 3 loud. Kept where its scripts
     // keep it, "tm=" of option.entrance_addr, which the race's sound reads (audio::race_sound_options).
     g.method("setTransmissionVolume", [s](Vm&, const Value&, Args a) {
@@ -2116,6 +2122,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
             in.range = a.size() > 3 ? opponents::F(arg_number(a, 3)) : opponents::F::raw(0x3B03126E); // 0.002
             in.count = a.size() > 4 ? arg_int(a, 4) : 5;
             in.dirt = a.size() > 5 && arg_int(a, 5) != 0;
+            in.every_category = np->rt.game().multi_category_ai;
             in.category = [d](const std::string& label, int& c) {
                 const ByteSpan r = d->car_row(label);
                 if (r.size() <= 0x11) return false;
