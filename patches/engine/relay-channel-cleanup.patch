@@ -1,3 +1,5 @@
+Upstream: sxdot/GT3-revisited fix/host-relay-channel-cleanup (7980584), for matt-pulsipher/GT3-revisited. Drop this patch once the engine includes it.
+
 diff --git a/src/net/session.cpp b/src/net/session.cpp
 index 5a3ab8a..ae70da6 100644
 --- a/src/net/session.cpp
