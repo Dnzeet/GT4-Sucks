@@ -581,13 +581,17 @@ void CarSound::update(const CarSoundState& car, const SoundListener& listener, b
         play_once(landing_fx_, landing * gain(SoundChannel::OnBound) * kLandingGain, g_body, at_body);
     }
     // An afterfire: given, or as the car's flames start (the flame object's latch, stepped by the program's rule).
+    const auto play_backfire = [&](float scale) {
+        random_ = random_ * 1103515245u + 12345u;
+        const Effect& a = backfire_fx_[(random_ >> 16) & 1];
+        const Effect& fx = a ? a : (backfire_fx_[0] ? backfire_fx_[0] : backfire_fx_[1]);
+        const float specii_boost = t.specii ? 2.0f : 1.0f;
+        play_once(fx, kBackfire * scale * specii_boost, g_exhaust, at_exhaust);
+    };
     if (backfire_mode_ == race::BackfireMode::Original) {
         flames_.step(car.shift_flame ? car.afterfire_chance : 0.0f);
         const bool flame = flames_.take_started() || car.afterfire;
-        if (flame) {
-            random_ = random_ * 1103515245u + 12345u;
-            play_once(backfire_fx_[(random_ >> 16) & 1], kBackfire, g_exhaust, at_exhaust);
-        }
+        if (flame) play_backfire(1.0f);
     } else if (backfire_mode_ == race::BackfireMode::Realistic) {
         constexpr float kDt = race::ExhaustFlames::kStep;
         backfire_state_.sound_cooldown = std::max(0.0f, backfire_state_.sound_cooldown - kDt);
@@ -615,8 +619,7 @@ void CarSound::update(const CarSoundState& car, const SoundListener& listener, b
         if (out.count == 0) loud = 0.6f;
         const bool flame = flames_.take_started() || car.afterfire;
         if (flame && backfire_state_.sound_cooldown <= 0.0f) {
-            random_ = random_ * 1103515245u + 12345u;
-            play_once(backfire_fx_[(random_ >> 16) & 1], kBackfire * (0.5f + 0.5f * loud), g_exhaust, at_exhaust);
+            play_backfire(0.75f + 0.5f * loud);
             backfire_state_.sound_cooldown = 0.05f;
         }
     } else {
