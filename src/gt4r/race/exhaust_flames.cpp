@@ -76,6 +76,8 @@ void ExhaustFlames::step(float strength, float seconds) {
             f.t = -f.rate * (flame_random(seed_) * 0.02f + 0.01f);
             f.roll = flame_random(seed_) * 360.0f;
             f.size = flame_random(seed_) * 0.4f + 0.8f;
+            f.strength = -1.0f;
+            f.width = 1.0f;
             started_ = true;
         }
     }
@@ -85,6 +87,73 @@ bool ExhaustFlames::take_started() {
     const bool s = started_;
     started_ = false;
     return s;
+}
+
+void ExhaustFlames::trigger_flame(float rate_min, float rate_max, float size_min, float size_max, bool stagger) {
+    bool any = false;
+    for (Flame& f : flames_) {
+        if (f.on) continue;
+        f.on = true;
+        f.rate = rate_min + flame_random(seed_) * (rate_max - rate_min);
+        f.t = stagger ? -f.rate * (flame_random(seed_) * 0.025f) : 0.0f;
+        f.roll = flame_random(seed_) * 360.0f;
+        f.size = size_min + flame_random(seed_) * (size_max - size_min);
+        f.strength = -1.0f;
+        f.width = 1.0f;
+        any = true;
+    }
+    if (any) started_ = true;
+}
+
+bool ExhaustFlames::trigger_pop(float strength, float twin) {
+    const float s = std::clamp(strength, 0.0f, 1.0f);
+    const int n = std::clamp(slots_, 1, 4);
+    const auto find_empty = [&](int from) -> int {
+        for (int k = 0; k < n; ++k) {
+            const int idx = (from + k) % n;
+            if (!flames_[size_t(idx)].on) return idx;
+        }
+        return -1;
+    };
+    const int start = std::min(n - 1, int(flame_random(seed_) * float(n)));
+    const int first = find_empty(start);
+    if (first < 0) return false;
+    const auto light = [&](int idx, float delay) {
+        Flame& f = flames_[size_t(idx)];
+        f.on = true;
+        f.rate = (8.5f - 4.0f * s) + flame_random(seed_) * (2.0f + 0.5f * s);
+        f.t = -f.rate * delay;
+        f.roll = flame_random(seed_) * 360.0f;
+        f.size = (0.70f + 0.35f * s) + flame_random(seed_) * (0.20f + 0.15f * s);
+        f.strength = s;
+        f.width = 1.0f;
+    };
+    light(first, 0.0f);
+    started_ = true;
+    if (n > 1 && flame_random(seed_) < twin) {
+        const int second = find_empty((first + 1) % n);
+        if (second >= 0) light(second, flame_random(seed_) * 0.03f);
+    }
+    return true;
+}
+
+bool ExhaustFlames::trigger_flicker(float strength) {
+    const float s = std::clamp(strength, 0.0f, 1.0f);
+    const int n = std::clamp(slots_, 1, 4);
+    const int start = std::min(n - 1, int(flame_random(seed_) * float(n)));
+    for (int k = 0; k < n; ++k) {
+        Flame& f = flames_[size_t((start + k) % n)];
+        if (f.on) continue;
+        f.on = true;
+        f.rate = 9.0f + flame_random(seed_) * 7.0f; // 60 .. 110 ms
+        f.t = 0.0f;
+        f.roll = flame_random(seed_) * 360.0f;
+        f.size = 0.55f + 0.25f * s + flame_random(seed_) * 0.10f;
+        f.strength = 0.1f;
+        f.width = 0.45f;
+        return true;
+    }
+    return false;
 }
 
 bool ExhaustFlames::showing() const {
@@ -163,6 +232,23 @@ ExhaustFlameLook::ExhaustFlameLook(render::GpuContext& ctx, ByteSpan set, ByteSp
 
 ExhaustFlameLook::~ExhaustFlameLook() = default;
 
+BackfireMode ExhaustFlameLook::parse_backfire_mode(std::string_view value) {
+    if (value == "enhanced") return BackfireMode::Enhanced;
+    if (value == "dramatic") return BackfireMode::Dramatic;
+    if (value == "realistic") return BackfireMode::Realistic;
+    return BackfireMode::Original;
+}
+
+ExhaustFlameLook::BackfireScale ExhaustFlameLook::parse_backfire(std::string_view value) {
+    switch (parse_backfire_mode(value)) {
+    case BackfireMode::Enhanced: return {1.2f, 1.65f, 1.5f};
+    case BackfireMode::Dramatic: return {1.45f, 2.35f, 2.1f};
+    case BackfireMode::Realistic: return {1.1f, 1.3f, 1.2f};
+    case BackfireMode::Original: return {};
+    }
+    return {};
+}
+
 const render::GpuModel* ExhaustFlameLook::frame(int model, float t) const {
     // The callback's answer, int(6 t), picks the frame (past the sixth: none); the rest of 6 t is the blend.
     const float x = t * kFrames;
@@ -175,7 +261,7 @@ const render::GpuModel* ExhaustFlameLook::frame(int model, float t) const {
 }
 
 void ExhaustFlameLook::add_flame_items(std::vector<render::DrawItem>& items, const Mat4& body, const std::vector<ExhaustEnd>& ends,
-                                       const ExhaustFlames& flames) const {
+                                       const ExhaustFlames& flames, BackfireScale scale) const {
     for (size_t i = 0; i < ends.size(); ++i) {
         const ExhaustFlames::Flame& f = flames.flames()[i & 3];
         if (!(f.t > 0)) continue;
@@ -187,13 +273,15 @@ void ExhaustFlameLook::add_flame_items(std::vector<render::DrawItem>& items, con
         z = ends[i].dir;
         const RVec y = render::cross(z, x);
         const float s = size_[0] * f.size;
-        const Mat4 m = body * columns(x, y, z, ends[i].pos) * render::rotate_z(f.roll * (3.14159265f / 180)) * render::scale({s, s, s});
+        const float stretch = f.strength >= 0.0f ? 0.75f + 0.5f * f.strength : 1.0f;
+        const Mat4 m = body * columns(x, y, z, ends[i].pos) * render::rotate_z(f.roll * (3.14159265f / 180)) *
+                       render::scale({s * scale.width * f.width, s * scale.width * f.width, s * scale.length * stretch});
         items.push_back({g, m, 0});
     }
 }
 
 void ExhaustFlameLook::add_glow_items(std::vector<render::DrawItem>& items, const Mat4& ground, const std::vector<ExhaustEnd>& ends,
-                                      const ExhaustFlames& flames) const {
+                                      const ExhaustFlames& flames, BackfireScale scale) const {
     for (size_t i = 0; i < ends.size(); ++i) {
         const ExhaustFlames::Flame& f = flames.flames()[i & 3];
         if (!(f.t > 0)) continue;
@@ -202,7 +290,7 @@ void ExhaustFlameLook::add_glow_items(std::vector<render::DrawItem>& items, cons
         // On the road under the end, turned about y to its heading only.
         RVec x, z;
         heading(ends[i].dir, x, z);
-        const float s = size_[1] * f.size;
+        const float s = size_[1] * f.size * scale.glow;
         const Mat4 m = ground * columns(x, {0, 1, 0}, z, {ends[i].pos.x, 0, ends[i].pos.z}) * render::scale({s, s, s});
         items.push_back({g, m, 0});
     }

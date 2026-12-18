@@ -3137,8 +3137,8 @@ public:
         if (mount_ == kTvView) replay_camera_.reset();
         view_cut_ = true;
     }
-    // [cameras] race_views: the game's three views, or ours as well; in_car_shake.
-    void set_view_options(bool all, bool shake) { all_views_ = all, camera_.set_shake(shake); }
+    // [cameras] race_views: the game's three views, or ours as well; in_car_shake; chase_distance.
+    void set_view_options(bool all, bool shake, float chase_scale = 1.0f) { all_views_ = all, camera_.set_shake(shake), camera_.set_chase_scale(chase_scale); }
     // Looking aside: the controller's left and right views, and a free right stick.
     void set_look(bool left, bool right, float x, float y) { camera_.set_sideways(left, right), camera_.set_stick(x, y); }
 
@@ -4854,7 +4854,9 @@ public:
             results_asked_ = true, read_results_ahead(app);
         if (race_) {
             const auto word = [&](const char* key, const char* otherwise) { return gt3r::to_lower(app.config().get("cameras", key).value_or(otherwise)); };
-            race_->set_view_options(word("race_views", "original") == "all", word("in_car_shake", "on") != "off");
+            race_->set_view_options(word("race_views", "original") == "all", word("in_car_shake", "on") != "off",
+                                    race::DriveCamera::parse_chase_distance(word("chase_distance", "original")));
+            hud_opts_ = HudOptions::read(word);
         }
         if (race_) race_->set_lap_named(settings_.display.config), race_->age_notice(dt);
         gt4_photo_pause_ = gt3r::to_lower(app.config().get("replays", "gt4_photo_pause").value_or("on")) != "off";
@@ -5321,6 +5323,7 @@ public:
                 hud_state_.show_position = d.position, hud_state_.show_meter = d.meter;
                 // (Spec II keeps a copy of the transmission's setting in race_display_car_name: its pages have no such switch.)
                 hud_state_.show_car_name = d.car_name || (app.disc() && app.disc()->info().specii);
+                hud_opts_.apply(hud_state_);
                 hud_state_.show_g_meter = d.g_meter;
                 if (!d.suggested_gear) hud_state_.suggested_gear = -1, hud_state_.suggested_blink = false;
                 // (With the steering display on, the small panel in every view: 0x3A1EE0, 0x1C8058 in SCUS-97436.)
@@ -8206,6 +8209,7 @@ private:
     std::unique_ptr<RaceHud> hud_;
     std::unique_ptr<PrologueHud> prologue_hud_; // (Prologue's display, when the disc's is not Gran Turismo 4's)
     HudState hud_state_;
+    HudOptions hud_opts_; // Settings > Views & replays > Race display: the parts of the display left on
     std::string error_;
     bool paused_ = false, look_back_ = false, from_menus_ = false;
     bool touch_look_ = false; // a finger on the on-screen controls' open screen looks around (read_controls)

@@ -618,7 +618,28 @@ private:
         camera_page_ = 0;
         rows_.heading("Races");
         config_row(app, "Views", "cameras", "race_views", {{"original", "The game's three"}, {"all", "All"}}, "original");
+        config_row(app, "Chase distance", "cameras", "chase_distance",
+                   {{"original", "Original (1.0x)"}, {"medium", "Medium (1.25x)"}, {"far", "Far (1.5x)"}, {"very_far", "Very far (1.85x)"}, {"ultra", "Ultra far (2.25x)"}},
+                   "original");
         config_row(app, "In-car camera", "cameras", "in_car_shake", {{"off", "Steady"}, {"on", "Shakes as the game's"}}, "on");
+        config_row(app, "Effect", "video", "backfire", {{"original", "Original"}, {"realistic", "Advance"}}, "realistic");
+        // Each part of the race display, shown or hidden (the game's own display options still apply: a part the options hide stays hidden).
+        rows_.heading("Race display");
+        const std::vector<std::pair<std::string, std::string>> shown{{"on", "Shown"}, {"off", "Hidden"}};
+        config_row(app, "All of it", "cameras", "hud_all", shown, "on");
+        config_row(app, "Map", "cameras", "hud_map", shown, "on");
+        config_row(app, "Times", "cameras", "hud_time", shown, "on");
+        config_row(app, "Laps", "cameras", "hud_lap", shown, "on");
+        config_row(app, "Position", "cameras", "hud_position", shown, "on");
+        config_row(app, "Speed and rev meters", "cameras", "hud_gauges", shown, "on");
+        config_row(app, "Gear", "cameras", "hud_gear", shown, "on");
+        config_row(app, "Warning signs", "cameras", "hud_signs", shown, "on");
+        config_row(app, "Shift lamp", "cameras", "hud_shift_lamp", shown, "on");
+        config_row(app, "G meter", "cameras", "g_meter", shown, "on");
+        config_row(app, "Pedals", "cameras", "hud_pedals", shown, "on");
+        config_row(app, "Tires", "cameras", "hud_tires", shown, "on");
+        config_row(app, "Fuel", "cameras", "hud_fuel", shown, "on");
+        config_row(app, "Odometer", "cameras", "hud_odometer", shown, "on");
         your_cameras(app, cams);
         rows_.heading("Replays");
         // (screen_race.cpp: on, the Replay Theater's and the photo drive's Select opens Gran Turismo 4's own photo pause, as the

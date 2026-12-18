@@ -11,6 +11,7 @@
 
 #include <array>
 #include <memory>
+#include <string_view>
 #include <vector>
 
 namespace gt4r::race {
@@ -27,6 +28,8 @@ public:
         float size = 0; // 0.8 .. 1.2
         float roll = 0; // degrees about its axis
         float rate = 0; // of its life a second
+        float strength = -1.0f; // pop strength 0..1 (-1: non-pop)
+        float width = 1.0f;     // the flame's width, times (a thin flicker is under 1)
         bool on = false;
     };
     static constexpr float kStep = 1.0f / 60;
@@ -34,6 +37,15 @@ public:
     void reset();
     // One step with the flame's strength (the car's chance at the end of a shift at full throttle, else 0).
     void step(float strength, float seconds = kStep);
+    // Start a flame burst directly (used by enhanced/dramatic backfire modes).
+    void trigger_flame(float rate_min, float rate_max, float size_min, float size_max, bool stagger = false);
+    // A thin, short flicker of flame at one exhaust end picked at random, strength 0 .. 1 (no pop: it does not set the
+    // sound's latch). False when every end is already showing a flame.
+    bool trigger_flicker(float strength);
+    // Light one independent exhaust slot (and optionally a twin slot) with life scaled by strength (0..1).
+    void set_slot_count(int n) { slots_ = n < 1 ? 1 : (n > 4 ? 4 : n); }
+    bool trigger_pop(float strength, float twin = 0.0f);
+    float next_random() { return flame_random(seed_); }
     // Whether flames started since the last call (the sound's latch; cleared here).
     bool take_started();
     const std::array<Flame, 4>& flames() const { return flames_; }
@@ -42,6 +54,7 @@ public:
 
 private:
     std::array<Flame, 4> flames_{};
+    int slots_ = 4;
     bool strong_ = false;  // the strength was over 0.1 last step
     bool started_ = false; // the latch
     u32 seed_ = 0;
@@ -54,16 +67,28 @@ struct ExhaustEnd {
 };
 std::vector<ExhaustEnd> read_exhaust_ends(ByteSpan car_file);
 
+enum class BackfireMode : u8 { Original, Enhanced, Dramatic, Realistic };
+
+struct BackfireScale {
+    float width = 1.0f;
+    float length = 1.0f;
+    float glow = 1.0f;
+};
+
 class ExhaustFlameLook {
 public:
+    using BackfireScale = gt4r::race::BackfireScale;
+    static BackfireMode parse_backfire_mode(std::string_view value);
+    static BackfireScale parse_backfire(std::string_view value);
+
     // `set`: race/after_fire.mdl; `env0`: the course's environment block (its flame color and sizes). Throws FormatError.
     ExhaustFlameLook(render::GpuContext& ctx, ByteSpan set, ByteSpan env0);
     ~ExhaustFlameLook();
     // The flames of one car (`body`: the model's frame as drawn; `ground`: the body's axes at the road under it).
     void add_flame_items(std::vector<render::DrawItem>& items, const render::Mat4& body, const std::vector<ExhaustEnd>& ends,
-                         const ExhaustFlames& flames) const;
+                         const ExhaustFlames& flames, BackfireScale scale = {}) const;
     void add_glow_items(std::vector<render::DrawItem>& items, const render::Mat4& ground, const std::vector<ExhaustEnd>& ends,
-                        const ExhaustFlames& flames) const;
+                        const ExhaustFlames& flames, BackfireScale scale = {}) const;
     float flame_size() const { return size_[0]; }
     float glow_size() const { return size_[1]; }
 

@@ -368,6 +368,9 @@ public:
     }
     int mount(size_t i) const { return half_[i].mount; }
     void set_look_back(size_t i, bool on) { half_[i].look_back = on; }
+    void set_chase_scale(float scale) {
+        for (Half& h : half_) h.camera.set_chase_scale(scale);
+    }
     void set_blend(float t) { blend_ = std::clamp(t, 0.0f, 1.0f); }
 
     // (A picture narrower than 16:9 has no room for two displays beside each other.)
@@ -727,6 +730,8 @@ public:
             return;
         }
         if (!playing_any()) stop_feedback();
+        race_->set_chase_scale(race::DriveCamera::parse_chase_distance(gt3r::to_lower(app.config().get("cameras", "chase_distance").value_or("original"))));
+        hud_opts_ = HudOptions::read([&](const char* key, const char* otherwise) { return gt3r::to_lower(app.config().get("cameras", key).value_or(otherwise)); });
         if (paused_) {
             read_controls(app);
             return update_pause(app, m, dt);
@@ -806,6 +811,7 @@ public:
                 HudState& h = hud_state_[i];
                 h.show_map = d.map, h.show_time = d.time, h.show_lap = d.lap, h.show_position = d.position, h.show_meter = d.meter;
                 h.show_g_meter = d.g_meter;
+                hud_opts_.apply(h);
                 if (!d.suggested_gear) h.suggested_gear = -1, h.suggested_blink = false;
                 h.replay_display = settings_.replay_display;
                 // (Under the results page the two displays are out but for their messages.)
@@ -1034,6 +1040,7 @@ private:
     std::unique_ptr<race::StrobePlayer> pause_, result_;
     std::string pause_result_;
     bool paused_ = false, result_tried_ = false, result_exit_ = false, left_ = false;
+    HudOptions hud_opts_; // Settings > Views & replays > Race display: the parts of the display left on
     double clock_ = 0;
     gt3r::race::FramePacer pacer_;
 };

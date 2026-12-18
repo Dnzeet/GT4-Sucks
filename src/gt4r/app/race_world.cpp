@@ -75,6 +75,9 @@ namespace {
 // The pace car's label, which the race's set-up lights whatever the course (RaceBase::vf38, the program's string 0x68D018).
 const std::string kPaceCar = "r34_gtr_v_gtcolor_pc_01";
 
+// Backfire uses the game's original rule ("original") or the realistic model; any other saved value resolves to "realistic".
+std::string backfire_name(const std::string& saved) { return saved == "original" ? saved : "realistic"; }
+
 // A file of the pit folder: the European disc's names end in "_PAL" (pit/pit_001_PAL, pit/license_001_PAL).
 std::optional<Bytes> read_pit_file(gt3r::Vfs& vfs, const std::string& name) {
     if (std::optional<Bytes> file = vfs.read(name)) return file;
@@ -1731,6 +1734,9 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
     effects_.step();
     if (camera && m.sound) {
         m.sound->set_more_cameras(m.more_cameras);
+        m.sound->set_backfire_mode(race::ExhaustFlameLook::parse_backfire_mode(backfire_name(gt3r::to_lower(app_.config().get("video", "backfire").value_or("realistic")))));
+        for (size_t i = 0; i < car_visuals_.size(); ++i)
+            m.sound->set_exhaust_count(i, int(std::max<size_t>(1, car_visuals_[i]->exhaust_ends().size())));
         if (live && session_) m.sound->update(*session_, *camera, target);
         else if (heard) m.sound->update(*heard, *camera, target);
         else m.sound->update(cars, *camera, target);
@@ -2211,6 +2217,8 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         set_ghost_share(m.items, first, ghost_share_, v.frame);
     }
     // The afterfire's glow on the road under each exhaust end, with the shadows.
+    const race::ExhaustFlameLook::BackfireScale backfire =
+        race::ExhaustFlameLook::parse_backfire(backfire_name(gt3r::to_lower(app_.config().get("video", "backfire").value_or("realistic"))));
     const auto flames_of = [&](size_t i) -> const race::ExhaustFlames* {
         if (!m.flame_look || !m.sound || int(i) == hidden) return nullptr;
         const race::ExhaustFlames* f = m.sound->flames(i);
@@ -2219,7 +2227,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     for (size_t i = 0; i < n; ++i)
         if (const race::ExhaustFlames* f = flames_of(i); f) {
             render::Mat4 ground;
-            if (car_visuals_[i]->ground_matrix(cars[i], ground)) m.flame_look->add_glow_items(m.items, ground, car_visuals_[i]->exhaust_ends(), *f);
+            if (car_visuals_[i]->ground_matrix(cars[i], ground)) m.flame_look->add_glow_items(m.items, ground, car_visuals_[i]->exhaust_ends(), *f, backfire);
         }
     // The cars' levels of detail by their size on screen (race::CarVisual::level): K, the program's
     // factor of the view (0x456918), one unit's height at depth 1 on a picture 448 lines high x 10 / 7:
@@ -2287,7 +2295,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         if (m.pit_live && m.license_live && i == 0 && m.license_scene) m.license_scene->add_items(m.items);
         light_items(m.items, first, m.lights[i]);
         // The flames at its exhaust ends, in the body's frame.
-        if (const race::ExhaustFlames* f = flames_of(i); f) m.flame_look->add_flame_items(m.items, car_visuals_[i]->body_matrix(cars[i]), car_visuals_[i]->exhaust_ends(), *f);
+        if (const race::ExhaustFlames* f = flames_of(i); f) m.flame_look->add_flame_items(m.items, car_visuals_[i]->body_matrix(cars[i]), car_visuals_[i]->exhaust_ends(), *f, backfire);
         // For the optional passes: the car's items marked as a car's (DrawItem::cinema_class), with their transforms the
         // frame before (motion blur). Nothing is done when no pass needs them.
         if (cinema_aux_active) {
