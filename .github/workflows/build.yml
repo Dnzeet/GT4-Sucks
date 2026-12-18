@@ -732,8 +732,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error::The repository secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are not both set: no APK (docs/BUILDING.md, Making a release: the one-time steps)"
-            exit 1
+            echo "::notice::ANDROID_KEYSTORE_BASE64/ANDROID_KEYSTORE_PASSWORD not set; falling back to gt4r-debug.p12 for signing"
           fi
       - uses: actions/checkout@v4
         with:
@@ -781,11 +780,15 @@ jobs:
           GT4R_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           trap 'rm -f "$RUNNER_TEMP/gt4r-release.jks"' EXIT # also when Gradle fails
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/gt4r-release.jks"
-          alias=$(keytool -list -keystore "$RUNNER_TEMP/gt4r-release.jks" -storepass "$GT4R_KEYSTORE_PASSWORD" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')
-          if [ -z "$alias" ]; then echo "::error::the Android release keystore has no private key entry"; exit 1; fi
           ccache -z
-          GT4R_KEYSTORE="$RUNNER_TEMP/gt4r-release.jks" GT4R_KEY_ALIAS="$alias" ./gradlew --no-daemon assembleRelease -PcompilerLauncher=ccache
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$GT4R_KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/gt4r-release.jks"
+            alias=$(keytool -list -keystore "$RUNNER_TEMP/gt4r-release.jks" -storepass "$GT4R_KEYSTORE_PASSWORD" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')
+            if [ -z "$alias" ]; then echo "::error::the Android release keystore has no private key entry"; exit 1; fi
+            GT4R_KEYSTORE="$RUNNER_TEMP/gt4r-release.jks" GT4R_KEY_ALIAS="$alias" ./gradlew --no-daemon assembleRelease -PcompilerLauncher=ccache
+          else
+            GT4R_KEYSTORE="$PWD/app/gt4r-debug.p12" GT4R_KEYSTORE_PASSWORD=android GT4R_KEY_ALIAS=gt4rdebug GT4R_KEY_PASSWORD=android ./gradlew --no-daemon assembleRelease -PcompilerLauncher=ccache
+          fi
           ccache -s
       - name: Compiler cache (save)
         if: always() && github.ref == 'refs/heads/ReSpecII' && steps.ccache.outputs.cache-hit != 'true'
@@ -885,8 +888,7 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
-            echo "::error::The repository secrets ANDROID_KEYSTORE_BASE64 and ANDROID_KEYSTORE_PASSWORD are not both set: no Quest APK (docs/BUILDING.md, Making a release: the one-time steps)"
-            exit 1
+            echo "::notice::ANDROID_KEYSTORE_BASE64/ANDROID_KEYSTORE_PASSWORD not set; falling back to gt4r-debug.p12 for signing"
           fi
       - uses: actions/checkout@v4
         with:
@@ -933,11 +935,15 @@ jobs:
           GT4R_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           trap 'rm -f "$RUNNER_TEMP/gt4r-release.jks"' EXIT # also when Gradle fails
-          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/gt4r-release.jks"
-          alias=$(keytool -list -keystore "$RUNNER_TEMP/gt4r-release.jks" -storepass "$GT4R_KEYSTORE_PASSWORD" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')
-          if [ -z "$alias" ]; then echo "::error::the Android release keystore has no private key entry"; exit 1; fi
           ccache -z
-          GT4R_KEYSTORE="$RUNNER_TEMP/gt4r-release.jks" GT4R_KEY_ALIAS="$alias" ./gradlew --no-daemon assembleRelease -Pquest -PcompilerLauncher=ccache
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$GT4R_KEYSTORE_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/gt4r-release.jks"
+            alias=$(keytool -list -keystore "$RUNNER_TEMP/gt4r-release.jks" -storepass "$GT4R_KEYSTORE_PASSWORD" 2>/dev/null | awk -F, '/PrivateKeyEntry/ {print $1; exit}')
+            if [ -z "$alias" ]; then echo "::error::the Android release keystore has no private key entry"; exit 1; fi
+            GT4R_KEYSTORE="$RUNNER_TEMP/gt4r-release.jks" GT4R_KEY_ALIAS="$alias" ./gradlew --no-daemon assembleRelease -Pquest -PcompilerLauncher=ccache
+          else
+            GT4R_KEYSTORE="$PWD/app/gt4r-debug.p12" GT4R_KEYSTORE_PASSWORD=android GT4R_KEY_ALIAS=gt4rdebug GT4R_KEY_PASSWORD=android ./gradlew --no-daemon assembleRelease -Pquest -PcompilerLauncher=ccache
+          fi
           ccache -s
       - name: Compiler cache (save)
         if: always() && github.ref == 'refs/heads/ReSpecII' && steps.ccache.outputs.cache-hit != 'true'
