@@ -5323,8 +5323,8 @@ public:
                 hud_state_.show_position = d.position, hud_state_.show_meter = d.meter;
                 // (Spec II keeps a copy of the transmission's setting in race_display_car_name: its pages have no such switch.)
                 hud_state_.show_car_name = d.car_name || (app.disc() && app.disc()->info().specii);
-                hud_opts_.apply(hud_state_);
                 hud_state_.show_g_meter = d.g_meter;
+                hud_opts_.apply(hud_state_);
                 if (!d.suggested_gear) hud_state_.suggested_gear = -1, hud_state_.suggested_blink = false;
                 // (With the steering display on, the small panel in every view: 0x3A1EE0, 0x1C8058 in SCUS-97436.)
                 if (!d.steering) hud_state_.steering.reset();
