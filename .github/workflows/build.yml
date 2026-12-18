@@ -820,7 +820,8 @@ jobs:
           echo "$badging" | head -n 1
           if echo "$badging" | grep -q '^application-debuggable'; then echo "::error::$apk is debuggable"; exit 1; fi
           if [ -n "$RELEASE_TAG" ]; then
-            want="${RELEASE_TAG#v}"; want="${want%%-*}"
+            # (the game's version, not the tag's: 1.0.0-rc2 is the game's 1.0.1, so that 1.0.0-rc1 is told of it)
+            want=$(sed -n -E 's/^project\(GT4SpecIIRevisited VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)
             echo "$badging" | grep -q "versionName='$want'" || { echo "::error::the APK's versionName is not $want (the version in CMakeLists.txt)"; exit 1; }
           fi
           if [ "$GITHUB_REF" = refs/heads/ReSpecII ]; then
@@ -963,7 +964,8 @@ jobs:
           echo "$badging" | head -n 1
           if echo "$badging" | grep -q '^application-debuggable'; then echo "::error::$apk is debuggable"; exit 1; fi
           if [ -n "$RELEASE_TAG" ]; then
-            want="${RELEASE_TAG#v}"; want="${want%%-*}"
+            # (the game's version, not the tag's: 1.0.0-rc2 is the game's 1.0.1, so that 1.0.0-rc1 is told of it)
+            want=$(sed -n -E 's/^project\(GT4SpecIIRevisited VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)
             echo "$badging" | grep -q "versionName='$want'" || { echo "::error::the APK's versionName is not $want (the version in CMakeLists.txt)"; exit 1; }
           fi
           if [ -n "$NIGHTLY" ]; then
