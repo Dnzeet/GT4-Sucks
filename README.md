@@ -45,7 +45,8 @@ needs one extra step:
   and not yet tried on a headset ([docs/VR.md](docs/VR.md)).
 - **macOS** (12 or later, Apple silicon): [`gt4r-specii-macos-arm64.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-macos-arm64.zip). Unzip it and open
   `gt4r.app`; when macOS blocks it, choose **Open Anyway** in **System Settings → Privacy & Security**. New in 0.9.9.
-- **Linux** (x86_64): [`gt4r-specii-linux-x86_64.tar.gz`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-linux-x86_64.tar.gz). Extract it and run `bin/gt4r`. 3D needs a
+- **Linux** (x86_64): [`gt4r-specii-linux-x86_64.tar.gz`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-linux-x86_64.tar.gz). Extract it and run `bin/gt4r`. Or
+  [`gt4r-specii-linux-x86_64.AppImage`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-linux-x86_64.AppImage): make it executable (`chmod +x gt4r-specii-linux-x86_64.AppImage`) and run it. 3D needs a
   Vulkan driver (Mesa's `mesa-vulkan-drivers` on AMD and Intel, or your GPU maker's), or on
   older GPUs OpenGL ES 3.0.
 - **Linux** (arm64, also for Linux VR headsets): [`gt4r-specii-linux-arm64-vr.AppImage`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-linux-arm64-vr.AppImage).

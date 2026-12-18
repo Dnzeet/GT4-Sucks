@@ -160,8 +160,8 @@ void engine_torques(ex::Car& c, const DriveExtra& x, const std::array<F, 9>& lim
 // 0x350868: the condition's factor of the torque (`japan`: SCPS-17001 v1.05's 0x34AFD0, no loss for old oil).
 F condition_factor(const ex::Car& c, const std::array<F, 9>& limits, bool japan = false);
 // Ours: the driver's clutch pedal (PadFrame::clutch, Car::pedal) works the clutch, by GT3 Revisited's rules (its sim/exact
-// pedal_clutch): a pad-driven car in the manual gearbox (style 1) whose clutch it works (clutch_pedal_works). Otherwise Gran Turismo 4's clutch,
-// worked for the driver, with none of it left under the pedal.
+// pedal_clutch): a pad-driven car in the manual gearbox (style 1) whose clutch it works (clutch_pedal_works).
+// Otherwise Gran Turismo 4's clutch, worked for the driver; none of it is left under the pedal.
 bool pedal_clutch(const ex::Car& c, const DrivelineBlock& d);
 // The torque it passes while it slips (its magnitude), the engine's torque `te` this step: the capacity
 // (ex::pedal_clutch_capacity: the engagement times 1.5 x the engine's full-throttle torque at its speed), but no more than leaves
