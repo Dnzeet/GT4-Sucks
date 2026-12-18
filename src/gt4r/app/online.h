@@ -6,6 +6,7 @@
 #include "gt4r/app/app.h"
 #include "gt4r/net/discovery.h"
 #include "gt4r/net/lobby.h"
+#include "gt4r/net/relay_setting.h"
 
 #include <memory>
 #include <string>
@@ -20,15 +21,6 @@ namespace menu {
 class Runtime;
 struct GameState;
 }
-
-// The relay server used until the player chooses another (or none) in Settings or on the lobby's first page.
-inline constexpr const char* kOfferedServer = "relay.gtmods.site:47631";
-// A relay this game offered before (gtmods.site until 1.0.0, GT3R's gt3r.gameversions.com before that): kept in
-// config.ini only because it was the default then, so it stands for kOfferedServer.
-bool former_offered_server(const std::string& server);
-// The relay server of `config.ini` [online] `server`: kOfferedServer while the key is absent or holds a former default,
-// "" when the player chose none.
-std::string online_server(const gt3r::IniDocument& cfg);
 
 // The disc's side of the lobby (cars built, digests made): set up for the open disc; the lobby's session named for it.
 // False when this disc has no online races (Prologue, a program whose tables are not mapped).

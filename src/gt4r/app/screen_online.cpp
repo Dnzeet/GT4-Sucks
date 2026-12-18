@@ -73,19 +73,6 @@ bool host_lan(Session& s, int port, const std::string& name, std::string* error)
 
 } // namespace
 
-bool former_offered_server(const std::string& server) {
-    const std::string s = gt3r::to_lower(std::string(gt3r::trim(server)));
-    for (const char* old : {"gtmods.site", "gt3r.gameversions.com"})
-        if (s == old || s == std::string(old) + ":47631") return true;
-    return false;
-}
-
-std::string online_server(const gt3r::IniDocument& cfg) {
-    const std::optional<std::string> s = cfg.get("online", "server");
-    if (!s || former_offered_server(*s)) return kOfferedServer;
-    return std::string(gt3r::trim(*s));
-}
-
 bool online_setup(App& app) {
     if (!app.disc() || !app.db() || !app.vfs()) return false;
     const std::optional<rv::OnlineDisc> disc = net::online_disc(app.disc()->info());
