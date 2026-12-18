@@ -30,7 +30,7 @@ TEST(net_relay_channel_let_go_when_player_leaves) {
     FakeClock fake;
     gt3r::net::Session::set_advertise_lan(false);
     gt3r::net::RelayServer relay;
-    if (!gt4r::test::on_free_port([&](u16 port) { return relay.open(port); })) SKIP("no UDP sockets here");
+    if (!gt4r::test::on_free_port([&](gt3r::u16 port) { return relay.open(port); })) SKIP("no UDP sockets here");
     const std::string server = "127.0.0.1:" + std::to_string(relay.port());
     gt3r::net::Session host;
     std::unique_ptr<gt3r::net::Session> guest;
