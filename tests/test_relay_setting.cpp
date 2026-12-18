@@ -1,10 +1,10 @@
-// The relay the Online battle menu offers and how a saved one is read (app/online.h), and how the lobby directory names
+// The relay the Online battle menu offers and how a saved one is read (net/relay_setting.h), and how the lobby directory names
 // a relay (net/relay_directory.h).
 
 #include "test_framework.h"
 
 #include "base/config.h"
-#include "gt4r/app/online.h"
+#include "gt4r/net/relay_setting.h"
 #include "gt4r/net/relay_directory.h"
 
 using namespace gt4r;
