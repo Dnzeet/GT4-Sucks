@@ -234,7 +234,7 @@ void MenuCars::start(Car& c) {
         const u32 pick = u32(std::max(c.color, 0));
         o.paint = paints.empty() ? pick : paints[pick % paints.size()];
         // (a mod car's body, mod_car_body.h: for a GT4 car file, which the worker tells)
-        if (std::optional<race::ModCarBody> b = race::mod_car_body(*db, code, true, 0, int(pick))) o.mod_body = std::make_shared<const race::ModCarBody>(std::move(*b));
+        if (std::optional<race::ModCarBody> b = race::mod_car_body(*db, code, true, 0, int(pick), &app_.config())) o.mod_body = std::make_shared<const race::ModCarBody>(std::move(*b));
         render::GpuContext* gpu = app_.gpu();
         c.loading = std::async(std::launch::async, [gpu, vfs = app_.vfs(), path, spec = c.spec, o, code, wing, wheel]() mutable {
             std::optional<Bytes> file = vfs->read(path);

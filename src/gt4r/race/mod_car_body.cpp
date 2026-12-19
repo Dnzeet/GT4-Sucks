@@ -64,6 +64,22 @@ std::string ModCarBody::key() const {
         add("a", s.ambient), add("d", s.diffuse), add("s", s.specular), add("e", s.emission), add("n", s.shininess);
         add("r", s.reflection), add("c0=", s.reflection_c0), add("c1=", s.reflection_c1);
     }
+    if (body_offset[0] != 0 || body_offset[1] != 0 || body_offset[2] != 0) {
+        char t[64];
+        std::snprintf(t, sizeof t, "|bo(%.4g,%.4g,%.4g)", double(body_offset[0]), double(body_offset[1]), double(body_offset[2]));
+        k += t;
+    }
+    for (const ExhaustEnd& e : exhausts) {
+        char t[96];
+        std::snprintf(t, sizeof t, "|ex(%.4g,%.4g,%.4g/%.3g,%.3g,%.3g)",
+                      double(e.pos.x), double(e.pos.y), double(e.pos.z),
+                      double(e.dir.x), double(e.dir.y), double(e.dir.z));
+        k += t;
+    }
+    if (adjust) {
+        const std::string ak = adjust->key();
+        if (!ak.empty()) k += "|" + ak;
+    }
     return k;
 }
 
@@ -73,7 +89,8 @@ std::string mod_car_wheel(db::SpecDb& db, const std::string& label, const std::s
     return def ? def->wheel : std::string();
 }
 
-std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label, bool menu, int time_of_day, int paint) {
+std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label, bool menu, int time_of_day, int paint,
+                                       const gt3r::IniDocument* config) {
     const db::ModCarDef* d = db.mod_cars().def(label);
     if (!d) return std::nullopt;
     ModCarBody out;
@@ -92,6 +109,29 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             LOG_WARN("Mod car %s: its body %s is not read: the body car's is drawn", label.c_str(), path.c_str());
         }
     }
+    for (const db::ModCarDef::ModExhaustEnd& e : d->exhausts) {
+        ExhaustEnd end;
+        end.pos = {e.pos[0], e.pos[1], e.pos[2]};
+        end.dir = {e.dir[0], e.dir[1], e.dir[2]};
+        out.exhausts.push_back(end);
+    }
+    if (config) {
+        const settings::ModCarAdjust adj = settings::load_mod_car_adjust(*config, label);
+        if (adj.any()) {
+            out.lower += adj.body_lower_mm * 0.001f;
+            out.body_offset = {adj.body_offset_x_mm * 0.001f, 0.0f, adj.body_offset_z_mm * 0.001f};
+            if (adj.exhaust_override) {
+                out.exhausts.clear();
+                for (const settings::ExhaustTipAdjust& t : settings::effective_exhausts(adj)) {
+                    ExhaustEnd end;
+                    end.pos = {t.pos[0], t.pos[1], t.pos[2]};
+                    end.dir = {t.dir[0], t.dir[1], t.dir[2]};
+                    out.exhausts.push_back(end);
+                }
+            }
+            out.adjust = adj;
+        }
+    }
     // The borrowed body stretched to the car's dimensions (a body of its own is made to them).
     if (!out.glb && d->fit_body) {
         const std::string body = d->body.empty() ? d->donor : d->body;
@@ -106,7 +146,7 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             out.fit = f;
         }
     }
-    if (!out.glb && !out.fit) return std::nullopt;
+    if (!out.glb && !out.fit && out.exhausts.empty() && !out.adjust) return std::nullopt;
     return out;
 }
 

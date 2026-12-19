@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <set>
@@ -344,6 +345,34 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                 if (r == 0 && key.size() > 5 && key.compare(key.size() - 5, 5, "_size") == 0)
                     warn("[lamps] " + key + ": now " + key.substr(0, key.size() - 5) + "_scale, a size against the course's lamp (1 = normal), not metres");
                 else known = r > 0;
+            } else if (sn == "exhaust") {
+                auto parse_v3 = [](std::string_view text, std::array<float, 3>& out) -> bool {
+                    std::string norm(text);
+                    for (char& ch : norm)
+                        if (ch == ',') ch = ' ';
+                    float x = 0, y = 0, z = 0;
+                    if (std::sscanf(norm.c_str(), " %f %f %f", &x, &y, &z) != 3) return false;
+                    if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) return false;
+                    out = {x, y, z};
+                    return true;
+                };
+                if (key == "pos" || key == "end") {
+                    for (std::string_view part : gt3r::split(v, ';')) {
+                        part = gt3r::trim(part);
+                        if (part.empty()) continue;
+                        ModCarDef::ModExhaustEnd e;
+                        if (!parse_v3(part, e.pos)) return fail("[exhaust] " + key + ": expected 'x y z' (metres)");
+                        d.exhausts.push_back(e);
+                    }
+                } else if (key == "dir") {
+                    std::array<float, 3> dir{};
+                    if (!parse_v3(v, dir)) return fail("[exhaust] dir: expected 'x y z'");
+                    const float len = std::sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]);
+                    if (len < 1e-4f) return fail("[exhaust] dir: zero vector");
+                    dir = {dir[0] / len, dir[1] / len, dir[2] / len};
+                    if (d.exhausts.empty()) return fail("[exhaust] dir: must follow a pos");
+                    d.exhausts.back().dir = dir;
+                } else known = false;
             } else if (sn == "paints") {
                 std::string hex = v;
                 if (!hex.empty() && hex[0] == '#') hex = hex.substr(1);

@@ -83,6 +83,11 @@ struct ModCarDef {
     gt3r::race::ModLamps lamps; // [lamps]: a body of its own's lamp glows (the engine's race/car_lamp_list.h)
     // [material.<name>]: a body of its own's lighting and reflections per material by name (the engine's formats/model/gltf.h)
     std::vector<gt3r::GlbMaterialSettings> materials;
+    struct ModExhaustEnd {
+        std::array<float, 3> pos{0, 0, 0};
+        std::array<float, 3> dir{0, 0, 1};
+    };
+    std::vector<ModExhaustEnd> exhausts; // [exhaust]: custom exhaust end(s) in the car's frame (+x right, +y up, +z rear)
     std::vector<std::pair<std::string, std::array<u8, 3>>> paints; // [paints] name = #RRGGBB, in order (a body of its own)
     // The mod's folder (the one cars/ is in), with its slash: the files the car names are under it.
     std::string folder() const;

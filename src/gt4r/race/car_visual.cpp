@@ -427,10 +427,16 @@ scene::Model own_body(const ModCarBody& b, const CarSpec& spec, const std::strin
         LOG_WARN("Car %s: %s; using the static body", name.c_str(), e.what());
     }
     const float down = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + b.lower;
-    const auto lower = [down](scene::Model& model) {
+    const float dx = b.body_offset[0];
+    const float dz = b.body_offset[2];
+    const auto lower = [down, dx, dz](scene::Model& model) {
         for (scene::Mesh& mesh : model.meshes) {
             if (mesh.lod < 0) mesh.lod = 0;
-            for (scene::Vertex& v : mesh.vertices) v.pos[1] -= down;
+            for (scene::Vertex& v : mesh.vertices) {
+                v.pos[0] += dx;
+                v.pos[1] -= down;
+                v.pos[2] += dz;
+            }
         }
     };
     lower(m);
@@ -1117,6 +1123,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
     exhausts_ = read_exhaust_ends(file);
     if (mod && mod->fit)
         for (ExhaustEnd& e : exhausts_) e.pos = fit_point(*mod->fit, e.pos);
+    if (mod && !mod->exhausts.empty())
+        exhausts_ = mod->exhausts;
     spark_points_ = read_spark_points(file);
     if (mod && mod->fit)
         for (render::Vec3& p : spark_points_) p = fit_point(*mod->fit, p);
@@ -1133,6 +1141,26 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
         lamps = gt3r::race::resolve_lamps(mod->lamps, lamps, 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower, &warnings);
         for (const std::string& w : warnings) LOG_WARN("Car %s: %s", name.c_str(), w.c_str());
         LOG_INFO("Car %s: [lamps] %zu head, %zu tail, %zu brake", name.c_str(), lamps[0].size(), lamps[1].size(), lamps[2].size());
+    }
+    if (mod && mod->adjust && mod->adjust->any_lamps()) {
+        for (size_t l = 0; l < 3; ++l) {
+            const gt4r::settings::LampGroupAdjust& g = mod->adjust->lamps[l];
+            if (g.is_default()) continue;
+            const float sx = g.spread_x_mm * 0.001f;
+            const float dy = g.offset_y_mm * 0.001f;
+            const float dz = g.offset_z_mm * 0.001f;
+            for (gt3r::race::LampDef& d : lamps[l]) {
+                const float sign = d.rec.pos.x >= 0.0f ? 1.0f : -1.0f;
+                d.rec.pos.x += sign * sx;
+                d.rec.pos.y += dy;
+                d.rec.pos.z += dz;
+                d.rec.test.x += sign * sx;
+                d.rec.test.y += dy;
+                d.rec.test.z += dz;
+                d.rec.a *= g.scale;
+                d.rec.b *= g.scale;
+            }
+        }
     }
     std::vector<gt3r::race::CarLampRecord>* const lists[3] = {&lamps_.head, &lamps_.tail, &lamps_.brake};
     for (size_t l = 0; l < 3; ++l)

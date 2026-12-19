@@ -17,6 +17,7 @@
 #include "gt4r/app/updates.h"
 #include "gt4r/app/texture_dump.h"
 #include "gt4r/input/player_controls.h"
+#include "gt4r/settings/mod_car_adjust.h"
 #include "gt4r/settings/mod_files.h"
 #include "formats/pcsx2_textures.h"
 #include "app/text_keyboard.h"
@@ -36,6 +37,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cmath>
+#include <cstdio>
 #include <filesystem>
 #include <thread>
 
@@ -176,7 +178,8 @@ public:
         if (naming_) ui.text(24, 327, Ui::elide("Type its name, then Enter: " + typed_text_ + "_", 590), colors::kAccent);
         else if (!message_.empty()) ui.text(24, 327, Ui::elide(message_, 590), message_bad_ ? colors::kBad : colors::kGood);
         std::string hint = on_tabs_ ? std::string("{Left/Right}: page") : rows_.hint();
-        hint += (hint.empty() ? "" : "  ") + std::string(on_tabs_ ? "" : "{L1} {R1}: page  ") + (mod_.empty() && !camera_page_ ? "{Triangle}: back" : "{Triangle}: the list");
+        hint += (hint.empty() ? "" : "  ") + std::string(on_tabs_ ? "" : "{L1} {R1}: page  ") +
+                (mod_.empty() && mod_car_.empty() && !camera_page_ ? "{Triangle}: back" : "{Triangle}: the list");
         ui.footer(hint);
         if (job_ && (job_->stage() == InstallJob::Stage::Reading || job_->stage() == InstallJob::Stage::Installing)) work(ui, job_->stage() == InstallJob::Stage::Reading ? "Reading the archive" : "Installing", job_->progress());
         if (dump_.running()) work(ui, "Saving the textures (" + std::to_string(dump_.saved()) + ")", dump_.progress(), "{Triangle}: stop");
@@ -187,7 +190,7 @@ private:
     void turn_to(App& app, int page, bool keep_tabs = false) {
         if (page == page_) return;
         stop_preview(app);
-        page_ = page, mod_.clear(), message_.clear(), song_list_ = false, camera_page_ = 0;
+        page_ = page, mod_.clear(), mod_car_.clear(), message_.clear(), song_list_ = false, camera_page_ = 0;
         rows_.selected = 0, rows_.scroll.first = 0;
         on_tabs_ = keep_tabs;
         look_again_ = page == kMods || page == kDisc;
@@ -199,6 +202,11 @@ private:
         }
         if (song_list_) {
             song_list_ = false, rows_.selected = 0, rows_.scroll.first = 0;
+            return;
+        }
+        if (!mod_car_.empty()) {
+            mod_car_.clear(), message_.clear();
+            rows_.selected = mod_row_, rows_.scroll.first = mod_first_;
             return;
         }
         if (!mod_.empty()) {
@@ -227,7 +235,7 @@ private:
         case kControls: return controls(app);
         case kViews: return views(app);
         case kDisc: return disc(app);
-        default: return mod_.empty() ? mods(app) : mod(app);
+        default: return mod_.empty() ? mods(app) : (mod_car_.empty() ? mod(app) : mod_car_adjust(app));
         }
     }
 
@@ -1173,10 +1181,207 @@ private:
         }
         for (const db::ModCarStatus& c : sdb->mod_cars().statuses()) {
             if (c.mod != m.id) continue;
-            rows_.info(c.name.empty() ? c.label : c.name, c.loaded() ? (c.warnings.empty() ? "in the game" : "in the game; " + c.warnings.front()) : c.error);
-            if (c.loaded())
+            const std::string title = c.name.empty() ? c.label : c.name;
+            if (c.loaded()) {
+                const bool adjusted = settings::load_mod_car_adjust(app.config(), c.label).any();
+                std::string val = adjusted ? "in the game (adjusted)" : "in the game";
+                if (!c.warnings.empty()) val += "; " + c.warnings.front();
+                rows_.action(title, val, "adjust model", [this, label = c.label] {
+                    mod_car_ = label, message_.clear();
+                    mod_row_ = rows_.selected, mod_first_ = rows_.scroll.first;
+                    rows_.selected = 0, rows_.scroll.first = 0;
+                });
                 for (size_t i = 1; i < c.warnings.size() && i < 4; ++i) rows_.info("", c.warnings[i]);
+            } else {
+                rows_.info(title, c.error);
+            }
         }
+    }
+
+    void mod_car_adjust(App& app) {
+        App* a = &app;
+        const gt3r::ModInfo* m = find(app, mod_);
+        if (!m) {
+            mod_car_.clear();
+            mod_.clear();
+            return mods(app);
+        }
+        const std::string label = mod_car_;
+        std::string car_name = label;
+        if (db::SpecDb* sdb = m->active() ? app.db() : nullptr) {
+            for (const db::ModCarStatus& c : sdb->mod_cars().statuses())
+                if (c.label == label && !c.name.empty()) {
+                    car_name = c.name;
+                    break;
+                }
+        }
+        settings::ModCarAdjust adj = settings::load_mod_car_adjust(app.config(), label);
+        auto save = [a, label](const settings::ModCarAdjust& next) {
+            settings::save_mod_car_adjust(a->config(), label, next);
+            a->save_config();
+        };
+        auto fmt_m = [](float v) {
+            char b[24];
+            std::snprintf(b, sizeof b, "%+.2f m", double(v));
+            return std::string(b);
+        };
+        auto fmt_mm = [](float v) {
+            char b[24];
+            std::snprintf(b, sizeof b, "%+.0f mm", double(v));
+            return std::string(b);
+        };
+        auto fmt_scale = [](float v) {
+            char b[24];
+            std::snprintf(b, sizeof b, "%.1fx", double(v));
+            return std::string(b);
+        };
+
+        rows_.heading((m->version.empty() ? m->name : m->name + "  " + m->version) + "  >  " + car_name);
+        rows_.info("Car ID", label + " (applies on next car load / race)");
+
+        rows_.heading("Exhaust & Backfire");
+        rows_.choice("Exhaust position", {"Mod / donor default", "Custom"}, adj.exhaust_override ? 1 : 0, [adj, save](size_t i) mutable {
+            adj.exhaust_override = i == 1;
+            save(adj);
+        });
+        {
+            PageRow& p = rows_.action("Preset: Rear Dual", "2 tips at rear bumper", "apply", [this, adj, save]() mutable {
+                adj.exhaust_override = true, adj.exhaust_tips = 2, adj.exhaust_mirror = true;
+                adj.exhausts[0] = {{0.35f, 0.35f, 2.00f}, {0.0f, 0.0f, 1.0f}};
+                save(adj);
+                say("Applied Rear Dual exhaust preset.");
+            });
+            p.enabled = adj.exhaust_override;
+        }
+        {
+            PageRow& p = rows_.action("Preset: Rear Single", "1 tip at rear center", "apply", [this, adj, save]() mutable {
+                adj.exhaust_override = true, adj.exhaust_tips = 1, adj.exhaust_mirror = false;
+                adj.exhausts[0] = {{0.00f, 0.35f, 2.00f}, {0.0f, 0.0f, 1.0f}};
+                save(adj);
+                say("Applied Rear Single exhaust preset.");
+            });
+            p.enabled = adj.exhaust_override;
+        }
+        {
+            PageRow& p = rows_.action("Preset: Rear High Deck (LMP)", "2 tips on upper rear deck", "apply", [this, adj, save]() mutable {
+                adj.exhaust_override = true, adj.exhaust_tips = 2, adj.exhaust_mirror = true;
+                adj.exhausts[0] = {{0.28f, 0.72f, 1.85f}, {0.0f, 0.25f, 0.97f}};
+                save(adj);
+                say("Applied Rear High Deck preset.");
+            });
+            p.enabled = adj.exhaust_override;
+        }
+        {
+            PageRow& p = rows_.action("Preset: Side Dual", "2 tips on left & right sides", "apply", [this, adj, save]() mutable {
+                adj.exhaust_override = true, adj.exhaust_tips = 2, adj.exhaust_mirror = true;
+                adj.exhausts[0] = {{0.92f, 0.28f, 0.45f}, {0.85f, 0.0f, 0.53f}};
+                save(adj);
+                say("Applied Side Dual exhaust preset.");
+            });
+            p.enabled = adj.exhaust_override;
+        }
+        if (adj.exhaust_override) {
+            rows_.choice("Exhaust tips", {"Single (1)", "Double (2)", "Triple (3)", "Quad (4)"}, size_t(std::clamp(adj.exhaust_tips, 1, 4) - 1),
+                         [adj, save](size_t i) mutable {
+                             adj.exhaust_tips = int(i) + 1;
+                             save(adj);
+                         });
+            if (adj.exhaust_tips >= 2) {
+                rows_.choice("Mirror Left / Right", {"Off (independent)", "On (mirror L/R)"}, adj.exhaust_mirror ? 1 : 0,
+                             [adj, save](size_t i) mutable {
+                                 adj.exhaust_mirror = i == 1;
+                                 save(adj);
+                             });
+            }
+            const int n = std::clamp(adj.exhaust_tips, 1, 4);
+            for (int i = 0; i < n; ++i) {
+                if (adj.exhaust_mirror && ((i == 1 && n >= 2) || (i == 3 && n == 4))) continue;
+                std::string tag = "Tip " + std::to_string(i + 1);
+                if (adj.exhaust_mirror && ((i == 0 && n >= 2) || (i == 2 && n == 4)))
+                    tag += " & " + std::to_string(i + 2);
+                rows_.slider(tag + " Left/Right (X)", adj.exhausts[size_t(i)].pos[0], -1.50f, 1.50f, 0.02f, fmt_m,
+                             [adj, save, i](float v) mutable {
+                                 adj.exhausts[size_t(i)].pos[0] = v;
+                                 save(adj);
+                             });
+                rows_.slider(tag + " Height (Y)", adj.exhausts[size_t(i)].pos[1], 0.00f, 1.50f, 0.02f, fmt_m,
+                             [adj, save, i](float v) mutable {
+                                 adj.exhausts[size_t(i)].pos[1] = v;
+                                 save(adj);
+                             });
+                rows_.slider(tag + " Front/Back (Z)", adj.exhausts[size_t(i)].pos[2], -2.50f, 2.80f, 0.02f, fmt_m,
+                             [adj, save, i](float v) mutable {
+                                 adj.exhausts[size_t(i)].pos[2] = v;
+                                 save(adj);
+                             });
+                const auto& d = adj.exhausts[size_t(i)].dir;
+                const size_t dir_idx = std::fabs(d[0]) > 0.65f ? 3 : (std::fabs(d[0]) > 0.25f ? 2 : (d[1] > 0.15f ? 1 : 0));
+                rows_.choice(tag + " Flame aim", {"Straight back", "Up & back", "Outward & back", "Sideways out"}, dir_idx,
+                             [adj, save, i](size_t pick) mutable {
+                                 static constexpr std::array<float, 3> kDirs[4] = {
+                                     {0.0f, 0.0f, 1.0f},
+                                     {0.0f, 0.25f, 0.97f},
+                                     {0.45f, 0.0f, 0.89f},
+                                     {0.85f, 0.0f, 0.53f},
+                                 };
+                                 adj.exhausts[size_t(i)].dir = kDirs[pick < 4 ? pick : 0];
+                                 save(adj);
+                             });
+            }
+        }
+
+        rows_.heading("Lamps (Head, Tail, Brake)");
+        rows_.choice("Lamp adjustments", {"Off (default)", "On (adjust)"}, adj.lamps_override ? 1 : 0, [adj, save](size_t i) mutable {
+            adj.lamps_override = i == 1;
+            save(adj);
+        });
+        if (adj.lamps_override) {
+            static constexpr const char* kGroup[3] = {"Headlight", "Taillight", "Brake light"};
+            for (size_t g = 0; g < 3; ++g) {
+                const std::string p = kGroup[g];
+                rows_.slider(p + " width spread (X)", adj.lamps[g].spread_x_mm, -200.0f, 200.0f, 10.0f, fmt_mm,
+                             [adj, save, g](float v) mutable {
+                                 adj.lamps[g].spread_x_mm = v;
+                                 save(adj);
+                             });
+                rows_.slider(p + " height (Y)", adj.lamps[g].offset_y_mm, -200.0f, 200.0f, 10.0f, fmt_mm,
+                             [adj, save, g](float v) mutable {
+                                 adj.lamps[g].offset_y_mm = v;
+                                 save(adj);
+                             });
+                rows_.slider(p + " front/back (Z)", adj.lamps[g].offset_z_mm, -300.0f, 300.0f, 10.0f, fmt_mm,
+                             [adj, save, g](float v) mutable {
+                                 adj.lamps[g].offset_z_mm = v;
+                                 save(adj);
+                             });
+                rows_.slider(p + " glow scale", adj.lamps[g].scale, 0.2f, 3.0f, 0.1f, fmt_scale,
+                             [adj, save, g](float v) mutable {
+                                 adj.lamps[g].scale = v;
+                                 save(adj);
+                             });
+            }
+        }
+
+        rows_.heading("Body / Model Offset");
+        rows_.slider("Body extra drop (Y)", adj.body_lower_mm, -150.0f, 150.0f, 5.0f, fmt_mm, [adj, save](float v) mutable {
+            adj.body_lower_mm = v;
+            save(adj);
+        });
+        rows_.slider("Body left/right (X)", adj.body_offset_x_mm, -150.0f, 150.0f, 5.0f, fmt_mm, [adj, save](float v) mutable {
+            adj.body_offset_x_mm = v;
+            save(adj);
+        });
+        rows_.slider("Body front/back (Z)", adj.body_offset_z_mm, -250.0f, 250.0f, 5.0f, fmt_mm, [adj, save](float v) mutable {
+            adj.body_offset_z_mm = v;
+            save(adj);
+        });
+
+        rows_.heading("Actions");
+        rows_.action("Reset all adjustments", adj.any() ? "custom settings saved" : "already default", "reset", [this, a, label] {
+            settings::clear_mod_car_adjust(a->config(), label);
+            a->save_config();
+            say("Reset " + label + " to mod defaults.");
+        });
     }
 
     std::string name_of(App& app, const std::string& id) const {
@@ -1292,7 +1497,7 @@ private:
     };
 
     bool scripted_ = false;
-    int page_ = 0, list_row_ = 0, list_first_ = 0;
+    int page_ = 0, list_row_ = 0, list_first_ = 0, mod_row_ = 0, mod_first_ = 0;
     bool on_tabs_ = false, look_again_ = true, discs_known_ = false, message_bad_ = false, previewing_ = false, asked_ = false;
     bool song_list_ = false, music_picking_ = false, music_refused_ = false; // (Your music)
     PageRows rows_;
@@ -1309,7 +1514,7 @@ private:
     bool pack_picking_ = false;
     std::unique_ptr<InstallJob> job_;
     TextureDump dump_;
-    std::string install_, message_, mod_;
+    std::string install_, message_, mod_, mod_car_;
     // Your cameras: the camera whose page is open (0: the list), one to select in the list, a new one the editor may save.
     int camera_page_ = 0, select_camera_ = 0, new_camera_ = 0;
     FileWindow camera_file_;
