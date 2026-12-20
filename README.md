@@ -10,8 +10,6 @@ GT4 SpecII Revisited is a Spec II edition built from this project's `ReSpecII` b
 NTSC Gran Turismo 4 Online Public Beta. It requires your own compatible disc image, read at runtime;
 the repository contains no game data or assets.
 
-[Discussions](../../discussions)
-
 **Status: the whole game runs, with gaps.** From power on to the title, Arcade, Gran Turismo mode
 with its licenses, events, championships, missions, the garage, shops and saves, 2 Player Battle,
 the Replay Theater, Photo Travel and Prologue's School Mode, on macOS. The race step, the
