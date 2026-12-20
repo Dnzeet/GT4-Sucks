@@ -1979,7 +1979,10 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w, 
                     if (!v.is_number()) return Value{};
                     i = s32(v.as_float());
                 }
-                const Value colors = vm.call(vm.attribute(a[0], "getColors"), {});
+                // Every paint, the hidden last one too (a special color: issue #43), when the car has the list: getColors
+                // leaves that one out, and a chip past its end kept the colour of whatever row it showed before.
+                const Value all = vm.attribute(a[0], "getAllColors");
+                const Value colors = vm.call(all.is_nil() ? vm.attribute(a[0], "getColors") : all, {});
                 const std::vector<Value>* list = colors.items();
                 if (!list || i < 0 || size_t(i) >= list->size()) return Value{};
                 set_chip_words(*w, vm.attribute((*list)[size_t(i)], "chip"));
