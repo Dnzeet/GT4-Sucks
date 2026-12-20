@@ -375,7 +375,16 @@ private:
                 cat.events.push_back(events_.size());
                 events_.push_back(std::move(q));
             }
-            // Then the mods' own courses (courses/<label>.ini), their field from the file (the menus' scripts know
+            // The mods' courses (db::SpecDb::mod_courses) after the disc's.
+            for (const db::SpecDb::ModCourse& m : app.db()->mod_courses()) {
+                if (!m.id || !seen.insert(m.label).second || !app.vfs()->exists("crs/" + m.label)) continue;
+                QuickEvent q;
+                q.kind = Kind::Arcade, q.id = "arcade:" + m.label, q.course = m.label;
+                q.name = q.course_name = can_show(m.name) ? m.name : m.label;
+                cat.events.push_back(events_.size());
+                events_.push_back(std::move(q));
+            }
+            // Then the mods' other courses (courses/<label>.ini), their field from the file (the menus' scripts know
             // only the disc's courses).
             for (const ModCourse& c : mod_courses(*app.vfs(), seen)) {
                 QuickEvent q;
