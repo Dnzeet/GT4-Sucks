@@ -266,6 +266,18 @@ void Runtime::install_natives() {
         leave_event_loop();
         return Value{};
     });
+    // loadFile(path): a disc file as text up to its first NUL, nil when there is none. Spec II reads its events' extra rules
+    // this way (EventInfoDialog: textdata/raw/CustomRegulations/<event>, "EngineType;InList;Boxer2,Boxer4,Boxer6"); without
+    // it no such rule held (issue #37: any car in Boxer Spirit). Its car descriptions (CarDescriptions/<id>.txt, #44), the
+    // events' Typical Opponents (TypicalOpponents/, #26) and the mod credits (textdata/c1.txt) come the same way.
+    update->method("loadFile", [this](Vm&, const Value&, Args a) {
+        if (a.empty() || a[0].kind != script::Kind::String) return Value{};
+        const std::optional<Bytes> file = read_(a[0].as_string());
+        if (!file) return Value{};
+        std::string t(file->begin(), file->end());
+        if (const size_t nul = t.find('\0'); nul != std::string::npos) t.resize(nul);
+        return Value::string(std::move(t));
+    });
     update->set("cursor_speed_ratio", Value::number(1));
     update->set("repeat_start", Value::integer(20));
     update->set("repeat_speed", Value::integer(4));
