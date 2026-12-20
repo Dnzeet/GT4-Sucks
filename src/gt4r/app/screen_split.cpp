@@ -795,7 +795,7 @@ public:
         open_pause(app);
     }
 
-    void render(App&, Ui& ui) override {
+    void render(App& app, Ui& ui) override {
         const SDL_FRect whole{0, 0, ui.width(), float(Ui::kHeight)};
         if (!race_) {
             ui.fill(0, 0, whole.w, whole.h, Color{0, 0, 0, 255});
@@ -811,6 +811,7 @@ public:
                 HudState& h = hud_state_[i];
                 h.show_map = d.map, h.show_time = d.time, h.show_lap = d.lap, h.show_position = d.position, h.show_meter = d.meter;
                 h.show_g_meter = d.g_meter;
+                if (app.disc() && app.disc()->info().specii && !d.lap) h.show_time = h.show_position = false; // (Spec II's "Position/Timing Display", #47)
                 hud_opts_.apply(h);
                 if (!d.suggested_gear) h.suggested_gear = -1, h.suggested_blink = false;
                 h.replay_display = settings_.replay_display;
@@ -901,7 +902,7 @@ private:
     void open_pause(App& app) {
         paused_ = true;
         pause_result_.clear();
-        if (audio::RaceSound* sound = race_->world().sound()) sound->pause(true);
+        race_->world().pause_sound(true);
         if (!pause_movie_) pause_movie_ = load_movie(app, {"menu/common/pause.strb"});
         if (!pause_movie_) return;
         auto host = [this, &app](const std::string& name, const std::vector<race::StrobePlayer::Value>& args) {
@@ -937,7 +938,7 @@ private:
         const std::string result = std::exchange(pause_result_, {});
         paused_ = false;
         pause_.reset();
-        if (audio::RaceSound* sound = race_->world().sound()) sound->pause(false);
+        race_->world().pause_sound(false);
         if (result == "retry") return again();
         if (result == "exit") return race_->replaying() ? leave(app) : run_over(app);
     }

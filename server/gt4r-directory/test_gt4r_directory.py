@@ -108,6 +108,37 @@ class BestLaps(unittest.TestCase):
         self.directory.handle(self.sock, d.Directory._packet(d.TICKET_REQUEST, cookie, body).ljust(1200, b"\0"), ADDR)
         self.assertEqual(self.sock.sent[-1][14], d.TIME_UNAVAILABLE)
 
+    def test_board(self):
+        cookie = self.directory._cookie(ADDR, int(d.time.time() // 30))
+        asked = []
+        rows = [{"course": "tsukuba", "course_name": "Tsukuba Circuit", "player": f"Racer{i}", "car_name": "Nissan CALSONIC SKYLINE (JGTC) '00",
+                 "time_ms": 60000 + i, "tune": i % 2} for i in range(30)]
+        fetch, d.fetch_board = d.fetch_board, lambda course, tune: asked.append((course, tune)) or rows
+        try:
+            def ask(course, tune, offset):
+                body = d._string(course) + bytes((tune,)) + d.struct.pack("<H", offset)
+                self.directory.handle(self.sock, d.Directory._packet(d.BOARD_REQUEST, cookie, body), ADDR)
+                packet = self.sock.sent[-1]
+                self.assertEqual(packet[5], d.BOARD)
+                self.assertLessEqual(len(packet), d.BOARD_REPLY_LIMIT)
+                status, total, at, count = d.struct.unpack("<BHHB", packet[14:20])
+                r, out = d.Reader(packet[20:]), []
+                for _ in range(count):
+                    out.append((r.string(), r.string(), r.string(), r.string(), r.u32(), r.u8()))
+                self.assertEqual(r.pos, len(r.body))
+                return status, total, at, out
+            status, total, at, first = ask("tsukuba", 2, 0)
+            self.assertEqual((status, total, at), (d.TIME_SAVED, 30, 0))
+            self.assertEqual(first[0], ("tsukuba", "Tsukuba Circuit", "Racer0", "Nissan CALSONIC SKYLINE (JGTC) '00", 60000, 0))
+            self.assertLess(len(first), 30)  # (one reply does not hold them all: the game asks on)
+            _, _, at, rest = ask("tsukuba", 2, len(first))
+            self.assertEqual((at, rest[0][2]), (len(first), f"Racer{len(first)}"))
+            self.assertEqual(asked, [("tsukuba", "tuned")])  # (the second answer came from the cache)
+            d.fetch_board = lambda course, tune: None
+            self.assertEqual(ask("suzuka", 0, 0)[0], d.TIME_UNAVAILABLE)
+        finally:
+            d.fetch_board = fetch
+
 
 if __name__ == "__main__":
     unittest.main()

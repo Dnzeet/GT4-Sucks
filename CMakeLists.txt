@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(GT4SpecIIRevisited VERSION 1.0.0 LANGUAGES C CXX)
+project(GT4SpecIIRevisited VERSION 1.0.1 LANGUAGES C CXX)
 
 # GT4 SpecII Revisited: a reimplementation of the Gran Turismo 4 engine on GT3 Revisited's engine.
 # No game data is part of this project; everything is read at runtime from the user's own
@@ -24,9 +24,9 @@ if(NOT EXISTS ${GT3R_DIR}/CMakeLists.txt)
   message(FATAL_ERROR "engine/gt3r is missing. Run: git submodule update --init")
 endif()
 
-# SpecII adds a game-specific internet-lobby browser row to the shared lobby start page. Keep
-# that small engine integration patch in this repository so ReSpecII builds remain self-contained.
-include(cmake/ApplyGt3rOnlineLobbyBrowser.cmake)
+# SpecII's patches to the shared engine (patches/engine): the internet-lobby browser row on the lobby's start page, the
+# host letting go of a departed player's relay channel, and recomplauncher.json at the AppImage's root.
+include(cmake/ApplyGt3rPatches.cmake)
 
 if(IOS)
   # iPhone and iPad (docs/BUILDING.md "iOS"), as GT3 Revisited builds them: the warnings are the flags below, not Xcode's iOS
@@ -211,9 +211,13 @@ if(GT4R_BUILD_TESTS AND NOT IOS)
       ${GT3R_DIR}/tools/diffharness/ee_vu0.cpp)
   file(GLOB GT4DIFF_CHECKS CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/tools/gt4diff/*.cpp)
   list(FILTER GT4DIFF_CHECKS EXCLUDE REGEX "/main\\.cpp$")
-  add_executable(gt4r_tests ${GT4R_TEST_SOURCES} ${GT4DIFF_CHECKS} ${GT3R_EE_SOURCES})
+  # (with the engine's on-screen keyboard and what draws it: tests/test_text_field.cpp)
+  set(GT4R_TEST_UI_SOURCES ${GT3R_DIR}/src/app/text_keyboard.cpp ${GT3R_DIR}/src/app/ui.cpp ${GT3R_DIR}/src/app/ui_font.cpp
+      ${GT3R_DIR}/src/app/button_prompts.cpp)
+  set_source_files_properties(${GT3R_DIR}/src/app/ui_font.cpp PROPERTIES INCLUDE_DIRECTORIES ${GT3R_DIR}/third_party/stb)
+  add_executable(gt4r_tests ${GT4R_TEST_SOURCES} ${GT4DIFF_CHECKS} ${GT3R_EE_SOURCES} ${GT4R_TEST_UI_SOURCES})
   target_include_directories(gt4r_tests PRIVATE ${GT3R_DIR}/tools/diffharness ${CMAKE_SOURCE_DIR}/tools/gt4diff)
-  target_link_libraries(gt4r_tests PRIVATE gt4r_engine ${CMAKE_DL_LIBS})
+  target_link_libraries(gt4r_tests PRIVATE gt4r_engine gt3r_ui_fonts ${CMAKE_DL_LIBS})
   add_test(NAME unit COMMAND gt4r_tests -j auto) # (in a process per processor: tests/test_main.cpp)
 endif()
 

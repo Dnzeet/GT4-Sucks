@@ -135,3 +135,38 @@ TEST(time_upload_reads_a_held_time) {
     for (int i = 0; i < 2000000 && up.state() == net::TimeUpload::State::Sending; ++i) up.poll();
     CHECK(up.state() == net::TimeUpload::State::Held);
 }
+
+TEST(board_query_reads_its_rows_in_parts) {
+    Clock clock;
+    Server server;
+    CHECK(server.socket.open_local(0));
+    net::BoardQuery board;
+    board.set_server("127.0.0.1:" + std::to_string(server.socket.local_port()));
+    board.start("tsukuba", net::BoardQuery::Tune::Tuned);
+    auto row = [](rv::Writer& w, const char* player, u32 ms, u8 tuned) {
+        w.str("tsukuba"), w.str("Tsukuba Circuit"), w.str(player), w.str("Nissan CALSONIC SKYLINE (JGTC) '00"), w.u32_(ms), w.u8_(tuned);
+    };
+    auto asked = [&](u16 offset) {
+        rv::Reader r(ByteSpan(server.packet + 6, 1194));
+        rv::get_u64(r);
+        const std::string course = r.str();
+        const u8 tune = r.u8_();
+        return course == "tsukuba" && tune == 2 && r.u16_() == offset && r.ok();
+    };
+    CHECK(server.receive() && server.packet[5] == 12 && asked(0));
+    // Three rows in two answers: the second asked from the first's end.
+    server.socket.send_to(server.from, answer(13, 0, [&](rv::Writer& w) { w.u8_(1), w.u16_(3), w.u16_(0), w.u8_(2), row(w, "A", 60000, 1), row(w, "B", 60500, 0); }));
+    for (int i = 0; i < 200 && !server.socket.wait_readable(10); ++i) board.poll();
+    CHECK(server.receive() && asked(2));
+    server.socket.send_to(server.from, answer(13, 0, [&](rv::Writer& w) { w.u8_(1), w.u16_(3), w.u16_(2), w.u8_(1), row(w, "C", 61000, 1); }));
+    for (int i = 0; i < 2000000 && board.state() == net::BoardQuery::State::Asking; ++i) board.poll();
+    CHECK(board.state() == net::BoardQuery::State::Ready && board.rows().size() == 3);
+    CHECK(board.rows()[0].player == "A" && board.rows()[0].tuned && board.rows()[0].time_ms == 60000);
+    CHECK(board.rows()[2].player == "C" && board.rows()[2].course_name == "Tsukuba Circuit");
+    // Not available: failed.
+    board.start("", net::BoardQuery::Tune::Both);
+    CHECK(server.receive() && server.packet[5] == 12);
+    server.socket.send_to(server.from, answer(13, 0, [](rv::Writer& w) { w.u8_(4), w.u16_(0), w.u16_(0), w.u8_(0); }));
+    for (int i = 0; i < 2000000 && board.state() == net::BoardQuery::State::Asking; ++i) board.poll();
+    CHECK(board.state() == net::BoardQuery::State::Failed);
+}

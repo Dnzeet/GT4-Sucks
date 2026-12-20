@@ -426,7 +426,10 @@ std::vector<CarDatabase::Event> CarDatabase::events(const std::string& label) {
     handle->state = &ed.state(), handle->label = label;
     if (!set_car(d, handle->own, label, 0)) return out;
     const Value car = make_car_value(ed.natives(), handle);
-    const Value check = ed.lookup("GTmodeProject::getViolatedRegulatoin");
+    // (GT4's scripts spell it "Regulatoin"; Spec II's fixed the spelling, and the old name is nil there: issue #36.)
+    Value check = ed.lookup("GTmodeProject::getViolatedRegulatoin");
+    if (!check.p || !check.p->callable()) check = ed.lookup("GTmodeProject::getViolatedRegulation");
+    if (!check.p || !check.p->callable()) return out;
     const Value race_class = ed.lookup("main::menu::MRaceData");
     script::Vm& vm = ed.rt_->vm();
     // The event's page's words (EventInfoDialog), or ours where the disc's cannot be drawn.

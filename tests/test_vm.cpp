@@ -235,6 +235,12 @@ TEST(vm_operators_and_builtins) {
     CHECK(call(V::string("eventgen_0000"), "beginWith", {V::string("eventgen")}).i == 1 && call(V::string("am_sunday_0001"), "beginWith", {V::string("eventgen")}).i == 0);
     CHECK(call(V::string("1998cc"), "endWith", {V::string("cc")}).i == 1 && call(V::string("c"), "endWith", {V::string("cc")}).i == 0);
     CHECK(call(V::string("1abc"), "at", {V::integer(0)}).i == 49);
+    // Pairs [key, value] with no compare function: by their text, as the program's default comparer (Spec II's garage, #27).
+    const V pairs = V::array({V::array({V::integer(5283), V::string("b")}), V::array({V::integer(4280), V::string("a")}),
+                              V::array({V::integer(4280), V::string("c")})});
+    call(pairs, "sort", {});
+    CHECK((*(*pairs.items())[0].items())[1].as_string() == "a" && (*(*pairs.items())[1].items())[1].as_string() == "c" &&
+          (*(*pairs.items())[2].items())[0].i == 5283);
     CHECK(call(V::string("%d laps, %s, %.1f"), "format", {V::integer(3), V::string("wet"), V::number(2.25f)}).as_string() == "3 laps, wet, 2.2");
     // The program's own conversion: a whole number with a point before its last digits.
     CHECK(call(V::string("%.1t%%"), "format", {V::integer(123)}).as_string() == "12.3%" && call(V::string("%.2t"), "format", {V::integer(-5)}).as_string() == "-0.05");
