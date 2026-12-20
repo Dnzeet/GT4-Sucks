@@ -1,5 +1,5 @@
-// A host on a relay server lets go of the relay channel of a player who came in through it and left (patches/engine/
-// relay-channel-cleanup.patch). Before, the host bound it again once a second and the relay refused it each time, one more
+// A host on a relay server lets go of the relay channel of a player who came in through it and left (the engine's
+// own since GT3 Revisited #768; SpecII carried it as a patch before). Before, the host bound it again once a second and the relay refused it each time, one more
 // for every player who left or came back, until the host's own check-ins met the relay's rate limit. Loopback only.
 
 #include "test_framework.h"
