@@ -506,11 +506,17 @@ std::shared_ptr<Reference> array_method(const Value& self, const std::string& na
         return method("sort", self, [items](Vm& vm, V s, Args a) {
             std::vector<Value> v = items(s);
             const Value by = a.empty() ? Value{} : a[0];
+            // With no compare function the program compares the two values' texts (its default comparer, 0x64E058 on
+            // SCUS-97436: each value's toString, then the texts' compare). Numbers and texts keep our own < here; any other
+            // value has no < (an array, an object), so its text is compared as the program does: Spec II's garage sorts
+            // [key, car] pairs this way (GarageRoot.ad: Length, Displacement, Engine Type; issue #27).
+            auto plain = [](V x) { return x.kind == Kind::Int || x.kind == Kind::Float || x.kind == Kind::String; };
             std::stable_sort(v.begin(), v.end(), [&](V x, V y) {
                 if (by.p) {
                     const Value args[2] = {x, y};
                     return vm.call(by, args).truthy();
                 }
+                if (!plain(x) || !plain(y)) return x.to_string() < y.to_string();
                 return vm.binary("<", x, y).truthy();
             });
             items(s) = std::move(v);

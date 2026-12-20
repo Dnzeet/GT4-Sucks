@@ -123,7 +123,8 @@ bool read_table(ByteSpan program, u32 load_address, u32 address, std::vector<Dis
 // SCUS-97436's ELF does not keep GT4's original layout tables at their retail addresses.
 // These coordinates are the reference GT4 tables (SCUS-97328 v1.01), used only when the
 // executable's own tables cannot be read. They keep Spec II's regular HUD usable while its
-// executable-specific table locations remain unmapped.
+// executable-specific table locations remain unmapped. The word over the second time ("Last Lap", or "Best Lap" under
+// a total time) stands at y 74, as in the side-by-side table, whose rows match these (issue #11: it was missing).
 const std::vector<DisplayPlace>& baseline_common() {
     static const std::vector<DisplayPlace> v = {
         {element::kPosition, 56, 86, 42, 45, 6, 1}, {element::kLapCount, 135, 74, 100, 0, 6, 1}, {element::kMap, 24, 96, 0, 0, 4, 0},
@@ -135,12 +136,12 @@ const std::vector<DisplayPlace>& baseline_common() {
 }
 const std::vector<DisplayPlace>& baseline_times() {
     static const std::vector<DisplayPlace> v = {{element::kBestTime, 550, 58, 82, 15, 14, 0}, {element::kLastTime, 550, 110, 82, 15, 14, 0},
-                                                {element::kBestWord, 550, 21, 0, 0, 14, 0}};
+                                                {element::kBestWord, 550, 21, 0, 0, 14, 0}, {element::kLastWord, 550, 74, 0, 0, 14, 0}};
     return v;
 }
 const std::vector<DisplayPlace>& baseline_total() {
     static const std::vector<DisplayPlace> v = {{element::kTotalTime, 550, 58, 82, 15, 14, 0}, {element::kBestTime, 550, 110, 82, 15, 14, 0},
-                                                {element::kBestWord, 550, 21, 0, 0, 14, 0}};
+                                                {element::kBestWord, 550, 21, 0, 0, 14, 0}, {element::kLastWord, 550, 74, 0, 0, 14, 0}};
     return v;
 }
 const std::vector<DisplayPlace>& baseline_mode1() {

@@ -1,4 +1,36 @@
+<p align="center">
+  <img src="docs/images/banner.webp" alt="GT4 SpecII Revisited" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest"><img src="https://img.shields.io/badge/release-v1.0.0--rc2-1f5fbf?style=flat-square&labelColor=555" alt="release v1.0.0-rc2"></a>
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20VR-1f5fbf?style=flat-square&labelColor=555" alt="platforms">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1f5fbf?style=flat-square&labelColor=555" alt="license MIT"></a>
+  <a href="https://www.gtmods.site"><img src="https://img.shields.io/badge/site-www.gtmods.site-1f5fbf?style=flat-square&labelColor=555" alt="gtmods.site"></a>
+</p>
+<p align="center">
+  <img src="https://img.shields.io/badge/features-Spec%20II%20support-c0182f?style=flat-square&labelColor=1a1f36" alt="Spec II support">
+  <img src="https://img.shields.io/badge/features-online%20races-c0182f?style=flat-square&labelColor=1a1f36" alt="online races">
+  <img src="https://img.shields.io/badge/features-online%20leaderboards-c0182f?style=flat-square&labelColor=1a1f36" alt="online leaderboards">
+  <img src="https://img.shields.io/badge/features-force%20feedback%20wheels-c0182f?style=flat-square&labelColor=1a1f36" alt="force feedback wheels">
+  <img src="https://img.shields.io/badge/features-mods%20%26%20texture%20packs-c0182f?style=flat-square&labelColor=1a1f36" alt="mods and texture packs">
+  <img src="https://img.shields.io/badge/features-any%20resolution-c0182f?style=flat-square&labelColor=1a1f36" alt="any resolution">
+</p>
+<p align="center">
+  <a href="https://discord.gg/qb6rJGQPKZ"><img src="https://img.shields.io/badge/Discord-GT4%20SpecII%20Revisited%20%26%20GT%20Mod%20Manager-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" height="32"></a>
+  <a href="https://github.com/sxdot/GT4-SpecII-Revisited/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-24292f?style=for-the-badge&logo=github&logoColor=white" alt="Discussions" height="32"></a>
+</p>
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/sxdot"><img src="https://gtmods.site/coffee.svg" alt="Buy me a coffee" height="50"></a>
+  <a href="https://cash.app/$DylanHarkleroad4"><img src="https://img.shields.io/badge/Cash_App-$DylanHarkleroad4-00D64F?style=for-the-badge&logo=cashapp&logoColor=white" alt="Cash App" height="50"></a>
+  <a href="https://venmo.com/u/DHarkleroad"><img src="https://img.shields.io/badge/Venmo-@DHarkleroad-008CFF?style=for-the-badge&logo=venmo&logoColor=white" alt="Venmo" height="50"></a>
+  <a href="https://www.paypal.com/paypalme/sxdot"><img src="https://img.shields.io/badge/PayPal-sxdot-003087?style=for-the-badge&logo=paypal&logoColor=white" alt="PayPal" height="50"></a>
+</p>
+
 # GT4 SpecII Revisited
+
+<a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 GT4 SpecII Revisited is a Spec II edition built from this project's `ReSpecII` branch, based on the
 NTSC Gran Turismo 4 Online Public Beta. It requires your own compatible disc image, read at runtime;
@@ -10,7 +42,7 @@ the Replay Theater, Photo Travel and Prologue's School Mode, on macOS. The race 
 computer drivers and the race rules are the game's own, checked step by step against its program
 and against the disc's demonstration runs recorded on a real console. What still differs from the
 original is listed in [docs/PLAYING.md](docs/PLAYING.md) "Known problems" and in each area's
-"What runs where" in the docs; what comes next in [docs/ROADMAP.md](docs/ROADMAP.md).
+"What runs where" in the docs.
 
 ## What it adds
 
@@ -138,7 +170,15 @@ Tests: `build/gt4r_tests` runs without a disc; set `GT4R_DISC` to one or more im
 - [docs/FORMATS.md](docs/FORMATS.md): the disc's layout and file formats
 - [docs/specs/](docs/specs/): the race step, the computer drivers, online play
 - [docs/REVERSE_ENGINEERING.md](docs/REVERSE_ENGINEERING.md): ground rules and workflow
-- [docs/ROADMAP.md](docs/ROADMAP.md): what is done and what comes next
+
+## Support the project
+
+If you enjoy GT4 SpecII Revisited, you can support it through Buy Me a Coffee, Cash App, Venmo or PayPal. Donations help cover hosting for the online races, leaderboards and gtmods.site, and keep development going.
+
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-Support_the_project-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000)](https://www.buymeacoffee.com/sxdot)
+[![Cash App](https://img.shields.io/badge/Cash_App-$DylanHarkleroad4-00D64F?style=for-the-badge&logo=cashapp&logoColor=white)](https://cash.app/$DylanHarkleroad4)
+[![Venmo](https://img.shields.io/badge/Venmo-@DHarkleroad-008CFF?style=for-the-badge&logo=venmo&logoColor=white)](https://venmo.com/u/DHarkleroad)
+[![PayPal](https://img.shields.io/badge/PayPal-sxdot-003087?style=for-the-badge&logo=paypal&logoColor=white)](https://www.paypal.com/paypalme/sxdot)
 
 ## License
 

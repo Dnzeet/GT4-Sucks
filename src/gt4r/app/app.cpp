@@ -7,6 +7,7 @@
 #include "gt4r/app/scoreboard.h"
 #include "gt4r/app/updates.h"
 
+#include "gt4r/formats/course/course_recipe.h"
 #include "gt4r/input/player_controls.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/program_tables.h"
@@ -486,8 +487,8 @@ std::string App::open_disc(const std::string& path) {
     // The screens go first: they read the disc on threads of their own (a menu car's files, a race's results), which
     // their destruction waits for.
     gt3r::flight_recorder::record("screen", "clear (another disc)");
-    screens_.clear();
-    pending_.clear();
+    gt3r::clear_screens(pending_); // (above the stack's: first)
+    gt3r::clear_screens(screens_);
     if (audio_) audio_->stop_music(); // (it streams from the disc being closed)
     forget_disc_music();
     course_ahead_.forget();
@@ -499,6 +500,7 @@ std::string App::open_disc(const std::string& path) {
     disc_->prepare_program(); // (on a thread: the menus and the races read its tables)
     vfs_ = std::make_unique<gt3r::Vfs>(&disc_->volume());
     vfs_->set_wheel_dirs({"wheel/lod/", "wheel/menu/"}); // (mod wheels' rims served where the disc keeps its: formats/db/mod_wheels.h)
+    vfs_->set_course_recipes(course::mod_course_recipes(&disc_->volume())); // (the mods' course recipes at crs/<label>: formats/course/course_recipe.h)
     vfs_->scan_mods(mods_dir(), &config_);
     gt3r::ui_font::set_borrowed_font(disc_letters(*vfs_, disc_->info().language));
     use_texture_packs();
@@ -770,6 +772,7 @@ SDL_AppResult App::iterate() {
     // (the song a run ended on, for the next run's [music] next_race = same, and the next start's)
     if (const std::string last = music_.last_song().text(); !last.empty() && last != config_.get("music", "race_song").value_or("")) {
         config_.set("music", "race_song", last);
+        config_.set("music", "list_position", std::to_string(music_.list_position()));
         save_config();
     }
     discord_status().frame(*this, screens_.empty() ? nullptr : screens_.back().get());
@@ -1107,10 +1110,9 @@ void App::shutdown() {
     // The device test's copy ended before its result (the player closed it): a stop, not a failure.
     if (device_runner_ && !device_runner_->done()) device_runner_->stop();
     recorder_.reset(); // (the video and its sound closed)
-    // Screens are a stack: destroy the top screen before the one below it. A race started by
-    // a menu keeps a non-owning pointer to that menu's Runtime for its final report.
-    while (!screens_.empty()) screens_.pop_back(); // (screens stop their streams before the audio and the disc go)
-    pending_.clear();
+    // Screens stop their streams before the audio and the disc go, the top one first: a race reads the menus below it.
+    gt3r::clear_screens(pending_);
+    gt3r::clear_screens(screens_);
     course_ahead_.forget();
     music_.library().cancel(); // (a scan's and the measuring's threads)
     forget_disc_music();

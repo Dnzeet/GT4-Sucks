@@ -1,0 +1,145 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2000 667" width="2000" height="667">
+  <defs>
+    <radialGradient id="bg" cx="0.78" cy="0.45" r="0.9">
+      <stop offset="0" stop-color="#0f2448"/>
+      <stop offset="0.45" stop-color="#0a1530"/>
+      <stop offset="1" stop-color="#05080f"/>
+    </radialGradient>
+    <pattern id="mesh" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="5" cy="5" r="1.6" fill="#1a2540"/>
+    </pattern>
+    <linearGradient id="panel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#1650c8"/>
+      <stop offset="0.5" stop-color="#0b2f86"/>
+      <stop offset="1" stop-color="#061a4f"/>
+    </linearGradient>
+    <linearGradient id="chrome" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.35" stop-color="#c9d1dc"/>
+      <stop offset="0.5" stop-color="#6c7686"/>
+      <stop offset="0.65" stop-color="#e8ecf2"/>
+      <stop offset="1" stop-color="#8a94a4"/>
+    </linearGradient>
+    <linearGradient id="chromeText" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="0.45" stop-color="#dfe5ee"/>
+      <stop offset="0.55" stop-color="#8c96a6"/>
+      <stop offset="1" stop-color="#f4f6fa"/>
+    </linearGradient>
+    <linearGradient id="brushed" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#eef1f5"/>
+      <stop offset="0.3" stop-color="#aab3c0"/>
+      <stop offset="0.55" stop-color="#dde2e9"/>
+      <stop offset="0.8" stop-color="#8f99a8"/>
+      <stop offset="1" stop-color="#c8ced8"/>
+    </linearGradient>
+    <filter id="brush" x="0" y="0" width="1" height="1">
+      <feTurbulence type="fractalNoise" baseFrequency="0.002 0.6" numOctaves="2" seed="4"/>
+      <feColorMatrix values="0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0.35 0"/>
+      <feComposite in2="SourceGraphic" operator="in"/>
+    </filter>
+    <linearGradient id="red" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ff3b3b"/>
+      <stop offset="0.5" stop-color="#c8101c"/>
+      <stop offset="1" stop-color="#7a0610"/>
+    </linearGradient>
+    <linearGradient id="specii-blue" x1="0" y1="0" x2="1" y2="0">
+      <stop stop-color="#36a3ff"/><stop offset="1" stop-color="#2346ff"/>
+    </linearGradient>
+    <linearGradient id="gt4fill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a6bff"/>
+      <stop offset="0.5" stop-color="#0d3fc4"/>
+      <stop offset="1" stop-color="#062a85"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+    <filter id="soft" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="3"/>
+    </filter>
+    <filter id="shadow" x="-10%" y="-10%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#000" flood-opacity="0.7"/>
+    </filter>
+    <pattern id="checker" width="60" height="60" patternUnits="userSpaceOnUse" patternTransform="skewX(-20) rotate(-6)">
+      <rect width="30" height="30" fill="#4d8dff"/><rect x="30" y="30" width="30" height="30" fill="#4d8dff"/>
+    </pattern>
+    <linearGradient id="checkFade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0.45" stop-color="#fff" stop-opacity="0"/>
+      <stop offset="0.8" stop-color="#fff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <mask id="checkMask"><rect width="2000" height="667" fill="url(#checkFade)"/></mask>
+    <clipPath id="panelClip"><path d="M150 150 H1270 L1180 445 H60 Z"/></clipPath>
+  </defs>
+
+  <!-- background -->
+  <rect width="2000" height="667" fill="url(#bg)"/>
+  <path d="M0 0 H600 L470 667 H0 Z" fill="url(#mesh)" opacity="0.8"/>
+  <path d="M600 0 L470 667" stroke="#22304d" stroke-width="3"/>
+  <path d="M1180 667 L1240 470" stroke="#1d2a45" stroke-width="2"/>
+
+  <!-- target rings, right -->
+  <g fill="none" stroke="#2f6bff" transform="translate(1620 305)">
+    <circle r="120" stroke-width="2" opacity="0.5"/>
+    <circle r="210" stroke-width="2.5" opacity="0.45"/>
+    <circle r="300" stroke-width="3" opacity="0.4"/>
+    <circle r="395" stroke-width="2" opacity="0.3"/>
+    <circle r="490" stroke-width="2" opacity="0.2"/>
+    <path d="M-300 0 A300 300 0 0 1 0 -300" stroke="#5a9bff" stroke-width="5" opacity="0.6"/>
+    <path d="M300 0 A300 300 0 0 1 0 300" stroke="#5a9bff" stroke-width="5" opacity="0.6"/>
+  </g>
+  
+
+  <!-- red crosshair ticks -->
+  <g stroke="#ff2a2a" stroke-width="4">
+    <g filter="url(#soft)" opacity="0.9">
+      <path d="M1620 90 V160 M1620 450 V525 M1270 305 H1325 M1915 305 H1970"/>
+    </g>
+    <path d="M1620 90 V160 M1620 450 V525 M1270 305 H1325 M1915 305 H1970"/>
+  </g>
+
+  <!-- wheel, steering wheel and helmet from the GT Mod Manager banner -->
+  <clipPath id="gearClip"><rect x="1330" y="165" width="570" height="293" rx="30"/></clipPath>
+  <g filter="url(#shadow)"><rect x="1330" y="165" width="570" height="293" rx="30" fill="#9aa3b0"/></g>
+  <image href="banner-gear.png" x="1315" y="153" width="600" height="320" clip-path="url(#gearClip)"/>
+  <rect x="1330" y="165" width="570" height="293" rx="30" fill="none" stroke="#f5f7fa" stroke-width="4"/>
+
+  <!-- main blue panel -->
+  <path d="M150 150 H1270 L1180 445 H60 Z" fill="url(#panel)"/>
+  <g clip-path="url(#panelClip)">
+    <rect width="2000" height="667" fill="url(#checker)" mask="url(#checkMask)"/>
+    <ellipse cx="760" cy="440" rx="520" ry="40" fill="#5aa8ff" filter="url(#glow)" opacity="0.55"/>
+  </g>
+  <path d="M150 150 H1270 L1180 445 H60 Z" fill="none" stroke="#3b8bff" stroke-width="3"/>
+  <!-- chrome bars -->
+  <path d="M75 120 H1280 L1265 140 H60 Z" fill="url(#chrome)" filter="url(#shadow)"/>
+  <path d="M55 445 H210 L240 465 H1160 L1150 485 H40 Z" fill="url(#chrome)" filter="url(#shadow)"/>
+  <ellipse cx="790" cy="122" rx="120" ry="8" fill="#8fd0ff" filter="url(#glow)"/>
+
+  <!-- SpecII Revisited wordmark rendition (from gtmods.site); GT4 badge replaces the racing line -->
+  <g transform="translate(130 134) scale(1.62)" filter="url(#shadow)">
+    <text x="230" y="112" fill="url(#chromeText)" font-family="Noto Sans" font-size="104" font-style="italic" font-weight="900" letter-spacing="-4">spec</text>
+    <text x="478" y="112" fill="url(#specii-blue)" stroke="#e8f0ff" stroke-width="2" font-family="Adwaita Sans" font-size="104" font-style="italic" font-weight="900" letter-spacing="-4">II</text>
+    <text x="300" y="152" fill="#8fc4ff" font-family="Noto Sans" font-size="26" font-style="italic" font-weight="900" letter-spacing="10">REVISITED</text>
+    <path d="M296 165h262" stroke="#4285ff" stroke-width="3"/>
+  </g>
+
+  <g transform="translate(290 282) scale(0.68)">
+    <!-- GT4 rendition: heavy italic GT with a big 4 in a chrome-edged blue block -->
+    <path d="M-235 -95 H245 L215 95 H-265 Z" fill="#0a0f1c"/>
+    <path d="M-225 -85 H232 L205 85 H-252 Z" fill="url(#gt4fill)" stroke="url(#chrome)" stroke-width="5"/>
+    <text x="-70" y="58" text-anchor="middle" font-family="Noto Sans" font-weight="900" font-style="italic" font-size="170" letter-spacing="-8" fill="url(#chromeText)" stroke="#0a1a40" stroke-width="3">GT</text>
+    <text x="125" y="70" text-anchor="middle" font-family="Noto Sans" font-weight="900" font-style="italic" font-size="215" fill="#ff2a33" stroke="#fff" stroke-width="5" paint-order="stroke">4</text>
+    <text x="-18" y="128" text-anchor="middle" font-family="Noto Sans" font-weight="900" font-style="italic" font-size="30" letter-spacing="14" fill="#dfe8ff">GRAN TURISMO</text>
+  </g>
+
+
+  <!-- platform strip -->
+  <path d="M150 495 H1090 L1055 555 H115 Z" fill="url(#red)" stroke="#ff6a6a" stroke-width="2"/>
+  <ellipse cx="560" cy="555" rx="380" ry="6" fill="#ff4040" filter="url(#glow)"/>
+  <text x="600" y="538" text-anchor="middle" font-family="Noto Sans" font-weight="900" font-style="italic" font-size="31" letter-spacing="3" fill="#fff" filter="url(#shadow)">WINDOWS • LINUX • MACOS • ANDROID • VR</text>
+
+  <!-- tagline -->
+  <path d="M20 597 H55 M1145 597 H1180" stroke="#cfd6e2" stroke-width="2"/>
+  <text x="600" y="606" text-anchor="middle" font-family="Noto Sans" font-weight="700" font-style="italic" font-size="21" letter-spacing="3" fill="#dfe5ee">A FORK OF GT4 REVISITED WITH SPECII SUPPORT, ONLINE LEADERBOARDS, AND MORE</text>
+</svg>
