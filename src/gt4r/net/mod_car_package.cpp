@@ -114,6 +114,9 @@ bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std
     if (!d->records.empty()) return fail(error, "it is a car exported from a disc");
     const db::Labels* cars = db.labels("GENERIC_CAR");
     if (!cars || !cars->id(d->donor) || db.mod_cars().def(d->donor)) return fail(error, "its donor " + d->donor + " is not a car of this disc");
+    if (!d->engine_fits_donor.empty() && (!cars->id(d->engine_fits_donor) || db.mod_cars().def(d->engine_fits_donor)))
+        return fail(error, "its engine_fits_donor " + d->engine_fits_donor + " is not a car of this disc");
+    auto near_car = [](const std::array<float, 3>& p) { return std::all_of(p.begin(), p.end(), [](float v) { return std::fabs(v) <= 10; }); };
     // Values a car can have (a file is written by hand; these bound what the race is given). Microcars too: the Peel P50
     // weighs 130 kg on one rear wheel (track 0), the Isetta has a 660 mm rear track and a reverse of 0.1.
     const std::pair<bool, const char*> ranges[] = {
@@ -132,6 +135,8 @@ bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std
         {d->pokes.size() <= 64, "raw values"},
         {std::fabs(d->model_lower_mm) <= 500, "body offset"},
         {d->materials.size() <= 64, "material settings"},
+        {!d->wing || (near_car(d->wing->pos) && d->wing->width <= 5), "wing mount"},
+        {std::all_of(d->exhausts.begin(), d->exhausts.end(), [&](const auto& e) { return near_car(e.pos); }), "exhaust"},
     };
     for (const auto& [ok, what] : ranges)
         if (!ok) return fail(error, std::string("its ") + what + " is not a car's");
@@ -164,6 +169,11 @@ bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std
                 gt3r::GlbOptions o;
                 o.max_texture_dim = 2048;
                 if (gt3r::load_glb(f.data, o).meshes.empty()) return fail(error, f.path + " has nothing to draw");
+                const std::vector<std::string> layers = gt3r::glb_layers(f.data);
+                if (std::find(layers.begin(), layers.end(), "wing_body") != layers.end()) { // (the body with a wing fitted)
+                    o.layer = "wing_body";
+                    if (gt3r::load_glb(f.data, o).meshes.empty()) return fail(error, f.path + "'s wing_body has nothing to draw");
+                }
             } catch (const std::exception& ex) {
                 return fail(error, f.path + ": " + ex.what());
             }
