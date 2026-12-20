@@ -806,6 +806,7 @@ public:
                 HudState& h = hud_state_[i];
                 h.show_map = d.map, h.show_time = d.time, h.show_lap = d.lap, h.show_position = d.position, h.show_meter = d.meter;
                 h.show_g_meter = d.g_meter;
+                if (specii_ && !d.lap) h.show_time = h.show_position = false; // (Spec II's "Position/Timing Display", #47)
                 if (!d.suggested_gear) h.suggested_gear = -1, h.suggested_blink = false;
                 h.replay_display = settings_.replay_display;
                 // (Under the results page the two displays are out but for their messages.)

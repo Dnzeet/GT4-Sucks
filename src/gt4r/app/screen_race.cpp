@@ -5378,6 +5378,9 @@ public:
                 const menu::GameSettings::Display& d = settings_.display;
                 hud_state_.show_map = d.map, hud_state_.show_time = d.time, hud_state_.show_lap = d.lap;
                 hud_state_.show_position = d.position, hud_state_.show_meter = d.meter;
+                // (Spec II's Race Settings call race_display_lap "Position/Timing Display": off, the position and the times go
+                // too. Its pages have no switches for race_display_time or race_display_position: issue #47.)
+                if (app.disc() && app.disc()->info().specii && !d.lap) hud_state_.show_time = hud_state_.show_position = false;
                 // (Spec II keeps a copy of the transmission's setting in race_display_car_name: its pages have no such switch.)
                 hud_state_.show_car_name = d.car_name || (app.disc() && app.disc()->info().specii);
                 hud_state_.show_g_meter = d.g_meter;
