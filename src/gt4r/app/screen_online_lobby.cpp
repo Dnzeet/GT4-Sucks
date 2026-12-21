@@ -697,7 +697,9 @@ private:
     }
     void send_chat_text(const std::string& text) {
         if (net::lobby().send_chat(text)) chat_scroll_ = 0;
-        else if (!net::clean_chat_text(text).empty()) status("Chat: too fast, wait a moment", true);
+        else if (net::clean_chat_text(text).empty()) return;
+        else if (!net::lobby().chat_ready()) status("Chat: not connected to a lobby yet", true);
+        else status("Chat: too fast, wait a moment", true); // six messages in five seconds
     }
 
     // True when the chat takes this frame's pad and pointer (see update()).
@@ -867,9 +869,9 @@ private:
             ui.fill_round(kChatChip.x, kChatChip.y, kChatChip.w, kChatChip.h, 4, hot ? kBlue.fill : colors::kPanel);
             ui.frame_round(kChatChip.x, kChatChip.y, kChatChip.w, kChatChip.h, 4, 1, chat_unread_ ? colors::kAccent : kBlue.edge);
             ui.touch_first(inflated(kChatChip, 8)); // beats the on-screen D-pad under it
-            std::string label = app_.touch_ui() ? "CHAT" : Ui::prompts_keyboard() ? "CHAT [T]" : "CHAT {Select}";
+            std::string label = app_.touch_ui() ? "Chat" : "Chat {Select}"; // (T opens it on a keyboard too)
             if (chat_unread_) label += " (" + std::to_string(chat_unread_) + ")";
-            ui.text_center_in(kChatChip.x, kChatChip.w, kChatChip.y + 7, label, chat_unread_ ? colors::kAccent : colors::kText);
+            ui.text_center_in(kChatChip.x, kChatChip.w, kChatChip.y + 5, label, chat_unread_ ? colors::kAccent : colors::kText);
             const auto& history = l.chat_history();
             if (!history.empty() && SDL_GetTicks() < chat_preview_until_) {
                 const int shown = std::min(3, int(history.size()));

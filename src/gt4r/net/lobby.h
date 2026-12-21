@@ -104,6 +104,8 @@ public:
     // A session open and, for a guest, accepted.
     bool active() const { return session_.active() && session_.joined(); }
     bool host() const { return active() && session_.is_host(); }
+    // Whether send_chat can send now: in a lobby we joined (else it refuses whatever the text).
+    bool chat_ready() const { return begun_ && active(); }
 
     // After host(...) / join(...) of the session: our record from its start.
     void begin(const std::string& account);
