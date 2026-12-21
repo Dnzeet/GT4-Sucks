@@ -72,6 +72,8 @@ public:
         limits_.tires = u16(number("allowed_tires", net::kAllTires) & net::kAllTires);
         rules_.tire_wear = number("tire_wear", 0) != 0;
         rules_.boost = std::clamp(number("boost", 0), 0, 2);
+        lobby_name_ = cfg.get("online", "lobby_name").value_or("");
+        lobby_private_ = number("lobby_private", 0) != 0;
         player_limit_ = std::clamp(number("player_limit", net::kMaxLobbyPlayers), 2, net::kMaxLobbyPlayers);
         cpu_count_ = std::clamp(number("cpu_count", 0), 0, gt3r::net::kMaxCpuCars);
         choice_.label = cfg.get("online", "car").value_or(cars_ && !cars_->cars().empty() ? cars_->cars().front().label : std::string());
@@ -111,6 +113,12 @@ public:
         }
         if (playlist_) playlist_to(*playlist_, rt_.game().bgm_playlist); // (the last race's songs: the next one goes on from them)
         search_.poll();
+        if (name_typing_) {
+            edit_lobby_name(app);
+            gt3r::MenuInput none;
+            lobby_update(none);
+            return;
+        }
         // Chat open (or opening): the lobby still polls and draws, but the pad and pointer are
         // the chat's, so typing never steers the lobby behind it.
         if (chat_frame(app)) {
@@ -123,8 +131,19 @@ public:
         lobby_render(ui);
         if (page() == kPageLobby) draw_chat(ui);
         if (chat_keys_.is_open()) chat_keys_.draw(ui, chat_input_);
+        if (name_typing_) {
+            if (name_keys_.is_open()) name_keys_.draw(ui, lobby_name_);
+            else ui.footer("Type the lobby name, Enter to finish, Esc to cancel");
+        }
     }
     void on_event(App& app, const SDL_Event& e) override {
+        if (name_typing_) {
+            if (e.type == SDL_EVENT_TEXT_INPUT) name_keys_.close(); // a real keyboard types: ours is not needed
+            if (name_keys_.is_open()) return pointer_.event(e);
+            const gt3r::TextKeyboard::Result r = gt3r::text_field_event(e, lobby_name_, false);
+            if (r != gt3r::TextKeyboard::Result::None) name_typed_ = r;
+            return;
+        }
         if (chat_event(e)) return;
         lobby_event(app.menu(), e);
     }
@@ -152,7 +171,7 @@ private:
         enum : int { Courses = kFirstSidePage, CarRules, Tires, InternetLobbies, CpuCars, ViewCars, ViewTrack };
     };
     // Our rows of the lobby page.
-    enum Row { kWear, kBoost, kPlayerLimit, kCpuCars, kViewCars, kCarRules, kAllowedTires, kCar, kColor, kTires, kGearbox, kAsm, kTcs };
+    enum Row { kLobby, kWear, kBoost, kPlayerLimit, kCpuCars, kViewCars, kCarRules, kAllowedTires, kCar, kColor, kTires, kGearbox, kAsm, kTcs };
     // The car rules' page.
     enum RulesRow { kRPower, kRGarage, kRAnyCar, kRBack, kRRows };
     // The allowed tires' page: a row per kind, then these.
@@ -185,7 +204,8 @@ private:
             menu::SaveEditor editor([vfs](const std::string& path) { return vfs->read(path); }, menus_config(app, "boot"));
             editor.start(menu::GameState{});
             for (const menu::SaveEditor::Course& c : editor.courses())
-                if (seen.insert(c.label).second && vfs->exists("crs/" + c.label))
+                // (ss_*: Photo Travel's locations, scenery for photos with no race line: not online courses)
+                if (c.label.rfind("ss_", 0) != 0 && seen.insert(c.label).second && vfs->exists("crs/" + c.label))
                     courses.push_back({c.label, can_show(c.name) && !c.name.empty() ? c.name : c.label});
         } catch (const std::exception& e) {
             LOG_WARN("Online: the courses: %s", e.what());
@@ -328,12 +348,12 @@ private:
             settings_changed();
             remember();
         }
-        const bool answers = l.host() && !l.session().via_server();
+        const bool answers = l.host() && !lobby_private_ && !l.session().via_server(); // (private: not on the LAN list either)
         if (answers && !discovery_.open()) discovery_.host(loopback_only());
         if (!answers && discovery_.open()) discovery_.close();
         if (answers) {
             net::Discovery::Answer a;
-            a.port = l.session().port(), a.name = l.name(0);
+            a.port = l.session().port(), a.name = lobby_name_.empty() ? l.name(0) : lobby_name_;
             a.disc = net::online_disc(app_.disc()->info()).value_or(rv::OnlineDisc{}).id;
             a.players = l.count(), a.limit = l.host_member().player_limit, a.open = l.session().in_lobby();
             discovery_.poll(a);
@@ -388,7 +408,7 @@ private:
         return u16(net::lobby().host() ? ghost_ms_ : net::lobby().host_member().rules.ghost_ping_ms);
     }
 
-    Layout lobby_layout() const override { return {{kCpuCars, kViewCars}, {kWear, kBoost, kPlayerLimit, kCarRules, kAllowedTires}, {kCar, kColor, kTires, kGearbox, kAsm, kTcs}}; }
+    Layout lobby_layout() const override { return {{kCpuCars, kViewCars, kLobby}, {kWear, kBoost, kPlayerLimit, kCarRules, kAllowedTires}, {kCar, kColor, kTires, kGearbox, kAsm, kTcs}}; }
 
     gt3r::LobbyRow lobby_row(int id) override {
         net::Lobby& l = net::lobby();
@@ -397,6 +417,14 @@ private:
         static const char* const kBoostNames[] = {"None", "Weak", "Strong"};
         gt3r::LobbyRow r;
         switch (id) {
+        case kLobby: {
+            const std::string name = name_typing_ ? lobby_name_ + "_" : shown_lobby_name();
+            r = gt3r::lobby_row_of(kLobby, "Lobby", Ui::clip(name, 150) + (host ? (lobby_private_ ? "  (private)" : "  (public)") : ""), host, host,
+                                   !host ? "Named by the host"
+                                   : lobby_private_ ? "{Cross}: rename   {Left/Right}: public   Private: join with the code only"
+                                                    : "{Cross}: rename   {Left/Right}: private (hidden from the lobby list)");
+            break;
+        }
         case kWear: r = gt3r::lobby_row_of(kWear, "Tire wear", rules.tire_wear ? "On" : "Off", host, host); break;
         case kBoost:
             r = gt3r::lobby_row_of(kBoost, "Boost", kBoostNames[std::clamp(rules.boost, 0, 2)], host, host);
@@ -485,6 +513,15 @@ private:
             if (!host || (!h && !cross)) return;
             rules_.tire_wear = !rules_.tire_wear;
             settings_changed();
+            break;
+        case kLobby:
+            if (!host) return;
+            if (cross) return ask_lobby_name();
+            if (!h) return;
+            lobby_private_ = !lobby_private_;
+            status(lobby_private_ ? "Private: hidden from the lobby list, players join with the code" : "Public: shown in the lobby list", false);
+            publish_directory();
+            remember();
             break;
         case kBoost:
             if (!host || !h) return;
@@ -666,6 +703,45 @@ private:
         return {};
     }
 
+
+    // ---- The lobby's name (the lobby list's; the host's name when none) and whether it is listed.
+
+    static constexpr size_t kLobbyNameMax = 32; // the directory's (relay_directory.cpp)
+    std::string shown_lobby_name() const {
+        net::Lobby& l = net::lobby();
+        if (!l.host()) return l.name(0) + "'s lobby";
+        return lobby_name_.empty() ? l.name(0) + "'s lobby" : lobby_name_;
+    }
+    void ask_lobby_name() {
+        name_typing_ = true, name_typing_started_ = false, name_typed_ = gt3r::TextKeyboard::Result::None;
+        name_backup_ = lobby_name_;
+        if (game_keyboard()) name_keys_.open("Lobby name", "OK", false);
+    }
+    void edit_lobby_name(App& app) {
+        if (!name_typing_started_) {
+            name_typing_started_ = true;
+            name_window_ = SDL_GetRenderWindow(app.renderer());
+            gt3r::start_text_input(name_window_, game_keyboard());
+            return; // (the press that opened it is not its first key)
+        }
+        gt3r::TextKeyboard::Result r = std::exchange(name_typed_, gt3r::TextKeyboard::Result::None);
+        if (name_keys_.is_open())
+            if (const gt3r::TextKeyboard::Result pressed = name_keys_.update(app.menu(), app_.pointer(), lobby_name_);
+                pressed != gt3r::TextKeyboard::Result::None)
+                r = pressed;
+        if (lobby_name_.size() > kLobbyNameMax) lobby_name_.resize(kLobbyNameMax);
+        if (r == gt3r::TextKeyboard::Result::None) return;
+        name_typing_ = false;
+        name_keys_.close();
+        gt3r::stop_text_input(name_window_), name_window_ = nullptr;
+        app.menu().suppress();
+        if (r == gt3r::TextKeyboard::Result::Cancel) lobby_name_ = name_backup_;
+        while (!lobby_name_.empty() && lobby_name_.back() == ' ') lobby_name_.pop_back();
+        while (!lobby_name_.empty() && lobby_name_.front() == ' ') lobby_name_.erase(0, 1);
+        if (!can_show(lobby_name_)) lobby_name_.clear();
+        publish_directory();
+        remember();
+    }
 
     // ---- Lobby chat: a big box at the bottom of the room (net/lobby.h carries the messages).
     // T or Select (or a tap on the CHAT chip) opens it; Esc or Triangle closes it. Type and
@@ -1743,6 +1819,8 @@ private:
 
     void remember_side(gt3r::IniDocument& cfg) override {
         cfg.set("online", "max_power", std::to_string(limits_.max_power));
+        cfg.set("online", "lobby_name", lobby_name_);
+        cfg.set("online", "lobby_private", lobby_private_ ? "1" : "0");
         cfg.set("online", "garage_cars", limits_.garage_cars ? "1" : "0");
         cfg.set("online", "any_car", limits_.any_car ? "1" : "0");
         cfg.set("online", "allowed_tires", std::to_string(limits_.tires));
@@ -1885,14 +1963,14 @@ private:
     }
     void publish_directory() {
         net::Lobby& l = net::lobby();
-        if (!l.host() || !l.session().via_server() || l.session().code().empty() || !app_.disc()) {
+        if (!l.host() || lobby_private_ || !l.session().via_server() || l.session().code().empty() || !app_.disc()) {
             if (directory_published_) net::relay_directory().withdraw(), directory_published_ = false;
             return;
         }
         net::DirectoryLobby listing;
         listing.relay = l.session().server_text();
         listing.code = l.session().code();
-        listing.name = l.name(0);
+        listing.name = shown_lobby_name();
         listing.disc = net::online_disc(app_.disc()->info()).value_or(rv::OnlineDisc{}).id;
         listing.track = course_label();
         for (const gt3r::LobbyCourse& course : courses_)
@@ -2051,6 +2129,12 @@ private:
     // Lobby chat (draw_chat).
     bool chat_open_ = false, chat_open_request_ = false;
     std::string chat_input_;
+    std::string lobby_name_, name_backup_; // the host's lobby name ("": the host's own name)
+    bool lobby_private_ = false;          // kept out of the lobby list: joined with the code only
+    bool name_typing_ = false, name_typing_started_ = false;
+    gt3r::TextKeyboard name_keys_;
+    gt3r::TextKeyboard::Result name_typed_ = gt3r::TextKeyboard::Result::None;
+    SDL_Window* name_window_ = nullptr;
     gt3r::TextKeyboard chat_keys_;
     SDL_Window* chat_window_ = nullptr;
     int chat_quick_ = 0, chat_scroll_ = 0, chat_unread_ = 0, chat_focus_ = 0;

@@ -22,6 +22,8 @@
 #include "gt4r/sim/showroom.h"
 
 #include <algorithm>
+#include <array>
+#include <functional>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
@@ -524,6 +526,97 @@ private:
         const std::string an = lower_name(a->name), bn = lower_name(b->name);
         return an != bn ? an < bn : a->label < b->label;
     }
+    // The country's flag on a maker's card, painted here (the disc has no flag pictures: piece/nation_bg
+    // holds the dealer's map backgrounds). 48 x 32 RGBA, each pixel 4 x 4 samples; empty for an unknown code.
+    static std::vector<u8> paint_flag(const std::string& code) {
+        using Rgb = std::array<u8, 3>;
+        auto hex = [](u32 c) { return Rgb{u8(c >> 16), u8(c >> 8), u8(c)}; };
+        const float W = 1.5f, H = 1.0f;
+        // Union Jack in the box [0,w] x [0,h].
+        auto union_jack = [&](float x, float y, float w, float h) -> Rgb {
+            const float len = std::sqrt(w * w + h * h);
+            const float d1 = std::fabs(x * h - y * w) / len, d2 = std::fabs(x * h - (h - y) * w) / len;
+            const float cx = std::fabs(x - w / 2), cy = std::fabs(y - h / 2), k = h / 30; // (the flag's 30 units high)
+            if (cx < 3 * k || cy < 3 * k) return hex(0xC8102E);
+            if (cx < 5 * k || cy < 5 * k) return hex(0xFFFFFF);
+            const float d = std::min(d1, d2);
+            if (d < 1.3f * k) return hex(0xC8102E); // (the red saltire on its centre line: too small here to offset)
+            if (d < 3 * k) return hex(0xFFFFFF);
+            return hex(0x012169);
+        };
+        auto star = [](float x, float y, float cx, float cy, float r) { return (x - cx) * (x - cx) + (y - cy) * (y - cy) < r * r; };
+        std::function<Rgb(float, float)> at;
+        if (code == "GB") at = [&](float x, float y) { return union_jack(x, y, W, H); };
+        else if (code == "US") at = [&](float x, float y) {
+            if (x < 0.76f * H && y < 7 * H / 13) {
+                const float sx = std::fmod(x / (0.76f * H) * 6, 1.0f), sy = std::fmod(y / (7 * H / 13) * 5, 1.0f);
+                return (sx - 0.5f) * (sx - 0.5f) + (sy - 0.5f) * (sy - 0.5f) < 0.06f ? hex(0xFFFFFF) : hex(0x3C3B6E);
+            }
+            return int(y / H * 13) % 2 ? hex(0xFFFFFF) : hex(0xB22234);
+        };
+        else if (code == "AU") at = [&](float x, float y) {
+            if (x < W / 2 && y < H / 2) return union_jack(x, y, W / 2, H / 2);
+            if (star(x, y, W / 4, 0.75f * H, 0.11f) || star(x, y, 1.12f, 0.2f, 0.05f) || star(x, y, 0.95f, 0.47f, 0.05f) ||
+                star(x, y, 1.32f, 0.4f, 0.05f) || star(x, y, 1.12f, 0.82f, 0.06f))
+                return hex(0xFFFFFF);
+            return hex(0x012169);
+        };
+        else if (code == "JP") at = [&](float x, float y) { return star(x, y, W / 2, H / 2, 0.3f) ? hex(0xBC002D) : hex(0xFFFFFF); };
+        else if (code == "KR") at = [&](float x, float y) {
+            if (star(x, y, W / 2, H / 2, 0.25f)) {
+                // The taeguk: red above, blue below, along an S of two small circles.
+                if (star(x, y, W / 2 - 0.125f, H / 2, 0.125f)) return hex(0xCD2E3A);
+                if (star(x, y, W / 2 + 0.125f, H / 2, 0.125f)) return hex(0x0047A0);
+                return y < H / 2 ? hex(0xCD2E3A) : hex(0x0047A0);
+            }
+            for (const float cx : {0.27f, 1.23f})
+                for (const float cy : {0.24f, 0.76f})
+                    if (std::fabs(x - cx) < 0.09f && std::fabs(y - cy) < 0.1f && int((y - cy + 0.1f) / 0.2f * 5) % 2 == 0) return hex(0x000000);
+            return hex(0xFFFFFF);
+        };
+        else if (code == "SE") at = [&](float x, float y) {
+            return (std::fabs(x - 0.56f) < 0.1f || std::fabs(y - H / 2) < 0.1f) ? hex(0xFECC00) : hex(0x006AA7);
+        };
+        else if (code == "ES") at = [&](float, float y) { return y > 0.25f && y < 0.75f ? hex(0xF1BF00) : hex(0xAA151B); };
+        else {
+            static const std::map<std::string, std::pair<bool, std::array<u32, 3>>> kBands = {
+                {"DE", {false, {0x000000, 0xDD0000, 0xFFCE00}}}, {"NL", {false, {0xAE1C28, 0xFFFFFF, 0x21468B}}},
+                {"FR", {true, {0x0055A4, 0xFFFFFF, 0xEF4135}}},  {"IT", {true, {0x009246, 0xFFFFFF, 0xCE2B37}}},
+                {"BE", {true, {0x000000, 0xFDDA24, 0xEF3340}}},
+            };
+            const auto it = kBands.find(code);
+            if (it == kBands.end()) return {};
+            const auto [vertical, bands] = it->second;
+            at = [&, vertical, bands](float x, float y) { return hex(bands[size_t(std::min(2, int((vertical ? x / W : y / H) * 3)))]); };
+        }
+        constexpr int kW = 48, kH = 32, kS = 4;
+        std::vector<u8> rgba(size_t(kW * kH * 4), 255);
+        for (int py = 0; py < kH; ++py)
+            for (int px = 0; px < kW; ++px) {
+                int sum[3] = {0, 0, 0};
+                for (int sy = 0; sy < kS; ++sy)
+                    for (int sx = 0; sx < kS; ++sx) {
+                        const Rgb c = at((px + (sx + 0.5f) / kS) / kW * W, (py + (sy + 0.5f) / kS) / kH * H);
+                        for (int k = 0; k < 3; ++k) sum[k] += c[size_t(k)];
+                    }
+                for (int k = 0; k < 3; ++k) rgba[size_t((py * kW + px) * 4 + k)] = u8(sum[k] / (kS * kS));
+            }
+        return rgba;
+    }
+    Logo& flag(App& app, const std::string& code) {
+        Logo& l = flags_[code];
+        if (l.tried) return l;
+        l.tried = true;
+        const std::vector<u8> rgba = paint_flag(code);
+        if (rgba.empty()) return l;
+        l.texture = SDL_CreateTexture(app.renderer(), SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, 48, 32);
+        if (!l.texture) return l;
+        SDL_UpdateTexture(l.texture, nullptr, rgba.data(), 48 * 4);
+        SDL_SetTextureScaleMode(l.texture, SDL_SCALEMODE_LINEAR);
+        l.w = 48, l.h = 32;
+        return l;
+    }
+
     // The maker's logo picture from the disc (piece/tuner_logo/<key>.img, the dealer logo),
     // decoded once and kept; null when the disc has none (the card shows the name instead).
     Logo& logo(App& app, const std::string& key) {
@@ -771,7 +864,16 @@ private:
                 ui.fill_round(x, y, cw, ch, 5, sel ? colors::kHighlight : colors::kPanel);
                 if (sel) ui.frame_round(x, y, cw, ch, 5, 1.5f, colors::kAccent);
                 hits_.add({x, y, cw, ch}, 1, i);
-                if (!info.country.empty()) ui.text(x + 6, y + 5, info.country, colors::kDim);
+                if (!info.country.empty()) {
+                    // The country's flag top-left (its code where there is none to paint).
+                    if (Logo& f = flag(app, info.country); f.texture) {
+                        const SDL_FRect at{x + 7, y + 6, 21, 14};
+                        SDL_SetTextureAlphaMod(f.texture, sel ? 255 : 200);
+                        SDL_RenderTexture(app.renderer(), f.texture, nullptr, &at);
+                        ui.frame(at.x - 0.5f, at.y - 0.5f, at.w + 1, at.h + 1, colors::kOutline);
+                    } else
+                        ui.text(x + 6, y + 5, info.country, colors::kDim);
+                }
                 Logo& l = logo(app, info.key);
                 if (l.texture && l.w > 0 && l.h > 0) {
                     const float max_w = cw - 16, max_h = 34;
@@ -1431,7 +1533,7 @@ private:
     gt3r::HitList hits_;
     DragScroll grid_drag_, paint_drag_; // touch drag: makers grid rows, paint column
     int strip_drag_steps_ = 0;          // touch drag along the thumbnail strip
-    std::map<std::string, Logo> logos_;
+    std::map<std::string, Logo> logos_, flags_;
     // Runtime model/thumbnail audit (GT4R_GT3_AUDIT=<path>): batches of cars rendered
     // through the thumbnail strip's own 3D path, modeled or not, written as TSV.
     std::string audit_path_;
