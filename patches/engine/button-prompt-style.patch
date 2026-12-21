@@ -1,0 +1,70 @@
+--- a/src/app/button_prompts.cpp
++++ b/src/app/button_prompts.cpp
+@@ -33,10 +33,27 @@
+ 
+ std::string g(u32 cp) { return ui_font::prompt_glyph(cp); }
+ 
++PromptStyle g_prompt_style = PromptStyle::Auto;
++
++// A face button's label by its position, as the chosen family prints it.
++SDL_GamepadButtonLabel styled_label(PromptStyle style, SDL_GamepadButton b) {
++    const bool ps = style == PromptStyle::PlayStation;
++    switch (b) {
++    case SDL_GAMEPAD_BUTTON_SOUTH: return ps ? SDL_GAMEPAD_BUTTON_LABEL_CROSS : SDL_GAMEPAD_BUTTON_LABEL_A;
++    case SDL_GAMEPAD_BUTTON_EAST: return ps ? SDL_GAMEPAD_BUTTON_LABEL_CIRCLE : SDL_GAMEPAD_BUTTON_LABEL_B;
++    case SDL_GAMEPAD_BUTTON_WEST: return ps ? SDL_GAMEPAD_BUTTON_LABEL_SQUARE : SDL_GAMEPAD_BUTTON_LABEL_X;
++    case SDL_GAMEPAD_BUTTON_NORTH: return ps ? SDL_GAMEPAD_BUTTON_LABEL_TRIANGLE : SDL_GAMEPAD_BUTTON_LABEL_Y;
++    default: return SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN;
++    }
++}
++
+ enum Dir { kL, kU, kR, kD, kLR, kUD, kAll };
+ 
+ } // namespace
+ 
++void set_prompt_style(PromptStyle style) { g_prompt_style = style; }
++PromptStyle prompt_style() { return g_prompt_style; }
++
+ PadFamily pad_family(SDL_GamepadType type) {
+     switch (type) {
+     case SDL_GAMEPAD_TYPE_PS3:
+@@ -168,7 +185,13 @@
+                       : touch_ui                                       ? Mode::Ps2 // a phone with no controller
+                                                                        : Mode::Keys;
+     SDL_Gamepad* pad = mode == Mode::Pad ? in.gamepad(0) : nullptr;
+-    const SDL_GamepadType type = pad ? SDL_GetGamepadType(pad) : SDL_GAMEPAD_TYPE_UNKNOWN;
++    const PromptStyle style = g_prompt_style;
++    // A chosen style stands in for the pad's own make: a PS3 pad's (Select/Start glyphs, not the
++    // DualShock 4's "Share"/"Options" names) or an Xbox 360 pad's.
++    const SDL_GamepadType type = !pad                                  ? SDL_GAMEPAD_TYPE_UNKNOWN
++                                 : style == PromptStyle::PlayStation ? SDL_GAMEPAD_TYPE_PS3
++                                 : style == PromptStyle::Xbox        ? SDL_GAMEPAD_TYPE_XBOX360
++                                                                      : SDL_GetGamepadType(pad);
+     const PadFamily family = pad ? pad_family(type) : PadFamily::PlayStation;
+     const Profile& menu = in.bindings(0, false, mode == Mode::Keys ? BindingSet::Keyboard : BindingSet::Controller);
+ 
+@@ -190,7 +213,7 @@
+         case InputSource::Kind::PadButton:
+             if (pad) {
+                 const auto sb = SDL_GamepadButton(src->code);
+-                s = pad_button_glyph(family, type, sb, SDL_GetGamepadButtonLabel(pad, sb));
++                s = pad_button_glyph(family, type, sb, style == PromptStyle::Auto ? SDL_GetGamepadButtonLabel(pad, sb) : styled_label(style, sb));
+             }
+             break;
+         case InputSource::Kind::PadAxis:
+--- a/src/app/button_prompts.h
++++ b/src/app/button_prompts.h
+@@ -24,6 +24,13 @@
+ enum class PadFamily : u8 { PlayStation, Xbox, Nintendo, Generic };
+ PadFamily pad_family(SDL_GamepadType type);
+ 
++// The player's choice of button icons (SpecII's Controls page): as the controller reports itself,
++// or always a PlayStation pad's / an Xbox 360 pad's, face buttons by position (south = Cross / A).
++// For pads whose make SDL misreads (an Xbox-style pad reported as a DualShock 4).
++enum class PromptStyle : u8 { Auto, PlayStation, Xbox };
++void set_prompt_style(PromptStyle style);
++PromptStyle prompt_style();
++
+ // One input's glyph (or its name where a glyph would be unreadable), or empty when PromptFont has
+ // none for it: a gamepad button or axis (`half`
+ // for a stick's direction) on a pad of `family` (`type` tells the DualShock 4 and DualSense
