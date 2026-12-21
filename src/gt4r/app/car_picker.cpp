@@ -2,24 +2,197 @@
 
 #include "gt4r/app/car_picker.h"
 #include "gt4r/app/app.h"
+#include "gt4r/app/car_icon.h"
+#include "gt4r/app/car_preview3d.h"
+#include "gt4r/app/drag_scroll.h"
 #include "gt4r/app/page.h"
 
+#include "app/text_keyboard.h"
 #include "app/ui_font.h"
+#include "base/config.h"
+#include "base/file.h"
 #include "base/log.h"
+#include "gt4r/formats/db/car_parts.h"
+#include "formats/gs_memory.h"
+#include "formats/tex1.h"
 #include "gt4r/menu/project.h"
 #include "gt4r/menu/save_editor.h"
+#include "gt4r/net/psp_cars.h"
+#include "gt4r/sim/program.h"
+#include "gt4r/sim/showroom.h"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <chrono>
 #include <map>
+#include <set>
 
 namespace gt4r {
 
 bool can_show(std::string_view s) { return gt3r::ui_font::can_draw(s); }
 
+const char* CarCatalog::Car::layout() const {
+    static const char* const kLayouts[] = {"FR", "FF", "4WD", "MR", "RR"};
+    return drivetrain >= 0 && drivetrain < 5 ? kLayouts[drivetrain] : "";
+}
+
+namespace {
+// The picker's config lists ([car_picker] favorite_1..., unfavorite_1..., recent_1... as
+// "label" or "label:paint"), numbered from 1 without gaps.
+std::vector<std::string> config_list(const gt3r::IniDocument& config, const char* key) {
+    std::vector<std::string> out;
+    for (int i = 1;; ++i) {
+        const std::optional<std::string> v = config.get("car_picker", std::string(key) + "_" + std::to_string(i));
+        if (!v || v->empty()) break;
+        out.push_back(*v);
+    }
+    return out;
+}
+void config_list_set(gt3r::IniDocument& config, const char* key, const std::vector<std::string>& values) {
+    for (int i = 1;; ++i) {
+        const std::string k = std::string(key) + "_" + std::to_string(i);
+        if (i <= int(values.size())) config.set("car_picker", k, values[size_t(i - 1)]);
+        else if (config.get("car_picker", k)) config.remove("car_picker", k);
+        else break;
+    }
+}
+
+// (Hidden audit: GT4R_CAR_AUDIT=<path> writes a TSV checking the displayed stock power
+// (CarCatalog::display_ps) against the catalogued and showroom figures, once when the catalog is
+// built. Only a named sample plus the first five cars: stats() builds a showroom car, so asking
+// it for every car on the disc would be slow. list_hp is the picker row's figure ("—" when the
+// car has no catalogued PS); panel_ps is the preview panel's, with its source.)
+void car_audit(App& app, CarCatalog& catalog, const char* path) {
+    auto lower = [](std::string s) {
+        for (char& ch : s) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        return s;
+    };
+    auto clean = [](std::string s) {
+        for (char& ch : s)
+            if (ch == '\t' || ch == '\n' || ch == '\r') ch = ' ';
+        return s;
+    };
+    std::vector<std::pair<const CarCatalog::Car*, std::string>> sample;
+    auto add = [&](const CarCatalog::Car* car, const char* why) {
+        if (!car) return;
+        for (auto& [seen, reason] : sample)
+            if (seen == car) {
+                reason += ";";
+                reason += why;
+                return;
+            }
+        sample.push_back({car, why});
+    };
+    const std::vector<CarCatalog::Car>& cars = catalog.cars();
+    for (size_t i = 0; i < cars.size() && i < 5; ++i) add(&cars[i], "first5");
+    auto first_matching = [&](auto&& match) -> const CarCatalog::Car* {
+        for (const CarCatalog::Car& car : cars)
+            if (match(lower(car.name), lower(car.label), lower(car.maker))) return &car;
+        return nullptr;
+    };
+    auto has = [](const std::string& s, const char* part) { return s.find(part) != std::string::npos; };
+    // The CLK-LM (the car whose list/panel figures disagreed), by name or label, any CLK as a fallback.
+    const CarCatalog::Car* clk = first_matching([&](const std::string& n, const std::string& l, const std::string&) {
+        return has(n, "clk-lm") || has(n, "clk lm") || has(l, "clk_lm") || has(l, "clk-lm");
+    });
+    if (!clk)
+        clk = first_matching([&](const std::string& n, const std::string& l, const std::string&) { return has(n, "clk") || has(l, "clk"); });
+    add(clk, "clk-lm");
+    // A kei car, and the two 1886 cars (no catalogued PS: dash in the list, showroom figure in the panel).
+    const CarCatalog::Car* kei = first_matching(
+        [&](const std::string& n, const std::string& l, const std::string&) { return has(n, "cappuccino") || has(l, "cappuccino"); });
+    if (!kei)
+        kei = first_matching([&](const std::string& n, const std::string& l, const std::string& m) {
+            return (has(n, "move") || has(l, "move")) && (has(m, "daihatsu") || has(l, "daihatsu"));
+        });
+    add(kei, "kei");
+    add(first_matching([&](const std::string& n, const std::string& l, const std::string&) {
+            return has(n, "motor carriage") || has(l, "carriage");
+        }),
+        "motor-carriage");
+    add(first_matching([&](const std::string& n, const std::string& l, const std::string&) {
+            return has(n, "patent motor") || has(l, "patent_motor");
+        }),
+        "patent-motor-wagen");
+    // One of Spec II's PSP-patch cars, when this disc has them.
+    add(first_matching([](const std::string&, const std::string& l, const std::string&) { return net::psp_patch_car(l); }), "psp-patch");
+
+    const bool all = std::getenv("GT4R_CAR_AUDIT_ALL") != nullptr;
+    if (all) {
+        sample.clear();
+        for (const CarCatalog::Car& car : cars) sample.push_back({&car, "all"});
+    }
+    // Model/icon/logo presence from the disc itself (the 3D preview renders car/menu/<model>;
+    // the fallback picture is piece/car_mini/<label>.img).
+    std::map<std::string, std::string> model_of;
+    if (app.db())
+        for (const db::CarEntry& e : app.db()->cars()) model_of[e.label] = e.model;
+    auto exists = [&app](const std::string& path) { return app.vfs() && app.vfs()->exists(path); };
+    std::string tsv = "label\tname\tmaker\tmaker_key\tyear\tcatalog_ps\tlist_hp\tpanel_ps\tpanel_hp\tpanel_ps_source\tstats_ps\tstats_hp\t"
+                      "display_ps\tlayout\tcategory\tweight_kg\ttop_speed_kmh\ttorque_kgfm\tstats_weight_kg\tpaints\tpaint_names\t"
+                      "paint_rgb\tmodel\tmodel_file\ticon_file\tmaker_logo\tsample_reason\n";
+    for (const auto& [car, why] : sample) {
+        const int display = catalog.display_ps(*car);
+        const CarCatalog::Stats stats = catalog.stats(car->label);
+        const float panel_ps = display > 0 ? float(display) : stats.power_ps;
+        const char* source = car->catalog_ps > 0 ? "catalog" : display > 0 ? "showroom_fallback" : stats.power_ps > 0 ? "showroom_panel_only" : "none";
+        const std::string list_hp = display > 0 ? std::to_string(int(std::lround(display * 0.98619f))) : "—";
+        const std::vector<CarCatalog::Paint>& paints = catalog.paints(car->label);
+        std::string paint_names, paint_rgb;
+        int rgb_given = 0;
+        for (size_t i = 0; i < paints.size(); ++i) {
+            if (i) paint_names += "|";
+            paint_names += clean(paints[i].name);
+            if (paints[i].rgb != std::array<u8, 3>{}) ++rgb_given;
+        }
+        paint_rgb = std::to_string(rgb_given) + "/" + std::to_string(paints.size());
+        const std::string model = model_of.count(car->label) ? model_of[car->label] : "";
+        const bool model_file = !model.empty() && exists("car/menu/" + model);
+        const bool icon_file = exists("piece/car_mini/" + car->label + ".img");
+        std::string logo;
+        for (const char* dir : {"piece/tuner_logo/", "piece/tuner_logo2/", "piece/maker_logo/", "image/piece/tuner_logo2/"})
+            if (!car->maker_key.empty() && exists(std::string(dir) + car->maker_key + ".img")) { logo = std::string(dir) + car->maker_key + ".img"; break; }
+        char tail[512];
+        std::snprintf(tail, sizeof tail, "\t%d\t%d\t%s\t%.2f\t%d\t%s\t%.2f\t%d\t%d\t%s\t%d\t%d\t%.1f\t%.2f\t%.0f\t%zu\t",
+                      car->year, car->catalog_ps, list_hp.c_str(), double(panel_ps),
+                      int(std::lround(panel_ps * 0.98619f)), source, double(stats.power_ps),
+                      int(std::lround(stats.power_ps * 0.98619f)), display, car->layout(), car->category,
+                      car->weight_kg, double(stats.top_speed_kmh), double(stats.torque_kgfm),
+                      double(stats.weight_kg), paints.size());
+        tsv += clean(car->label) + "\t" + clean(car->name) + "\t" + clean(car->maker) + "\t" + clean(car->maker_key) + tail +
+               paint_names + "\t" + paint_rgb + "\t" + clean(model) + "\t" + (model_file ? "1" : "0") + "\t" +
+               (icon_file ? "1" : "0") + "\t" + logo + "\t" + why + "\n";
+    }
+    const bool wrote = gt3r::write_host_file(path, ByteSpan(reinterpret_cast<const u8*>(tsv.data()), tsv.size()));
+    LOG_INFO("Car picker: car audit %s: %s (%zu sample cars of %zu)", wrote ? "written" : "FAILED", path, sample.size(), cars.size());
+}
+} // namespace
+
+std::vector<std::string> picker_favorite_labels(const gt3r::IniDocument& config) { return config_list(config, "favorite"); }
+std::vector<std::string> picker_unfavorite_labels(const gt3r::IniDocument& config) { return config_list(config, "unfavorite"); }
+
+std::vector<std::string> merged_favorites(const gt3r::IniDocument& config, const std::vector<std::string>& base) {
+    const std::vector<std::string> unmarked = picker_unfavorite_labels(config);
+    const std::set<std::string> skip(unmarked.begin(), unmarked.end());
+    std::vector<std::string> out;
+    std::set<std::string> seen;
+    for (const std::string& label : base)
+        if (!skip.count(label) && seen.insert(label).second) out.push_back(label);
+    for (const std::string& label : picker_favorite_labels(config))
+        if (!skip.count(label) && seen.insert(label).second) out.push_back(label);
+    return out;
+}
+
 struct CarCatalog::Impl {
     std::unique_ptr<menu::SaveEditor> editor; // (a new game's: its natives name the makers and the colors)
     std::map<std::string, int> paint_count;    // Prologue's: the database's count of each car's paints
+    // The preview panel's figures (stats()): the disc's program and the showroom built on its database. The
+    // catalog is kept only while this disc is open, so the database reference stays the app's own.
+    std::unique_ptr<sim::Program> program;
+    std::unique_ptr<sim::Showroom> showroom;
 };
 
 CarCatalog::~CarCatalog() = default;
@@ -65,6 +238,7 @@ std::shared_ptr<CarCatalog> CarCatalog::of(App& app) {
                 for (char& ch : car.name)
                     if (ch == '`') ch = '\'';
             }
+            if (car.maker == "None") car.maker.clear(); // the SILEIGHTY: the menus name no maker (not "None")
             if (!can_show(car.maker)) {
                 car.maker = k.maker_key;
                 if (!car.maker.empty()) car.maker[0] = char(std::toupper(static_cast<unsigned char>(car.maker[0])));
@@ -89,7 +263,44 @@ std::shared_ptr<CarCatalog> CarCatalog::of(App& app) {
             c->cars_.push_back(std::move(k));
         }
     }
+    if (!sdb->prologue()) {
+        // Each car's figures as sold (Car's fields), from its database rows: cheap table reads, once,
+        // so the picker's filters can test every car without building showroom cars.
+        for (Car& car : c->cars_) {
+            try {
+                const std::optional<db::CarParts> parts = db::car_parts(*sdb, car.label);
+                if (!parts) continue;
+                if (parts->car_row.size() > 0x11) car.category = parts->car_row[0x11] % 100;
+                if (const auto e = db::Engine::read(db::part_row(*sdb, parts->part(db::PartTable::Engine)))) car.catalog_ps = e->catalog_ps;
+                if (const auto ch = db::Chassis::read(db::part_row(*sdb, parts->part(db::PartTable::Chassis))))
+                    car.weight_kg = ch->weight_kg, car.grip_front = ch->grip_front, car.grip_rear = ch->grip_rear,
+                    car.front_weight_pct = ch->front_weight_pct;
+                if (const auto d = db::Drivetrain::read(db::part_row(*sdb, parts->part(db::PartTable::Drivetrain)))) car.drivetrain = d->drive;
+                if (const ByteSpan b = db::part_row(*sdb, parts->part(db::PartTable::Brake)); b.size() >= 5)
+                    car.brake_front = b[3], car.brake_rear = b[4];
+                if (const ByteSpan r = db::part_row(*sdb, parts->part(db::PartTable::RacingModify)); r.size() > 0x12)
+                    car.downforce = r[0x0F] + r[0x12];
+            } catch (const std::exception& e) {
+                LOG_WARN("Car picker: the figures of %s: %s", car.label.c_str(), e.what());
+            }
+        }
+    }
     c->paints_.resize(c->cars_.size()), c->paints_read_.assign(c->cars_.size(), false);
+    c->stats_.resize(c->cars_.size()), c->stats_read_.assign(c->cars_.size(), false);
+    if (!sdb->prologue() && app.disc()) {
+        try {
+            c->impl_->program = std::make_unique<sim::Program>(sim::Program::load(*app.disc()));
+            if (c->impl_->program->known()) c->impl_->showroom = std::make_unique<sim::Showroom>(*sdb, *c->impl_->program);
+        } catch (const std::exception& e) {
+            LOG_WARN("Car picker: the preview figures: %s", e.what());
+        }
+    }
+    // Cars with no catalogued PS: their showroom peak as the displayed figure everywhere
+    // (display_ps), read once here so list rows and filters stay cheap field reads.
+    if (c->impl_->showroom)
+        for (Car& car : c->cars_)
+            if (car.catalog_ps <= 0) car.fallback_ps = int(std::lround(c->stats(car.label).power_ps));
+    if (const char* audit = std::getenv("GT4R_CAR_AUDIT"); audit && *audit) car_audit(app, *c, audit);
     kept = c;
     return kept;
 }
@@ -98,6 +309,11 @@ const CarCatalog::Car* CarCatalog::find(const std::string& label) const {
     for (const Car& c : cars_)
         if (c.label == label) return &c;
     return nullptr;
+}
+
+int CarCatalog::display_ps(const std::string& label) const {
+    const Car* c = find(label);
+    return c ? display_ps(*c) : 0;
 }
 
 std::string CarCatalog::name(const std::string& label) const {
@@ -121,10 +337,38 @@ const std::vector<CarCatalog::Paint>& CarCatalog::paints(const std::string& labe
         if (paints_[i].empty())
             if (const auto it = impl_->paint_count.find(label); it != impl_->paint_count.end()) paints_[i].resize(size_t(std::max(0, it->second)));
         if (paints_[i].empty()) paints_[i] = one;
-        for (size_t k = 0; k < paints_[i].size(); ++k)
-            if (paints_[i][k].name.empty() || !can_show(paints_[i][k].name)) paints_[i][k].name = "Color " + std::to_string(k + 1);
+        for (size_t k = 0; k < paints_[i].size(); ++k) {
+            // Blank names too (the RUFs' paints are named " " on the disc): a row of spaces
+            // is no name, so it gets the same "Color N" as an unnamed paint.
+            const std::string& n = paints_[i][k].name;
+            const bool blank = n.find_first_not_of(" \t") == std::string::npos;
+            if (blank || !can_show(n)) paints_[i][k].name = "Color " + std::to_string(k + 1);
+        }
     }
     return paints_[i];
+}
+
+CarCatalog::Stats CarCatalog::stats(const std::string& label) {
+    const Car* c = find(label);
+    if (!c) return {};
+    const size_t i = size_t(c - cars_.data());
+    if (!stats_read_[i]) {
+        stats_read_[i] = true;
+        if (impl_->showroom) {
+            try {
+                if (const std::optional<sim::ShowroomFigures> f = impl_->showroom->stock(label)) {
+                    stats_[i].power_ps = std::max(0.0f, f->power.host());
+                    stats_[i].top_speed_kmh = std::max(0.0f, f->top_speed.host() * 3.6f);
+                    stats_[i].torque_kgfm = std::max(0.0f, f->torque.host());
+                    stats_[i].weight_kg = std::max(0.0f, float(f->weight));
+                    stats_[i].evaluation = std::clamp(f->evaluation.host(), 0.0f, 1.0f);
+                }
+            } catch (const std::exception& e) {
+                LOG_WARN("Car picker: the figures of %s: %s", label.c_str(), e.what());
+            }
+        }
+    }
+    return stats_[i];
 }
 
 namespace {
@@ -134,17 +378,60 @@ public:
     CarPickerScreen(std::shared_ptr<CarCatalog> cars, CarPickerOptions o, std::function<void(const PickedCar&)> chosen)
         : cars_(std::move(cars)), o_(std::move(o)), chosen_(std::move(chosen)) {
         for (const CarCatalog::Car& c : cars_->cars())
-            if (!o_.allowed || o_.allowed(c)) makers_[c.maker.empty() ? std::string("Other") : c.maker].push_back(&c);
-        // The car chosen now: its maker's list, the car selected.
-        if (const CarCatalog::Car* now = cars_->find(o_.now.label)) {
-            open(now->maker.empty() ? std::string("Other") : now->maker);
-            for (size_t i = 0; i < list_.size(); ++i)
-                if (list_[i] == now) want_ = int(i);
+            if (!o_.allowed || o_.allowed(c)) {
+                makers_[c.maker.empty() ? std::string("Other") : c.maker].push_back(&c);
+                allowed_.push_back(&c);
+            }
+        for (const auto& [name, cars] : makers_) {
+            MakerInfo info;
+            info.name = name;
+            info.key = cars.empty() ? "" : cars.front()->maker_key;
+            info.count = int(cars.size());
+            info.country = country_of(info.key);
+            makers_list_.push_back(info);
         }
+        // Makers A to Z (the player's order), country shown on the card only.
+        std::sort(makers_list_.begin(), makers_list_.end(), [](const MakerInfo& a, const MakerInfo& b) {
+            return lower_name(a.name) < lower_name(b.name);
+        });
+        // GT3-style flow: start on the makers grid, the current car's maker highlighted.
+        mode_ = Mode::Grid;
+        if (const CarCatalog::Car* now = cars_->find(o_.now.label))
+            for (size_t i = 0; i < makers_list_.size(); ++i)
+                if (makers_list_[i].name == (now->maker.empty() ? std::string("Other") : now->maker)) grid_sel_ = int(i);
+    }
+
+    void on_event(App&, const SDL_Event& e) override {
+        pointer_.event(e);
+        if (!typing_) return;
+        if (e.type == SDL_EVENT_TEXT_INPUT) keys_.close(); // (a real keyboard types: ours is not needed)
+        const gt3r::TextKeyboard::Result r = gt3r::text_field_event(e, query_, !keys_.is_open());
+        if (r != gt3r::TextKeyboard::Result::None) typed_ = r;
     }
 
     void update(App& app, double) override {
         if (o_.keep_open && !o_.keep_open(app)) return app.pop();
+        load_lists(app);
+        if (typing_) return edit(app);
+        if (!car_ && (mode_ == Mode::Grid || mode_ == Mode::MakerCars)) return update_gt3(app);
+        if (!car_ && !typing_ && (app.menu().pressed(PadButton::L2) || app.menu().pressed(PadButton::R2))) {
+            open_tab((tab_ + (app.menu().pressed(PadButton::R2) ? 1 : 5)) % 6);
+            if (mode_ == Mode::Grid || mode_ == Mode::MakerCars) return;
+        }
+        // Visible scroll buttons beside the car lists (Android/touch: no wheel, and a drag
+        // alone was not discoverable). A tap pages the list and brings the selection with it.
+        for (const gt3r::PointerInput::Action& a : pointer_.take()) {
+            if (a.kind != gt3r::PointerInput::Action::Kind::Click) continue;
+            const gt3r::HitArea* hit = hits_.at(a.x, a.y);
+            if (!hit || (hit->id != 16 && hit->id != 17)) continue;
+            build();
+            const int count = int(rows_.rows.size());
+            const int page = 16;
+            rows_.selected = std::clamp(rows_.selected + (hit->id == 17 ? page : -page), 0, std::max(0, count - 1));
+            while (rows_.selected < count && !rows_.rows[size_t(rows_.selected)].selectable()) ++rows_.selected;
+            if (rows_.selected >= count) rows_.selected = std::max(0, count - 1);
+            rows_.scroll.first = std::clamp(rows_.selected - 8, 0, std::max(0, count - 18));
+        }
         build();
         rows_.update(app);
         if (go_) {
@@ -155,56 +442,855 @@ public:
         }
         if (app.menu().pressed(PadButton::Triangle)) {
             if (car_) car_ = nullptr, rows_.selected = car_row_;
-            else if (!maker_.empty()) maker_.clear(), rows_.selected = maker_row_, rows_.scroll.first = 0;
+            else if (mode_ != Mode::Grid) mode_ = Mode::Grid, rows_.selected = maker_row_, rows_.scroll.first = 0;
             else return app.pop();
         }
     }
 
     void render(App& app, Ui& ui) override {
-        build();
-        page_header(app, ui, o_.title, car_ ? car_->name : maker_.empty() ? std::string("Makers") : maker_);
-        rows_.render(ui, {20, 28, 410, 17 * 18 + 1});
-        const CarCatalog::Car* shown = car_;
-        if (!shown && !maker_.empty() && rows_.selected >= 0 && rows_.selected < int(list_.size())) shown = list_[size_t(rows_.selected)];
-        if (shown) {
-            float y = 34;
-            for (const std::string& line : Ui::wrap(shown->name, 180)) ui.text(446, y, line, colors::kText), y += 12;
-            if (!shown->maker.empty()) ui.text(446, y + 2, shown->maker, colors::kDim), y += 14;
-            if (shown->year > 0) ui.text(446, y + 2, std::to_string(shown->year), colors::kDim), y += 14;
-            if (car_ && rows_.selected >= 0) {
-                const std::vector<CarCatalog::Paint>& p = cars_->paints(car_->label);
-                if (rows_.selected < int(p.size()) && (p[size_t(rows_.selected)].rgb != std::array<u8, 3>{} || p[size_t(rows_.selected)].name.rfind("Color ", 0) != 0)) {
-                    const auto& rgb = p[size_t(rows_.selected)].rgb;
-                    ui.fill_round(446, y + 10, 120, 40, 4, Color{rgb[0], rgb[1], rgb[2]});
-                }
-            }
+        load_lists(app);
+        if (typing_ && keys_.is_open()) {
+            page_header(app, ui, o_.title, "Search cars");
+            return keys_.draw(ui, query_);
         }
-        const std::string hint = rows_.hint();
+        if (!car_ && mode_ == Mode::Grid) return render_grid(app, ui);
+        if (!car_ && mode_ == Mode::MakerCars) return render_maker_cars(app, ui);
+        build();
+        hits_.clear();
+        page_header(app, ui, o_.title, car_ ? car_->name : mode_ == Mode::Makers ? std::string("Makers") : list_title_);
+        rows_.render(ui, {20, 28, 386, 17 * 18 + 1});
+        draw_scroll_rail(ui, 412, 28, 17 * 18 + 1, int(rows_.rows.size()), rows_.scroll.first, 18, 16, 17);
+        const CarCatalog::Car* shown = car_;
+        if (!shown) shown = highlighted();
+        if (shown) draw_panel(app, ui, shown);
+        std::string hint = rows_.hint();
+        if (typing_) hint = "Type to search, Enter when done";
         ui.footer(hint + (hint.empty() ? "" : "  ") + "{Triangle}: back");
     }
 
 private:
-    void open(const std::string& maker) {
-        maker_ = maker, list_.clear();
-        if (maker == kEvery) {
-            for (const auto& [m, cars] : makers_) list_.insert(list_.end(), cars.begin(), cars.end());
-            std::sort(list_.begin(), list_.end(), [](const CarCatalog::Car* a, const CarCatalog::Car* b) { return a->name < b->name; });
-        } else if (const auto it = makers_.find(maker); it != makers_.end()) {
+    enum class Mode { Makers, List, Find, Grid, MakerCars };
+    struct Logo {
+        SDL_Texture* texture = nullptr;
+        int w = 0, h = 0;
+        bool tried = false;
+    };
+
+    static constexpr const char* kEvery = "Every car (A to Z)";
+    static constexpr int kFindRows = 7; // search, sort, max power, drivetrain, race cars, clear, count heading
+    static constexpr const char* kFastest = "Fastest cars";
+
+    // ---- GT3-style car select: makers grid -> maker's cars (big 3D car, paint, stats,
+    // thumbnail strip rendered from the real 3D models, never the 50x30 disc pictures).
+    static const char* country_of(const std::string& key) {
+        static const std::map<std::string, const char*> kCountry = {
+            {"ac", "GB"}, {"acura", "US"}, {"alfaromeo", "IT"}, {"alpine", "FR"}, {"amemiya", "JP"},
+            {"amuse", "JP"}, {"asl", "JP"}, {"astonmartin", "GB"}, {"au_ford", "AU"}, {"audi", "DE"},
+            {"autobianchi", "IT"}, {"bentley", "GB"}, {"blitz", "JP"}, {"bmw", "DE"}, {"bugatti", "FR"},
+            {"buick", "US"}, {"cadillac", "US"}, {"callaway", "US"}, {"caterham", "GB"}, {"chaparral", "US"},
+            {"chevrolet", "US"}, {"chrysler", "US"}, {"citroen", "FR"}, {"cizeta", "IT"}, {"daihatsu", "JP"},
+            {"dmc", "US"}, {"dodge", "US"}, {"dome", "JP"}, {"eagle", "US"}, {"ferrari", "IT"}, {"fiat", "IT"},
+            {"ford", "US"}, {"fpv", "AU"}, {"gillet", "BE"}, {"ginetta", "GB"}, {"hks", "JP"}, {"holden", "AU"},
+            {"hommell", "FR"}, {"honda", "JP"}, {"hpa", "US"}, {"hyundai", "KR"}, {"infiniti", "JP"},
+            {"isuzu", "JP"}, {"jaguar", "GB"}, {"jayleno", "US"}, {"jensen", "GB"}, {"lamborghini", "IT"},
+            {"lancia", "IT"}, {"landrover", "GB"}, {"lexus", "JP"}, {"lister", "GB"}, {"lotus", "GB"},
+            {"marcos", "GB"}, {"mazda", "JP"}, {"mercedes", "DE"}, {"mercury", "US"}, {"mg_mini", "GB"},
+            {"mines", "JP"}, {"mini", "GB"}, {"mitsubishi", "JP"}, {"mugen", "JP"}, {"nike", "US"},
+            {"nismo", "JP"}, {"nissan", "JP"}, {"nothing", ""}, {"opera", "JP"}, {"opel", "DE"},
+            {"pagani", "IT"}, {"panoz", "US"}, {"pescarolo", "FR"}, {"peugeot", "FR"}, {"plymouth", "US"},
+            {"polyphony", "JP"}, {"pontiac", "US"}, {"proto", "KR"}, {"renault", "FR"}, {"ruf", "DE"},
+            {"saleen", "US"}, {"scion", "US"}, {"seat", "ES"}, {"shelby", "US"}, {"spoon", "JP"},
+            {"spyker", "NL"}, {"subaru", "JP"}, {"suzuki", "JP"}, {"toms", "JP"}, {"tommykaira", "JP"},
+            {"toyota", "JP"}, {"trd", "JP"}, {"trial", "JP"}, {"triumph", "GB"}, {"tvr", "GB"},
+            {"vauxhall", "GB"}, {"volkswagen", "DE"}, {"volvo", "SE"},
+        };
+        const auto it = kCountry.find(key);
+        return it == kCountry.end() ? "" : it->second;
+    }
+    static std::string lower_name(std::string s) {
+        for (char& ch : s) ch = char(std::tolower(static_cast<unsigned char>(ch)));
+        return s;
+    }
+    static bool car_name_less(const CarCatalog::Car* a, const CarCatalog::Car* b) {
+        const std::string an = lower_name(a->name), bn = lower_name(b->name);
+        return an != bn ? an < bn : a->label < b->label;
+    }
+    // The maker's logo picture from the disc (piece/tuner_logo/<key>.img, the dealer logo),
+    // decoded once and kept; null when the disc has none (the card shows the name instead).
+    Logo& logo(App& app, const std::string& key) {
+        Logo& l = logos_[key];
+        if (l.tried) return l;
+        l.tried = true;
+        if (key.empty() || !app.vfs()) return l;
+        for (const char* dir : {"piece/tuner_logo/", "piece/tuner_logo2/", "piece/maker_logo/"}) {
+            try {
+                const std::optional<Bytes> data = app.vfs()->read(std::string(dir) + key + ".img");
+                if (!data || !gt3r::Tex1::is_tex1(*data)) continue;
+                const gt3r::Tex1 set = gt3r::Tex1::parse(*data);
+                if (set.textures.empty()) continue;
+                gt3r::GsMemory gs;
+                set.upload(*data, gs);
+                const gt3r::Tex1::Image img = set.decode(gs, 0);
+                if (!img.width || !img.height) continue;
+                l.texture = SDL_CreateTexture(app.renderer(), SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC,
+                                              int(img.width), int(img.height));
+                if (!l.texture) return l;
+                SDL_UpdateTexture(l.texture, nullptr, img.rgba.data(), int(img.width) * 4);
+                SDL_SetTextureBlendMode(l.texture, SDL_BLENDMODE_BLEND);
+                SDL_SetTextureScaleMode(l.texture, SDL_SCALEMODE_LINEAR);
+                l.w = int(img.layout_width()), l.h = int(img.layout_height());
+                return l;
+            } catch (const std::exception&) {
+            }
+        }
+        return l;
+    }
+    void open_maker(const std::string& name) {
+        open_list(name); // list_ = the maker's cars by name; mode_ set below
+        mode_ = Mode::MakerCars;
+        gt3_index_ = 0;
+        for (size_t i = 0; i < list_.size(); ++i)
+            if (list_[i]->label == o_.now.label) gt3_index_ = int(i);
+        gt3_paint_reset();
+    }
+    void gt3_paint_reset() {
+        if (list_.empty()) return;
+        const CarCatalog::Car* c = list_[size_t(gt3_index_)];
+        const int n = int(cars_->paints(c->label).size());
+        const int paint = c->label == o_.now.label ? o_.now.paint : recent_paint(c->label);
+        gt3_paint_ = std::clamp(paint, 0, std::max(0, n - 1));
+    }
+    void gt3_step(int d) {
+        if (list_.empty()) return;
+        gt3_index_ = std::clamp(gt3_index_ + d, 0, int(list_.size()) - 1);
+        gt3_paint_reset();
+    }
+    void gt3_choose() {
+        if (list_.empty()) return;
+        const PickedCar picked{list_[size_t(gt3_index_)]->label, o_.colors ? gt3_paint_ : 0};
+        record_recent(picked);
+        chosen_(picked);
+        done_ = true;
+    }
+    // Tabs over the GT3 screens: the old lists stay one press away, nothing is lost.
+    struct Tab {
+        const char* label;
+        int id; // 0 makers grid, 1 find, 2 fastest, 3 favorites, 4 recent, 5 every car
+    };
+    static constexpr Tab kTabs[] = {{"Makers", 0}, {"Find a car", 1}, {"Fastest", 2},
+                                    {"Favorites", 3}, {"Recent", 4}, {"Every car", 5}};
+    void open_tab(int id) {
+        tab_ = id;
+        if (id == 0) {
+            mode_ = Mode::Grid;
+            return;
+        }
+        if (id == 1) {
+            mode_ = Mode::Find, list_title_ = "Find a car", refresh_find(), rows_.selected = 0, rows_.scroll.first = 0;
+            return;
+        }
+        open_list(id == 2 ? kFastest : id == 3 ? "Favorites" : id == 4 ? "Recent cars" : kEvery);
+        rows_.selected = 0, rows_.scroll.first = 0;
+    }
+    void draw_tabs(Ui& ui, int active) {
+        float x = 20;
+        for (const Tab& t : kTabs) {
+            const float w = ui.tab_width(t.label);
+            ui.tab(x, 24, 18, t.label, t.id == active, false);
+            hits_.add({x, 24, w, 18}, 100, t.id);
+            x += w + 4;
+        }
+        if (allowed_.size() < cars_->cars().size())
+            ui.text_right(ui.width() - 20, 29, "Only cars this lobby allows: ON", colors::kGood);
+    }
+    // A visible scroll line with big up/down buttons at its ends (touch/Android): the thumb
+    // shows where in the list you are; tapping ^ / v pages it. `first`/`shown`/`total` are in
+    // the same units (rows). Buttons register hits up_id/down_id and beat the touch controls.
+    void draw_scroll_rail(Ui& ui, float x, float y, float h, int total, int first, int shown, int up_id, int down_id) {
+        const float w = 24, bh = 52;
+        const bool can_up = first > 0, can_down = first + shown < total;
+        auto button = [&](float by, const char* label, bool enabled, int id) {
+            ui.fill_round(x, by, w, bh, 5, enabled ? colors::kHighlight : colors::kPanel);
+            ui.frame_round(x, by, w, bh, 5, 1, enabled ? colors::kAccent : colors::kOutline);
+            ui.text_big(x + (w - Ui::text_width(label, 2)) / 2, by + bh / 2 - 7, label, 2,
+                        enabled ? colors::kText : colors::kDim);
+            hits_.add({x, by, w, bh}, id, 0);
+            ui.touch_first({x, by, w, bh});
+        };
+        button(y, "^", can_up, up_id);
+        button(y + h - bh, "v", can_down, down_id);
+        const float ty = y + bh + 6, th = h - 2 * bh - 12;
+        ui.fill_round(x + w / 2 - 3, ty, 6, th, 3, colors::kPanel);
+        if (total > shown && total > 0) {
+            const float thumb_h = std::max(18.0f, th * float(shown) / float(total));
+            const float thumb_y = ty + (th - thumb_h) * float(first) / float(std::max(1, total - shown));
+            ui.fill_round(x + w / 2 - 3, thumb_y, 6, thumb_h, 3, colors::kAccent);
+        }
+    }
+    void update_gt3(App& app) {
+        const MenuInput& m = app.menu();
+        // Pointer: hover focuses, click/tap acts (hits recorded by the last render).
+        for (const gt3r::PointerInput::Action& a : pointer_.take()) {
+            using Kind = gt3r::PointerInput::Action::Kind;
+            if (a.kind == Kind::Back) {
+                if (mode_ == Mode::MakerCars) mode_ = Mode::Grid;
+                else app.pop();
+                return;
+            }
+            if (a.kind == Kind::Wheel && mode_ == Mode::Grid) {
+                grid_sel_ = std::clamp(grid_sel_ - int(a.wheel) * 4, 0, int(makers_list_.size()) - 1);
+                continue;
+            }
+            if (a.kind == Kind::Wheel && mode_ == Mode::MakerCars) {
+                gt3_step(a.wheel > 0 ? -1 : 1);
+                continue;
+            }
+            // Touch drag scrolling (Android): drag the makers grid up/down, the paint column
+            // up/down, or the thumbnail strip sideways; the content follows the finger.
+            if (a.kind == Kind::Drag || a.kind == Kind::DragEnd) {
+                if (mode_ == Mode::Grid) {
+                    if (const int by = grid_drag_.feed(a, gt3r::UiRect{16, 50, 578, 272}, 68))
+                        grid_sel_ = std::clamp(grid_sel_ - by * 4, 0, int(makers_list_.size()) - 1);
+                } else if (!list_.empty() && a.sx < 160 && a.sy >= 82 && a.sy < 262) {
+                    const int n = int(cars_->paints(list_[size_t(gt3_index_)]->label).size());
+                    if (const int by = paint_drag_.feed(a, true, 30))
+                        gt3_paint_ = std::clamp(gt3_paint_ - by, 0, std::max(0, n - 1));
+                } else if (a.sy >= 266) {
+                    const int steps = int(std::lround((a.sx - a.x) / 44.0f)); // finger left: next cars
+                    if (steps != strip_drag_steps_) gt3_step(steps - strip_drag_steps_), strip_drag_steps_ = steps;
+                    if (a.kind == Kind::DragEnd) strip_drag_steps_ = 0;
+                }
+                continue;
+            }
+            const gt3r::HitArea* hit = hits_.at(a.x, a.y);
+            if (!hit) continue;
+            if (a.kind == Kind::Hover) {
+                if (hit->id == 1 && mode_ == Mode::Grid) grid_sel_ = hit->arg;
+                if (hit->id == 2 && mode_ == Mode::MakerCars) gt3_index_ = hit->arg, gt3_paint_reset();
+                if (hit->id == 3 && mode_ == Mode::MakerCars) gt3_paint_ = hit->arg;
+            } else if (a.kind == Kind::Click) {
+                if (hit->id == 100) open_tab(hit->arg);
+                else if (hit->id == 1 && mode_ == Mode::Grid) {
+                    grid_sel_ = hit->arg;
+                    open_maker(makers_list_[size_t(grid_sel_)].name);
+                } else if (hit->id == 2 && mode_ == Mode::MakerCars) {
+                    if (hit->arg == gt3_index_) gt3_choose();
+                    else gt3_index_ = hit->arg, gt3_paint_reset();
+                } else if (hit->id == 3 && mode_ == Mode::MakerCars) gt3_paint_ = hit->arg;
+                else if (hit->id == 4 && mode_ == Mode::MakerCars) gt3_choose();
+                else if (hit->id == 10 && mode_ == Mode::Grid)
+                    grid_sel_ = std::clamp(grid_sel_ - 16, 0, int(makers_list_.size()) - 1);
+                else if (hit->id == 11 && mode_ == Mode::Grid)
+                    grid_sel_ = std::clamp(grid_sel_ + 16, 0, int(makers_list_.size()) - 1);
+                else if (hit->id == 12 && mode_ == Mode::MakerCars) gt3_step(-7);
+                else if (hit->id == 13 && mode_ == Mode::MakerCars) gt3_step(7);
+                else if ((hit->id == 14 || hit->id == 15) && mode_ == Mode::MakerCars && !list_.empty()) {
+                    const int n = int(cars_->paints(list_[size_t(gt3_index_)]->label).size());
+                    gt3_paint_ = std::clamp(gt3_paint_ + (hit->id == 15 ? 1 : -1), 0, std::max(0, n - 1));
+                }
+                if (done_) return app.pop();
+            }
+        }
+        if (m.pressed(PadButton::Triangle)) {
+            if (mode_ == Mode::MakerCars) mode_ = Mode::Grid;
+            else return app.pop();
+            return;
+        }
+        // L2/R2 cycle the tabs (Makers -> Find -> Fastest -> Favorites -> Recent -> Every car).
+        if (m.pressed(PadButton::L2) || m.pressed(PadButton::R2)) {
+            const int next = (tab_ + (m.pressed(PadButton::R2) ? 1 : 5)) % 6;
+            open_tab(next);
+            if (mode_ != Mode::Grid && mode_ != Mode::MakerCars) return;
+        }
+        if (mode_ == Mode::Grid) {
+            const int n = int(makers_list_.size());
+            if (m.horizontal()) grid_sel_ = std::clamp(grid_sel_ + m.horizontal(), 0, n - 1);
+            if (m.vertical()) grid_sel_ = std::clamp(grid_sel_ + m.vertical() * 4, 0, n - 1);
+            if (m.pressed(PadButton::L1)) grid_sel_ = std::clamp(grid_sel_ - 16, 0, n - 1);
+            if (m.pressed(PadButton::R1)) grid_sel_ = std::clamp(grid_sel_ + 16, 0, n - 1);
+            if (m.pressed(PadButton::Cross) && n) open_maker(makers_list_[size_t(grid_sel_)].name);
+            return;
+        }
+        // MakerCars
+        if (m.horizontal()) gt3_step(m.horizontal());
+        if (m.pressed(PadButton::L1)) gt3_step(-10);
+        if (m.pressed(PadButton::R1)) gt3_step(10);
+        if (m.vertical() && !list_.empty()) {
+            const int n = int(cars_->paints(list_[size_t(gt3_index_)]->label).size());
+            gt3_paint_ = std::clamp(gt3_paint_ + m.vertical(), 0, std::max(0, n - 1));
+        }
+        if (m.pressed(PadButton::Square) && !list_.empty()) toggle_favorite(list_[size_t(gt3_index_)]);
+        if (m.pressed(PadButton::Cross)) {
+            gt3_choose();
+            if (done_) return app.pop();
+        }
+    }
+    void render_grid(App& app, Ui& ui) {
+        hits_.clear();
+        page_header(app, ui, o_.title, "CAR SELECT");
+        draw_tabs(ui, 0);
+        const int cols = 4, rows_shown = 4;
+        const float x0 = 16, y0 = 50, cw = (578 - 12) / cols, ch = 64;
+        const int sel_row = grid_sel_ / cols;
+        grid_first_row_ = std::clamp(grid_first_row_, std::max(0, sel_row - rows_shown + 1), sel_row);
+        for (int r = 0; r < rows_shown; ++r)
+            for (int c = 0; c < cols; ++c) {
+                const int i = (grid_first_row_ + r) * cols + c;
+                if (i >= int(makers_list_.size())) break;
+                const MakerInfo& info = makers_list_[size_t(i)];
+                const float x = x0 + c * (cw + 4), y = y0 + r * (ch + 4);
+                const bool sel = i == grid_sel_;
+                ui.fill_round(x, y, cw, ch, 5, sel ? colors::kHighlight : colors::kPanel);
+                if (sel) ui.frame_round(x, y, cw, ch, 5, 1.5f, colors::kAccent);
+                hits_.add({x, y, cw, ch}, 1, i);
+                if (!info.country.empty()) ui.text(x + 6, y + 5, info.country, colors::kDim);
+                Logo& l = logo(app, info.key);
+                if (l.texture && l.w > 0 && l.h > 0) {
+                    const float max_w = cw - 16, max_h = 34;
+                    const float scale = std::min(max_w / float(l.w), max_h / float(l.h));
+                    const SDL_FRect at{x + (cw - l.w * scale) / 2, y + 6 + (max_h - l.h * scale) / 2,
+                                       l.w * scale, l.h * scale};
+                    SDL_RenderTexture(app.renderer(), l.texture, nullptr, &at);
+                } else {
+                    ui.text_center_in(x, cw, y + 16, Ui::clip(info.name, cw - 12), colors::kText);
+                }
+                const std::string sub = info.name + " - " + std::to_string(info.count) +
+                                        (info.count == 1 ? " car" : " cars");
+                ui.text_center_in(x, cw, y + ch - 16, Ui::clip(sub, cw - 8), sel ? colors::kAccent : colors::kDim);
+            }
+        const int total_rows = (int(makers_list_.size()) + cols - 1) / cols;
+        draw_scroll_rail(ui, ui.width() - 40, y0, rows_shown * (ch + 4) - 4, total_rows, grid_first_row_, rows_shown, 10, 11);
+        ui.footer("{Arrows}: choose  {Cross}: its cars  drag or ^/v: scroll  {L2}/{R2}: lists  {Triangle}: back");
+        audit_step(app, ui);
+    }
+    void render_maker_cars(App& app, Ui& ui) {
+        hits_.clear();
+        page_header(app, ui, o_.title, "CAR SELECT");
+        draw_tabs(ui, 0);
+        if (list_.empty()) {
+            ui.text(20, 60, "No cars here", colors::kDim);
+            ui.footer("{Triangle}: makers");
+            return;
+        }
+        const CarCatalog::Car* car = list_[size_t(gt3_index_)];
+        const std::vector<CarCatalog::Paint>& paints = cars_->paints(car->label);
+        gt3_paint_ = std::clamp(gt3_paint_, 0, std::max(0, int(paints.size()) - 1));
+        // Maker + car name.
+        Logo& l = logo(app, car->maker_key);
+        float name_x = 20;
+        if (l.texture && l.w > 0 && l.h > 0) {
+            const float scale = std::min(90.0f / float(l.w), 26.0f / float(l.h));
+            const SDL_FRect at{20, 46, l.w * scale, l.h * scale};
+            SDL_RenderTexture(app.renderer(), l.texture, nullptr, &at);
+            name_x = 20 + l.w * scale + 10;
+        }
+        // GT4 panel style: the car's name in yellow, maker/year/drive under it.
+        ui.text_big(name_x, 46, Ui::clip(car->name, ui.width() - name_x - 90), 2, colors::kAccent);
+        {
+            std::string sub = car->maker.empty() ? std::string("Other") : car->maker;
+            if (car->year > 0) sub += "  " + std::to_string(car->year);
+            if (car->layout()[0]) sub += "  " + std::string(car->layout());
+            if (car->race_car()) sub += "  Race car";
+            if (is_favorite(car->label)) sub += "  Favorite *";
+            ui.text(name_x, 66, Ui::clip(sub, ui.width() - name_x - 90), colors::kDim);
+        }
+        ui.text_right(ui.width() - 20, 50,
+                      std::to_string(gt3_index_ + 1) + " / " + std::to_string(list_.size()), colors::kAccent);
+        // Paint, GT3-style: a VERTICAL column of swatches on the left, Up/Down (or the ^/v
+        // buttons, a tap, or a finger drag) changes color. Each row is spaced well apart:
+        // swatch, a clear gap, then the color's name beside it, the chosen row highlighted.
+        ui.fill_round(20, 82, 136, 176, 5, colors::kPanel);
+        ui.text(28, 88, "Paint " + std::to_string(gt3_paint_ + 1) + "/" + std::to_string(paints.size()), colors::kDim);
+        for (int i = 0; i < 2; ++i) { // paint ^ / v buttons (touch)
+            const float bx = 104 + i * 24;
+            const bool enabled = i == 0 ? gt3_paint_ > 0 : gt3_paint_ + 1 < int(paints.size());
+            ui.fill_round(bx, 84, 22, 18, 4, enabled ? colors::kHighlight : colors::kPanel);
+            ui.frame_round(bx, 84, 22, 18, 4, 1, enabled ? colors::kAccent : colors::kOutline);
+            ui.text_center_in(bx, 22, 88, i == 0 ? "^" : "v", enabled ? colors::kText : colors::kDim);
+            hits_.add({bx, 84, 22, 18}, 14 + i, 0);
+            ui.touch_first({bx, 84, 22, 18});
+        }
+        const int shown_paints = std::min(int(paints.size()), 5);
+        const int paint_first = std::clamp(gt3_paint_ - 2, 0, std::max(0, int(paints.size()) - shown_paints));
+        for (int i = 0; i < shown_paints; ++i) {
+            const int pi = paint_first + i;
+            const float y = 108 + i * 30; // 30 apart: rows never crowd each other
+            const bool sel = pi == gt3_paint_;
+            if (sel) ui.fill_round(24, y - 4, 128, 28, 4, colors::kHighlight);
+            const auto& rgb = paints[size_t(pi)].rgb;
+            const bool given = rgb != std::array<u8, 3>{};
+            ui.fill_round(28, y, 26, 20, 3, given ? Color{rgb[0], rgb[1], rgb[2]} : colors::kDim);
+            ui.frame_round(28, y, 26, 20, 3, sel ? 1.5f : 1.0f, sel ? colors::kAccent : colors::kOutline);
+            // The name, a clear 10 units right of its swatch, up to two lines.
+            const std::vector<std::string> lines = Ui::wrap(paints[size_t(pi)].name, 82);
+            for (size_t li = 0; li < lines.size() && li < 2; ++li)
+                ui.text(64, y + (lines.size() > 1 ? 0 : 5) + float(li) * 12, lines[li],
+                        sel ? colors::kText : colors::kDim);
+            hits_.add({24, y - 4, 128, 28}, 3, pi);
+            ui.touch_first({24, y - 4, 128, 28});
+        }
+        if (int(paints.size()) > shown_paints) { // thin scroll line for the paint column
+            const float ty = 108, th = shown_paints * 30 - 10;
+            ui.fill_round(150, ty, 3, th, 1.5f, colors::kBackground);
+            const float thumb_h = std::max(14.0f, th * float(shown_paints) / float(paints.size()));
+            const float thumb_y = ty + (th - thumb_h) * float(paint_first) / float(int(paints.size()) - shown_paints);
+            ui.fill_round(150, thumb_y, 3, thumb_h, 1.5f, colors::kAccent);
+        }
+        // Big 3D car, center (real showroom model; neighbours preloaded for the strip).
+        const SDL_FRect stage{164, 78, 286, 184};
+        ui.fill_round(stage.x, stage.y, stage.w, stage.h, 6, colors::kBackground);
+        ui.frame_round(stage.x, stage.y, stage.w, stage.h, 6, 1, colors::kOutline);
+        // Stage + strip in ONE draw_grid frame below (two frames would clear each other).
+        // Stats, right: the same figures everywhere (display_ps; showroom only as fallback).
+        const float sx = 458, sw = ui.width() - sx - 20;
+        ui.fill_round(sx, 82, sw, 176, 5, colors::kPanel);
+        const CarCatalog::Stats stats = cars_->stats(car->label);
+        const int catalog_ps = cars_->display_ps(*car);
+        const float power_ps = catalog_ps > 0 ? float(catalog_ps) : stats.power_ps;
+        float y = 90;
+        auto stat = [&](const char* label, const std::string& value) {
+            ui.text(sx + 8, y, label, colors::kDim);
+            ui.text_right(sx + sw - 8, y, value, colors::kText);
+            y += 14;
+        };
+        // GT4 information-panel style: Power and Top speed as full lines, then the rest.
+        char buf[96];
+        if (power_ps > 0) {
+            std::snprintf(buf, sizeof buf, "Power: %d HP (%d PS)", int(std::lround(power_ps * 0.98619f)),
+                          int(std::lround(power_ps)));
+            ui.text(sx + 8, y, buf, colors::kText), y += 14;
+        }
+        if (stats.top_speed_kmh > 0) {
+            std::snprintf(buf, sizeof buf, "Top speed: %d km/h (%d mph)", int(std::lround(stats.top_speed_kmh)),
+                          int(std::lround(stats.top_speed_kmh * 0.621371f)));
+            ui.text(sx + 8, y, Ui::clip(buf, sw - 16), colors::kText), y += 14;
+        }
+        stat("Class", car->race_car() ? "Race car" : car->category == 2 ? "Tuning" : car->category == 3 ? "Concept" : "Normal");
+        stat("Year", car->year > 0 ? std::to_string(car->year) : "-");
+        stat("Drive", car->layout()[0] ? car->layout() : "-");
+        if (stats.torque_kgfm > 0) {
+            std::snprintf(buf, sizeof buf, "%.1f kgfm", double(stats.torque_kgfm));
+            stat("Torque", buf);
+        } else stat("Torque", "-");
+        const float weight = stats.weight_kg > 0 ? stats.weight_kg : float(car->weight_kg);
+        stat("Weight", weight > 0 ? std::to_string(int(std::lround(weight))) + " kg" : "-");
+        draw_bars(ui, car, stats, sx + 8, y + 2, sw - 16);
+        // Thumbnail strip: every thumb is the car's real 3D model rendered at strip size
+        // (draw_grid), with a clean name plate under it while it loads or if it cannot.
+        const int strip_n = 7;
+        const float strip_y = 270, thumb_w = (552 - 24) / strip_n, thumb_h = 52;
+        for (int i = 0; i < 2; ++i) { // strip < / > buttons (touch: page through the cars)
+            const float bx = i == 0 ? 16 : ui.width() - 40;
+            const bool enabled = i == 0 ? gt3_index_ > 0 : gt3_index_ + 1 < int(list_.size());
+            ui.fill_round(bx, strip_y, 24, thumb_h + 14, 4, enabled ? colors::kHighlight : colors::kPanel);
+            ui.frame_round(bx, strip_y, 24, thumb_h + 14, 4, 1, enabled ? colors::kAccent : colors::kOutline);
+            ui.text_big(bx + (24 - Ui::text_width(i == 0 ? "<" : ">", 2)) / 2, strip_y + 24, i == 0 ? "<" : ">", 2,
+                        enabled ? colors::kText : colors::kDim);
+            hits_.add({bx, strip_y, 24, thumb_h + 14}, 12 + i, 0);
+            ui.touch_first({bx, strip_y, 24, thumb_h + 14});
+        }
+        const int first = std::clamp(gt3_index_ - strip_n / 2, 0, std::max(0, int(list_.size()) - strip_n));
+        std::vector<CarPreview3D::Card> cards;
+        for (int i = 0; i < strip_n; ++i) {
+            const int idx = first + i;
+            const float x = 44 + i * (thumb_w + 4);
+            const bool sel = idx == gt3_index_;
+            ui.fill_round(x, strip_y, thumb_w, thumb_h + 14, 4, sel ? colors::kHighlight : colors::kPanel);
+            if (sel) ui.frame_round(x, strip_y, thumb_w, thumb_h + 14, 4, 1.5f, colors::kAccent);
+            if (idx < int(list_.size())) {
+                hits_.add({x, strip_y, thumb_w, thumb_h + 14}, 2, idx);
+                cards.push_back({list_[size_t(idx)]->label, idx == gt3_index_ ? gt3_paint_ : 0,
+                                 {x + 2, strip_y + 2, thumb_w - 4, thumb_h - 4}, false});
+                ui.text_center_in(x, thumb_w, strip_y + thumb_h + 2,
+                                  Ui::clip(list_[size_t(idx)]->name, thumb_w - 4),
+                                  sel ? colors::kAccent : colors::kDim);
+            }
+        }
+        cards.insert(cards.begin(), {car->label, gt3_paint_, stage, false});
+        preview_.draw_grid(app, cards);
+        if (!cards.front().modeled)
+            ui.text_center_in(stage.x, stage.w, stage.y + stage.h / 2, "Loading car...", colors::kDim);
+        ui.footer("{Left/Right}: car  {Up/Down}: paint  drag strip/paint or tap </>: scroll  {Cross}: choose  {Triangle}: makers");
+        audit_step(app, ui);
+    }
+    // GT4R_GT3_AUDIT: render every allowed car through the strip's 3D path in batches and
+    // record modeled/not; writes the TSV when done. Scripted checks only.
+    void audit_step(App& app, Ui& ui) {
+        if (!audit_started_) {
+            audit_started_ = true;
+            if (const char* path = std::getenv("GT4R_GT3_AUDIT"); path && *path) audit_path_ = path;
+        }
+        if (audit_path_.empty() || audit_at_ >= allowed_.size()) return;
+        const size_t batch = std::min<size_t>(8, allowed_.size() - audit_at_);
+        std::vector<CarPreview3D::Card> cards;
+        for (size_t i = 0; i < batch; ++i)
+            cards.push_back({allowed_[audit_at_ + i]->label, 0,
+                             {20.0f + float(i) * 76.0f, 300.0f, 72.0f, 44.0f}, false});
+        preview_.draw_grid(app, cards);
+        bool all = true;
+        for (const auto& c : cards) all = all && c.modeled;
+        if (!all && ++audit_wait_ < 240) {
+            ui.text(20, 290, "Audit: rendering cars " + std::to_string(audit_at_) + "/" +
+                                 std::to_string(allowed_.size()),
+                    colors::kAccent);
+            return;
+        }
+        for (size_t i = 0; i < batch; ++i)
+            audit_results_.push_back({allowed_[audit_at_ + i]->label, cards[i].modeled});
+        audit_at_ += batch;
+        audit_wait_ = 0;
+        LOG_INFO("GT3 audit: %zu/%zu cars rendered", audit_at_, allowed_.size());
+        if (audit_at_ >= allowed_.size()) {
+            std::string tsv = "label\tmodel_rendered\n";
+            int ok = 0;
+            for (const auto& [label, modeled] : audit_results_) {
+                tsv += label + "\t" + (modeled ? "1" : "0") + "\n";
+                ok += modeled ? 1 : 0;
+            }
+            (void)gt3r::write_host_file(audit_path_,
+                                        ByteSpan(reinterpret_cast<const u8*>(tsv.data()), tsv.size()));
+            LOG_INFO("GT3 audit done: %d/%zu modeled", ok, audit_results_.size());
+            audit_path_.clear();
+        }
+    }
+
+    // The preview panel beside the list: the highlighted car's real 3D showroom model (the disc's
+    // small picture while it loads), its figures, and estimated performance bars from its own data.
+    void draw_panel(App& app, Ui& ui, const CarCatalog::Car* shown) {
+        const float panel_x = 438, panel_w = std::max(120.0f, ui.width() - panel_x - 12);
+        ui.fill_round(panel_x, 28, panel_w, 306, 5, colors::kPanel);
+        preload_neighbors(app);
+        const float pic_h = (panel_w - 16) * 0.6f; // the picture's 5:3 shape
+        float y = 36;
+        const int paint = car_ ? std::max(rows_.selected, 0) : shown->label == o_.now.label ? o_.now.paint : recent_paint(shown->label);
+        std::vector<std::pair<std::string, int>> neighbors;
+        if (!car_)
+            for (int d : {-2, -1, 1, 2})
+                if (const CarCatalog::Car* n = car_at(rows_.selected + d))
+                    neighbors.push_back({n->label, n->label == o_.now.label ? o_.now.paint : 0});
+        const bool modeled = preview_.draw(app, shown->label, paint, {panel_x + 8, y, panel_w - 16, pic_h}, neighbors);
+        const bool pictured = modeled || picture(shown->label).draw_scaled(app, shown->label, panel_x + 8, y, pic_h) > 0;
+        if (!pictured) ui.text(panel_x + 8, y + pic_h / 2 - 5, "No picture", colors::kDim);
+        y += pic_h + 6;
+        for (const std::string& line : Ui::wrap(shown->name, panel_w - 16)) ui.text(panel_x + 8, y, line, colors::kAccent), y += 12;
+        std::string sub = shown->maker;
+        if (shown->year > 0) sub += (sub.empty() ? "" : "  ") + std::to_string(shown->year);
+        if (shown->layout()[0]) sub += (sub.empty() ? "" : "  ") + std::string(shown->layout());
+        if (shown->race_car()) sub += (sub.empty() ? "" : "  ") + std::string("Race car");
+        if (is_favorite(shown->label)) sub += (sub.empty() ? "" : "  ") + std::string("Favorite");
+        if (!sub.empty()) ui.text(panel_x + 8, y + 1, Ui::clip(sub, panel_w - 16), colors::kDim), y += 14;
+        const CarCatalog::Stats stats = cars_->stats(shown->label);
+        // The catalogued figure, as in the list (display_ps); the showroom peak only when the disc
+        // catalogues none (the 1886 cars), so the panel still shows a figure for those.
+        const int catalog_ps = cars_->display_ps(*shown);
+        const float power_ps = catalog_ps > 0 ? float(catalog_ps) : stats.power_ps;
+        char line[96];
+        if (power_ps > 0) {
+            std::snprintf(line, sizeof line, "Power: %d HP (%d PS)", int(std::lround(power_ps * 0.98619f)),
+                          int(std::lround(power_ps)));
+            ui.text(panel_x + 8, y + 2, line, colors::kText), y += 14;
+        }
+        if (stats.top_speed_kmh > 0) {
+            std::snprintf(line, sizeof line, "Top speed: %d km/h (%d mph)", int(std::lround(stats.top_speed_kmh)),
+                          int(std::lround(stats.top_speed_kmh * 0.621371f)));
+            ui.text(panel_x + 8, y + 2, Ui::clip(line, panel_w - 16), colors::kText), y += 14;
+        }
+        draw_bars(ui, shown, stats, panel_x + 8, y + 4, panel_w - 16);
+        if (car_ && rows_.selected >= 0) {
+            const std::vector<CarCatalog::Paint>& p = cars_->paints(car_->label);
+            if (rows_.selected < int(p.size()) && (p[size_t(rows_.selected)].rgb != std::array<u8, 3>{} || p[size_t(rows_.selected)].name.rfind("Color ", 0) != 0)) {
+                const auto& rgb = p[size_t(rows_.selected)].rgb;
+                ui.fill_round(panel_x + 8, 28 + 306 - 44, 120, 36, 4, Color{rgb[0], rgb[1], rgb[2]});
+            }
+        }
+    }
+
+    // Estimated performance bars, each 0..1 from the car's own disc data (no catalogue claims):
+    //  Speed: the converter's estimated top speed, 140..360 km/h across the bar.
+    //  Acceleration: power to weight (the displayed PS per tonne: catalogued, else the showroom
+    //    peak, as the Power line above), log scale 40..1200 PS/t.
+    //  Handling: chassis grip (per mille, 900..1080), lightness (1700..600 kg), front-weight
+    //    balance (50% best) and default downforce (0..150), weighted 45/30/15/10.
+    //  Braking: stock brake torque per wheel front+rear, per tonne of weight, 25..95.
+    void draw_bars(Ui& ui, const CarCatalog::Car* car, const CarCatalog::Stats& stats, float x, float y, float w) {
+        const float weight = stats.weight_kg > 0 ? stats.weight_kg : float(car->weight_kg);
+        auto clamp01 = [](float v) { return std::clamp(v, 0.0f, 1.0f); };
+        float speed = stats.top_speed_kmh > 0 ? clamp01((stats.top_speed_kmh - 140.0f) / 220.0f) : -1;
+        const int catalog_ps = cars_->display_ps(*car);
+        const float power_ps = catalog_ps > 0 ? float(catalog_ps) : stats.power_ps;
+        float accel = -1;
+        if (power_ps > 0 && weight > 0) {
+            const float per_tonne = power_ps / (weight / 1000.0f);
+            accel = clamp01(std::log(per_tonne / 40.0f) / std::log(1200.0f / 40.0f));
+        }
+        float handling = -1;
+        if (car->grip_front > 0 && weight > 0) {
+            const float grip = clamp01((float(car->grip_front + car->grip_rear) / 2.0f - 900.0f) / 180.0f);
+            const float light = clamp01((1700.0f - weight) / 1100.0f);
+            const float balance = car->front_weight_pct > 0 ? clamp01(1.0f - std::abs(float(car->front_weight_pct) - 50.0f) / 25.0f) : 0.5f;
+            const float down = clamp01(float(car->downforce) / 150.0f);
+            handling = 0.45f * grip + 0.30f * light + 0.15f * balance + 0.10f * down;
+        }
+        float braking = -1;
+        if (car->brake_front + car->brake_rear > 0 && weight > 0)
+            braking = clamp01((float(car->brake_front + car->brake_rear) / (weight / 1000.0f) - 25.0f) / 70.0f);
+        const struct {
+            const char* name;
+            float v;
+        } bars[] = {{"Speed", speed}, {"Accel.", accel}, {"Handling", handling}, {"Braking", braking}};
+        bool any = false;
+        for (const auto& b : bars) any = any || b.v >= 0;
+        if (!any) return;
+        ui.text(x, y, "Performance (estimated)", colors::kDim), y += 13;
+        for (const auto& b : bars) {
+            if (b.v < 0) continue;
+            ui.text(x, y, b.name, colors::kText);
+            ui.bar(x + 52, y + 2, w - 52, 6, b.v, colors::kAccent);
+            y += 12;
+        }
+    }
+
+    // The preview pictures kept while the picker is open (the highlighted car's and its neighbours').
+    CarIcon& picture(const std::string& label) {
+        auto it = pictures_.find(label);
+        if (it == pictures_.end()) {
+            if (pictures_.size() >= 64) pictures_.clear();
+            it = pictures_.emplace(label, std::make_unique<CarIcon>()).first;
+        }
+        return *it->second;
+    }
+    void preload_neighbors(App& app) {
+        if (car_) return;
+        for (int d = -2; d <= 2; ++d)
+            if (const CarCatalog::Car* c = car_at(rows_.selected + d)) {
+                picture(c->label).preload(app, c->label);
+                (void)cars_->stats(c->label);
+            }
+    }
+    // The car a row shows (a list row, or a Find result row), null for control/heading rows.
+    const CarCatalog::Car* car_at(int row) const {
+        if (car_ || mode_ == Mode::Makers) return nullptr;
+        const int i = mode_ == Mode::Find ? row - kFindRows : row;
+        return i >= 0 && i < int(list_.size()) ? list_[size_t(i)] : nullptr;
+    }
+    const CarCatalog::Car* highlighted() const {
+        if (const CarCatalog::Car* c = car_at(rows_.selected)) return c;
+        return list_.empty() || mode_ == Mode::Makers ? nullptr : list_.front();
+    }
+
+    // ---- Favorites and recent cars (config [car_picker], car_picker.h).
+    void load_lists(App& app) {
+        if (lists_loaded_) return;
+        lists_loaded_ = true;
+        config_ = &app.config();
+        app_ = &app;
+        favorites_ = merged_favorites(app.config(), o_.favorites);
+        for (const std::string& entry : config_list(app.config(), "recent")) {
+            const size_t colon = entry.rfind(':');
+            const std::string label = colon == std::string::npos ? entry : entry.substr(0, colon);
+            const int paint = colon == std::string::npos ? 0 : std::atoi(entry.c_str() + colon + 1);
+            if (cars_->find(label)) recent_.push_back({label, std::clamp(paint, 0, 127)});
+        }
+    }
+    bool is_favorite(const std::string& label) const {
+        return std::find(favorites_.begin(), favorites_.end(), label) != favorites_.end();
+    }
+    int recent_paint(const std::string& label) const {
+        for (const PickedCar& r : recent_)
+            if (r.label == label) return r.paint;
+        return 0;
+    }
+    void toggle_favorite(const CarCatalog::Car* c) {
+        if (!config_ || !app_) return;
+        std::vector<std::string> marked = picker_favorite_labels(*config_);
+        std::vector<std::string> unmarked = picker_unfavorite_labels(*config_);
+        auto drop = [](std::vector<std::string>& v, const std::string& s) { v.erase(std::remove(v.begin(), v.end(), s), v.end()); };
+        if (is_favorite(c->label)) {
+            drop(marked, c->label);
+            if (std::find(o_.favorites.begin(), o_.favorites.end(), c->label) != o_.favorites.end() &&
+                std::find(unmarked.begin(), unmarked.end(), c->label) == unmarked.end())
+                unmarked.push_back(c->label); // a saved-game favorite, unmarked here (the save is not written)
+        } else {
+            drop(unmarked, c->label);
+            if (std::find(marked.begin(), marked.end(), c->label) == marked.end()) marked.push_back(c->label);
+        }
+        config_list_set(*config_, "favorite", marked);
+        config_list_set(*config_, "unfavorite", unmarked);
+        app_->save_config();
+        favorites_ = merged_favorites(*config_, o_.favorites);
+        if (mode_ == Mode::List && list_title_ == "Favorites") open_list("Favorites");
+    }
+    void record_recent(const PickedCar& picked) {
+        if (!config_ || !app_) return;
+        recent_.erase(std::remove_if(recent_.begin(), recent_.end(), [&](const PickedCar& r) { return r.label == picked.label; }),
+                      recent_.end());
+        recent_.insert(recent_.begin(), picked);
+        if (recent_.size() > 12) recent_.resize(12);
+        std::vector<std::string> entries;
+        for (const PickedCar& r : recent_) entries.push_back(r.label + ":" + std::to_string(r.paint));
+        config_list_set(*config_, "recent", entries);
+        app_->save_config();
+    }
+
+    // ---- Search and filters.
+    static std::string lower(std::string s) {
+        for (char& c : s) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return s;
+    }
+    bool matches(const CarCatalog::Car& c) const {
+        const int power_ps = cars_->display_ps(c); // the displayed figure, as the list and panel show it
+        if (max_hp_ > 0 && (power_ps <= 0 || power_ps * 0.98619f > float(max_hp_) + 0.5f)) return false;
+        if (drivetrain_ >= 0 && c.drivetrain != drivetrain_) return false;
+        if (race_only_ && !c.race_car()) return false;
+        if (!query_.empty()) {
+            const std::string q = lower(query_);
+            if (lower(c.name).find(q) == std::string::npos && lower(c.maker).find(q) == std::string::npos &&
+                lower(c.label).find(q) == std::string::npos)
+                return false;
+        }
+        return true;
+    }
+    bool filters_active() const { return !query_.empty() || max_hp_ > 0 || drivetrain_ >= 0 || race_only_; }
+    // Estimated top speeds (the converter figure the preview panel shows), read once for every
+    // allowed car the first time a speed sort is asked for; stats() caches per car after that.
+    float speed_of(const CarCatalog::Car* c) {
+        const auto it = speeds_.find(c->label);
+        if (it != speeds_.end()) return it->second;
+        const float v = cars_->stats(c->label).top_speed_kmh;
+        speeds_[c->label] = v;
+        return v;
+    }
+    void ensure_speeds() {
+        if (speeds_ready_) return;
+        speeds_ready_ = true;
+        const auto t0 = std::chrono::steady_clock::now();
+        for (const CarCatalog::Car* c : allowed_) (void)speed_of(c);
+        const long ms = long(std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - t0).count());
+        LOG_INFO("Car picker: top speeds for %zu cars read in %ld ms", allowed_.size(), ms);
+        if (const char* audit = std::getenv("GT4R_SORT_AUDIT"); audit && *audit) {
+            std::vector<const CarCatalog::Car*> all = allowed_;
+            sort_by_speed(all, true);
+            std::string tsv = "rank\tname\tmaker\ttop_speed_kmh\thp\tlabel\n";
+            auto row = [&](size_t rank, const CarCatalog::Car* c) {
+                char buf[512];
+                std::snprintf(buf, sizeof buf, "%zu\t%s\t%s\t%d\t%d\t%s\n", rank, c->name.c_str(), c->maker.c_str(),
+                              int(std::lround(speed_of(c))), int(std::lround(cars_->display_ps(*c) * 0.98619f)), c->label.c_str());
+                tsv += buf;
+            };
+            for (size_t i = 0; i < all.size() && i < 10; ++i) row(i + 1, all[i]);
+            tsv += "...\n";
+            for (size_t i = all.size() > 10 ? all.size() - 10 : 0; i < all.size(); ++i) row(i + 1, all[i]);
+            (void)gt3r::write_host_file(audit, ByteSpan(reinterpret_cast<const u8*>(tsv.data()), tsv.size()));
+        }
+    }
+    // Fastest first (or slowest first): estimated top speed, HP breaks ties, name last so the
+    // order is stable. Cars with no estimated speed (0) go last either way.
+    void sort_by_speed(std::vector<const CarCatalog::Car*>& v, bool fastest_first) {
+        ensure_speeds();
+        std::stable_sort(v.begin(), v.end(), [&](const CarCatalog::Car* a, const CarCatalog::Car* b) {
+            const float sa = speed_of(a), sb = speed_of(b);
+            if ((sa > 0) != (sb > 0)) return sa > 0;
+            if (sa != sb) return fastest_first ? sa > sb : sa < sb;
+            const int ha = cars_->display_ps(*a), hb = cars_->display_ps(*b);
+            if (ha != hb) return fastest_first ? ha > hb : ha < hb;
+            return a->name < b->name;
+        });
+    }
+    bool speed_sorted() const { return sort_ != 0 || list_title_ == kFastest; }
+    void refresh_find() {
+        list_.clear();
+        for (const CarCatalog::Car* c : allowed_)
+            if (matches(*c)) list_.push_back(c);
+        if (sort_ != 0) sort_by_speed(list_, sort_ == 1);
+        else std::stable_sort(list_.begin(), list_.end(), car_name_less);
+    }
+    void ask_search() {
+        typing_ = true, typing_started_ = false, typed_ = gt3r::TextKeyboard::Result::None;
+        if (!Ui::prompts_keyboard()) keys_.open("Search cars", "Search", false);
+    }
+    void edit(App& app) {
+        if (!typing_started_) {
+            typing_started_ = true;
+            window_ = SDL_GetRenderWindow(app.renderer());
+            if (window_) SDL_StartTextInput(window_);
+            return; // (the press that opened it is not its first key)
+        }
+        gt3r::TextKeyboard::Result r = std::exchange(typed_, gt3r::TextKeyboard::Result::None);
+        if (keys_.is_open())
+            if (const gt3r::TextKeyboard::Result pressed = keys_.update(app.menu(), {}, query_); pressed != gt3r::TextKeyboard::Result::None)
+                r = pressed;
+        refresh_find(); // results follow the typing
+        if (r == gt3r::TextKeyboard::Result::None) return;
+        typing_ = false;
+        keys_.close();
+        if (window_) SDL_StopTextInput(window_), window_ = nullptr;
+        if (r == gt3r::TextKeyboard::Result::Cancel) query_.clear(), refresh_find();
+        rows_.selected = list_.empty() ? 0 : kFindRows;
+        rows_.scroll.first = 0;
+    }
+
+    void open_list(const std::string& what) {
+        mode_ = Mode::List;
+        list_title_ = what;
+        list_.clear();
+        if (what == kFastest) {
+            list_ = allowed_;
+            sort_by_speed(list_, true);
+        } else if (what == kEvery) {
+            list_ = allowed_;
+            std::sort(list_.begin(), list_.end(), car_name_less);
+        } else if (what == "Favorites") {
+            for (const std::string& label : favorites_)
+                if (const CarCatalog::Car* c = cars_->find(label))
+                    if (!o_.allowed || o_.allowed(*c)) list_.push_back(c);
+        } else if (what == "Recent cars") {
+            for (const PickedCar& r : recent_)
+                if (const CarCatalog::Car* c = cars_->find(r.label))
+                    if (!o_.allowed || o_.allowed(*c)) list_.push_back(c);
+        } else if (const auto it = makers_.find(what); it != makers_.end()) {
             list_ = it->second;
-            std::stable_sort(list_.begin(), list_.end(), [](const CarCatalog::Car* a, const CarCatalog::Car* b) { return a->name < b->name; });
+            std::stable_sort(list_.begin(), list_.end(), car_name_less);
         }
     }
     void choose(const CarCatalog::Car* c) {
         if (!o_.colors) {
-            chosen_({c->label, c->label == o_.now.label ? o_.now.paint : 0});
+            const PickedCar picked{c->label, c->label == o_.now.label ? o_.now.paint : recent_paint(c->label)};
+            record_recent(picked);
+            chosen_(picked);
             done_ = true;
             return;
         }
         car_row_ = rows_.selected;
         car_ = c;
         const int n = int(cars_->paints(c->label).size());
-        rows_.selected = c->label == o_.now.label ? std::clamp(o_.now.paint, 0, n - 1) : 0;
+        const int paint = c->label == o_.now.label ? o_.now.paint : recent_paint(c->label);
+        rows_.selected = std::clamp(paint, 0, n - 1);
         rows_.scroll.first = 0;
+    }
+    std::string car_value(const CarCatalog::Car* c, bool twin) {
+        // The catalogued figure (display_ps; never stats() per row: that builds a showroom car).
+        // No catalogued figure: a dash, not a blank (the panel shows the showroom figure instead).
+        const int power_ps = cars_->display_ps(*c);
+        std::string v = power_ps > 0 ? std::to_string(int(std::lround(power_ps * 0.98619f))) + " HP" : "— HP";
+        if (speed_sorted()) { // the order is visible: estimated top speed first in the row
+            const float kmh = speed_of(c);
+            v = (kmh > 0 ? std::to_string(int(std::lround(kmh))) + " km/h  " : std::string("— km/h  ")) + v;
+        }
+        if (c->layout()[0]) v += (v.empty() ? "" : "  ") + std::string(c->layout());
+        if (is_favorite(c->label)) v += (v.empty() ? "" : "  ") + std::string("*");
+        if (twin) v += (v.empty() ? "" : "  ") + c->label;
+        return v;
+    }
+    void car_rows() {
+        for (size_t i = 0; i < list_.size(); ++i) {
+            const CarCatalog::Car* c = list_[i];
+            const bool twin = (i > 0 && list_[i - 1]->name == c->name) || (i + 1 < list_.size() && list_[i + 1]->name == c->name);
+            PageRow& row = rows_.action(c->name, car_value(c, twin), o_.colors ? "choose its color" : "choose it",
+                                        [this, c] { go_ = [this, c] { choose(c); }; });
+            row.other = [this, c] { go_ = [this, c] { toggle_favorite(c); }; };
+            row.other_hint = is_favorite(c->label) ? "remove favorite" : "favorite";
+        }
+        if (list_.empty()) rows_.info("No cars here", "");
     }
     void build() {
         rows_.rows.clear();
@@ -212,40 +1298,128 @@ private:
             const std::vector<CarCatalog::Paint>& paints = cars_->paints(car_->label);
             for (size_t i = 0; i < paints.size(); ++i)
                 rows_.action(paints[i].name, "", "race in this color", [this, i] {
-                    go_ = [this, i] { chosen_({car_->label, int(i)}), done_ = true; };
+                    go_ = [this, i] {
+                        const PickedCar picked{car_->label, int(i)};
+                        record_recent(picked);
+                        chosen_(picked), done_ = true;
+                    };
                 });
             return;
         }
-        if (maker_.empty()) {
+        if (mode_ == Mode::Makers) {
             int k = 0;
-            rows_.action(kEvery, std::to_string(cars_->cars().size()), "list them", [this, k] { go_ = [this, k] { maker_row_ = k, open(kEvery), rows_.selected = 0; }; });
-            for (const auto& [m, cars] : makers_) {
-                ++k;
-                rows_.action(m, std::to_string(cars.size()), "list its cars", [this, k, name = m] { go_ = [this, k, name] { maker_row_ = k, open(name), rows_.selected = 0; }; });
-            }
+            auto entry = [&](const std::string& name, const std::string& value, const std::string& hint, Mode mode) {
+                const int row = k++;
+                rows_.action(name, value, hint, [this, row, name, mode] {
+                    go_ = [this, row, name, mode] {
+                        maker_row_ = row;
+                        if (mode == Mode::Find) {
+                            mode_ = Mode::Find, list_title_ = "Find a car", refresh_find(), rows_.selected = 0;
+                        } else {
+                            open_list(name), rows_.selected = 0;
+                        }
+                        rows_.scroll.first = 0;
+                    };
+                });
+            };
+            entry("Find a car", filters_active() ? "filters on" : "search & filters", "search by name, sort by speed, filter by power and layout", Mode::Find);
+            entry("Favorites", std::to_string(favorites_.size()), "your favorite cars", Mode::List);
+            entry("Recent cars", std::to_string(recent_.size()), "cars you chose lately", Mode::List);
+            entry(kEvery, std::to_string(allowed_.size()), "list them", Mode::List);
+            entry(kFastest, "fastest first", "every car by estimated top speed, fastest to slowest", Mode::List);
+            for (const auto& [m, cars] : makers_) entry(m, std::to_string(cars.size()), "list its cars", Mode::List);
             return;
         }
-        for (size_t i = 0; i < list_.size(); ++i) {
-            const CarCatalog::Car* c = list_[i];
-            // (two cars of one name, as the US disc's two Ford GT '05: their labels tell them apart)
-            const bool twin = (i > 0 && list_[i - 1]->name == c->name) || (i + 1 < list_.size() && list_[i + 1]->name == c->name);
-            rows_.action(c->name, twin ? c->label : std::string(), o_.colors ? "choose its color" : "choose it", [this, c] { go_ = [this, c] { choose(c); }; });
+        if (mode_ == Mode::Find) {
+            rows_.action("Search", query_.empty() ? std::string("(type a name)") : query_, "type a car or maker name",
+                         [this] { go_ = [this] { ask_search(); }; });
+            rows_.choice("Sort", {"Name (A to Z)", "Fastest first", "Slowest first"}, size_t(sort_), [this](size_t i) {
+                sort_ = int(i);
+                refresh_find();
+            });
+            static const int kPowerLimits[] = {0, 150, 200, 250, 300, 400, 500, 600, 800, 1000};
+            std::vector<std::string> power_names;
+            size_t power_at = 0;
+            for (size_t i = 0; i < sizeof(kPowerLimits) / sizeof(kPowerLimits[0]); ++i) {
+                power_names.push_back(kPowerLimits[i] ? "Up to " + std::to_string(kPowerLimits[i]) + " HP" : "Any power");
+                if (kPowerLimits[i] == max_hp_) power_at = i;
+            }
+            rows_.choice("Max power", power_names, power_at, [this](size_t i) {
+                max_hp_ = kPowerLimits[i];
+                refresh_find();
+            });
+            static const char* const kLayouts[] = {"Any layout", "FR", "FF", "4WD", "MR", "RR"};
+            rows_.choice("Drivetrain", std::vector<std::string>(kLayouts, kLayouts + 6), size_t(drivetrain_ + 1), [this](size_t i) {
+                drivetrain_ = int(i) - 1;
+                refresh_find();
+            });
+            rows_.choice("Race cars only", {"Off", "On"}, race_only_ ? 1 : 0, [this](size_t i) {
+                race_only_ = i != 0;
+                refresh_find();
+            });
+            PageRow& clear = rows_.action("Clear search & filters", "", "show every car again", [this] {
+                go_ = [this] {
+                    query_.clear(), max_hp_ = 0, drivetrain_ = -1, race_only_ = false, sort_ = 0, refresh_find(), rows_.selected = 0;
+                };
+            });
+            clear.enabled = filters_active() || sort_ != 0;
+            rows_.heading(list_.empty() ? "No cars match" : std::to_string(list_.size()) + (list_.size() == 1 ? " car" : " cars"));
+            car_rows();
+            return;
         }
+        car_rows();
         if (want_ >= 0) rows_.selected = std::exchange(want_, -1), rows_.scroll.first = std::max(0, rows_.selected - 8);
     }
 
-    static constexpr const char* kEvery = "Every car (A to Z)";
     std::shared_ptr<CarCatalog> cars_;
     CarPickerOptions o_;
     std::function<void(const PickedCar&)> chosen_;
+    struct MakerInfo {
+        std::string name, key, country;
+        int count = 0;
+    };
     std::map<std::string, std::vector<const CarCatalog::Car*>> makers_;
-    std::string maker_;
+    std::vector<MakerInfo> makers_list_;
+    int grid_sel_ = 0, grid_first_row_ = 0, tab_ = 0;
+    int gt3_index_ = 0, gt3_paint_ = 0; // MakerCars: the car in list_, its paint
+    gt3r::PointerInput pointer_;
+    gt3r::HitList hits_;
+    DragScroll grid_drag_, paint_drag_; // touch drag: makers grid rows, paint column
+    int strip_drag_steps_ = 0;          // touch drag along the thumbnail strip
+    std::map<std::string, Logo> logos_;
+    // Runtime model/thumbnail audit (GT4R_GT3_AUDIT=<path>): batches of cars rendered
+    // through the thumbnail strip's own 3D path, modeled or not, written as TSV.
+    std::string audit_path_;
+    size_t audit_at_ = 0;
+    int audit_wait_ = 0;
+    std::vector<std::pair<std::string, bool>> audit_results_;
+    bool audit_started_ = false;
+    std::vector<const CarCatalog::Car*> allowed_;
+    Mode mode_ = Mode::Makers;
+    std::string list_title_;
     std::vector<const CarCatalog::Car*> list_;
     const CarCatalog::Car* car_ = nullptr;
     int car_row_ = 0, maker_row_ = 0, want_ = -1;
     PageRows rows_;
+    std::map<std::string, std::unique_ptr<CarIcon>> pictures_;
+    CarPreview3D preview_; // the highlighted car's 3D model over its picture
     std::function<void()> go_;
     bool done_ = false;
+    // Search & filters, favorites, recents.
+    std::string query_;
+    int max_hp_ = 0, drivetrain_ = -1, sort_ = 0; // sort: 0 name, 1 fastest first, 2 slowest first
+    std::map<std::string, float> speeds_;       // label -> estimated top speed km/h (speed_of)
+    bool speeds_ready_ = false;
+    bool race_only_ = false;
+    bool lists_loaded_ = false;
+    App* app_ = nullptr;
+    gt3r::IniDocument* config_ = nullptr;
+    std::vector<std::string> favorites_;
+    std::vector<PickedCar> recent_;
+    bool typing_ = false, typing_started_ = false;
+    gt3r::TextKeyboard keys_;
+    gt3r::TextKeyboard::Result typed_ = gt3r::TextKeyboard::Result::None;
+    SDL_Window* window_ = nullptr;
 };
 
 } // namespace

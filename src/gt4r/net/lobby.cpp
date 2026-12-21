@@ -37,6 +37,35 @@ bool Member::operator==(const Member& o) const {
     return encode_member(*this, true) == encode_member(o, true);
 }
 
+std::string clean_chat_text(const std::string& text) {
+    std::string out;
+    bool space = true; // (leading spaces dropped, runs of them one)
+    for (size_t i = 0; i < text.size();) {
+        const u8 c = u8(text[i]);
+        if (c < 0x80) {
+            ++i;
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r') {
+                if (!space) out += ' ', space = true;
+                continue;
+            }
+            if (c < 32 || c == 127) continue; // control characters never reach the screen
+            out += char(c), space = false;
+        } else { // a UTF-8 sequence whole, or not at all
+            const size_t n = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+            if (n == 1 || i + n > text.size()) { ++i; continue; }
+            bool whole = true;
+            for (size_t k = 1; k < n; ++k) whole = whole && (u8(text[i + k]) & 0xC0) == 0x80;
+            if (!whole) { ++i; continue; }
+            if (out.size() + n > kChatMaxText) break;
+            out.append(text, i, n), i += n, space = false;
+        }
+        if (out.size() >= kChatMaxText) break;
+    }
+    while (!out.empty() && out.back() == ' ') out.pop_back();
+    if (out.size() > kChatMaxText) out.resize(kChatMaxText);
+    return out;
+}
+
 Bytes encode_member(const Member& m, bool host) {
     gt3r::net::Writer w;
     w.u8_(kRecordVersion);
@@ -60,7 +89,32 @@ Bytes encode_member(const Member& m, bool host) {
     // Preserve the existing host record byte-for-byte at the default cap. Older builds read the
     // end of the record as-is; only a non-default cap needs the optional extension.
     const int player_limit = std::clamp(m.player_limit, 2, kMaxLobbyPlayers);
-    if (host && player_limit != kMaxLobbyPlayers) w.u8_('P'), w.u8_(u8(player_limit));
+    if (host && player_limit != kMaxLobbyPlayers) {
+        // 'P' straight after the car would be read as the car's mod package (also 'P'): with no
+        // disc or tire extension before it, a disc extension of None goes first as a guard.
+        if (m.disc == SpecIIDisc::None && m.limits.tires == kAllTires) w.u8_('S'), w.u8_(u8(SpecIIDisc::None));
+        w.u8_('P'), w.u8_(u8(player_limit));
+    }
+    // Chat last of all (a reader that knows none stops before it): u8 'C', u8 the count, then
+    // per message u16 its sequence, u8 its length, its bytes. Only the newest that fit the
+    // record's 1 KB ride; a big garage-car record drops the oldest chat first.
+    if (!m.chat.empty()) {
+        size_t first = m.chat.size() > kChatTail ? m.chat.size() - kChatTail : 0;
+        auto ext_size = [&] {
+            size_t n = 2;
+            for (size_t i = first; i < m.chat.size(); ++i) n += 3 + std::min(m.chat[i].text.size(), kChatMaxText);
+            return n;
+        };
+        while (first < m.chat.size() && w.data.size() + ext_size() > kMaxRecord) ++first;
+        if (first < m.chat.size()) {
+            w.u8_('C'), w.u8_(u8(m.chat.size() - first));
+            for (size_t i = first; i < m.chat.size(); ++i) {
+                const std::string text = clean_chat_text(m.chat[i].text);
+                w.u16_(m.chat[i].sequence), w.u8_(u8(text.size()));
+                w.bytes(ByteSpan(reinterpret_cast<const u8*>(text.data()), text.size()));
+            }
+        }
+    }
     return w.data;
 }
 
@@ -94,16 +148,33 @@ std::optional<Member> decode_member(ByteSpan data) {
     } else if (r.ok() && r.remaining() > 0) {
         next = r.u8_();
     }
-    if (next == 'S') {
-        const u8 disc = r.u8_();
-        m.disc = disc <= u8(SpecIIDisc::PspCars) ? SpecIIDisc(disc) : SpecIIDisc::None;
+    // The optional extensions, in the order they are written. One this reader does not know
+    // (or a host's on a guest's record) ends the reading: the rest is simply not for it, which
+    // is what lets an older build read a newer record.
+    while (next) {
+        if (next == 'S') {
+            const u8 disc = r.u8_();
+            m.disc = disc <= u8(SpecIIDisc::PspCars) ? SpecIIDisc(disc) : SpecIIDisc::None;
+        } else if (next == 'T' && (flags & 1)) {
+            m.limits.tires = u16(r.u16_() & kAllTires);
+        } else if (next == 'P' && (flags & 1)) {
+            m.player_limit = std::clamp<int>(r.u8_(), 2, kMaxLobbyPlayers);
+        } else if (next == 'C') {
+            const int count = r.u8_();
+            if (count > 8) return std::nullopt;
+            for (int i = 0; i < count; ++i) {
+                ChatLine line;
+                line.sequence = r.u16_();
+                const size_t len = r.u8_();
+                if (len > kChatMaxText) return std::nullopt;
+                const ByteSpan bytes = r.bytes(len);
+                if (!r.ok()) return std::nullopt;
+                line.text = clean_chat_text(std::string(bytes.begin(), bytes.end()));
+                if (!line.text.empty() && m.chat.size() < kChatTail) m.chat.push_back(std::move(line));
+            }
+        } else break;
         next = r.ok() && r.remaining() ? r.u8_() : 0;
     }
-    if (next == 'T' && (flags & 1)) {
-        m.limits.tires = u16(r.u16_() & kAllTires);
-        next = r.remaining() ? r.u8_() : 0;
-    }
-    if (next == 'P' && (flags & 1)) m.player_limit = std::clamp<int>(r.u8_(), 2, kMaxLobbyPlayers);
     if (!r.ok()) return std::nullopt;
     return m;
 }
@@ -120,6 +191,9 @@ void Lobby::begin(const std::string& account) {
     mine_ = Member{};
     mine_.account = account, mine_.disc = our_disc;
     members_.clear(), seen_.clear(), problems_.clear(), packages_.clear(), from_server_.clear();
+    chat_history_.clear(), chat_seen_.clear(), chat_sent_.clear();
+    chat_sequence_ = u16(session_.now() / 1000.0) | 1; // (not 0, and not where a last visit left it)
+    ++chat_version_;
     next_round_ = 0;
     wanted_.reset(), race_.reset();
     error_.clear();
@@ -132,6 +206,8 @@ void Lobby::begin(const std::string& account) {
 void Lobby::end() {
     if (session_.active()) session_.close();
     members_.clear(), seen_.clear(), from_server_.clear();
+    chat_history_.clear(), chat_seen_.clear(), chat_sent_.clear();
+    ++chat_version_;
     wanted_.reset(), race_.reset();
     begun_ = closed_ = alone_ = racing_ = loading_ = false;
     mine_ = Member{};
@@ -265,10 +341,46 @@ void Lobby::refresh() {
         const Bytes* info = session_.car_info(p.id);
         if (!info || seen_[p.id] == *info) continue;
         seen_[p.id] = *info;
-        if (std::optional<Member> m = decode_member(*info)) members_[p.id] = std::move(*m);
-        else members_.erase(p.id);
+        if (std::optional<Member> m = decode_member(*info)) {
+            take_chat(p.id, *m);
+            members_[p.id] = std::move(*m);
+        } else members_.erase(p.id);
         ++version_;
     }
+}
+
+void Lobby::take_chat(u8 id, const Member& m) {
+    for (const ChatLine& line : m.chat) {
+        if (!chat_seen_.insert(u32(id) << 16 | line.sequence).second) continue;
+        std::string sender = m.account;
+        if (sender.empty())
+            if (const gt3r::net::Player* p = session_.player(id)) sender = p->name;
+        chat_history_.push_back({id, sender.empty() ? "Player" : sender, line.text, false});
+        while (chat_history_.size() > kChatHistory) chat_history_.pop_front();
+        ++chat_version_;
+    }
+    if (chat_seen_.size() > 1024) chat_seen_.clear(); // (sequences are per visit; this only bounds it)
+}
+
+bool Lobby::send_chat(const std::string& text) {
+    const std::string clean = clean_chat_text(text);
+    if (clean.empty() || !begun_ || !active()) return false;
+    const double now = session_.now();
+    while (!chat_sent_.empty() && now - chat_sent_.front() > 5000) chat_sent_.pop_front();
+    if (chat_sent_.size() >= 6) return false; // flood limit: six messages in five seconds
+    chat_sent_.push_back(now);
+    if (++chat_sequence_ == 0) ++chat_sequence_;
+    const u16 sequence = chat_sequence_;
+    change([&](Member& m) {
+        m.chat.push_back({sequence, clean});
+        while (m.chat.size() > kChatTail) m.chat.erase(m.chat.begin());
+    });
+    const u8 id = u8(session_.my_id());
+    chat_seen_.insert(u32(id) << 16 | sequence);
+    chat_history_.push_back({id, name(my_index()), clean, true});
+    while (chat_history_.size() > kChatHistory) chat_history_.pop_front();
+    ++chat_version_;
+    return true;
 }
 
 void Lobby::on_event(const gt3r::net::Event& e) {

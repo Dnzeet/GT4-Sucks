@@ -199,6 +199,7 @@ std::optional<ShowroomFigures> Showroom::figures(const Equipment& eq, F conditio
     f.power_rpm = e.power_rpm, f.torque_rpm = e.torque_rpm;
     f.evaluation = evaluation(r, f.power, e.kgfm);
     f.mass = r.car.p.mass;
+    f.top_speed = r.car.p.top_speed;
     // P +0x1048 (0x361908): the spec's weight, times its percentage (+0x08) when that is neither 0 nor 100, plus
     // the ballast (+0x05).
     s32 w = s16(spec.h(0x20));

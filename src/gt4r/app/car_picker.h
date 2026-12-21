@@ -20,6 +20,10 @@
 #include <string_view>
 #include <vector>
 
+namespace gt3r {
+class IniDocument;
+}
+
 namespace gt4r {
 
 class App;
@@ -45,14 +49,56 @@ public:
         std::string maker_key;          // its key ("toyota": Arcade's car lists' names)
         int year = 0;
         u32 price = 0;
+        // The car's figures as sold, from its database rows (GENERIC_CAR, ENGINE, CHASSIS, DRIVETRAIN,
+        // BRAKE, RACINGMODIFY; docs/formats/database.md), read once with the catalog for the picker's
+        // search filters and performance bars. -1 / 0: the disc does not give it (Prologue, a mod car
+        // without the rows).
+        int category = -1;   // GENERIC_CAR +0x11 mod 100: 0 normal, 1 racing, 2 tuning, 3 concept
+        int drivetrain = -1; // DRIVETRAIN +0x10: 0 FR, 1 FF, 2 4WD, 3 MR, 4 RR
+        int catalog_ps = 0;  // ENGINE +0x1A, PS as catalogued
+        int fallback_ps = 0; // showroom peak PS, filled only when catalog_ps is 0 (41 cars on Spec II)
+        int weight_kg = 0;   // CHASSIS +0x06
+        int grip_front = 0, grip_rear = 0;   // CHASSIS +0x0E / +0x10, per mille of the axle's tire grip
+        int front_weight_pct = 0;            // CHASSIS +0x1C
+        int brake_front = 0, brake_rear = 0; // BRAKE +0x03 / +0x04, brake torque per wheel (x 98 N m)
+        int downforce = 0;                   // RACINGMODIFY front + rear default downforce (+0x0F + +0x12)
+        const char* layout() const;          // "FR" / "FF" / "4WD" / "MR" / "RR", "" when unknown
+        bool race_car() const { return category == 1; }
     };
     // The catalog of the app's disc, read once and kept while that disc is open.
     static std::shared_ptr<CarCatalog> of(App& app);
 
     const std::vector<Car>& cars() const { return cars_; } // the disc's order
     const Car* find(const std::string& label) const;
+    // The one stock-power figure shown and filtered on everywhere (picker list rows, the preview
+    // panel, the max-power filter, fastest-first tiebreaks, the lobby's View cars fallback): the
+    // catalogued as-sold PS (Car::catalog_ps). NOT the showroom peak (stats().power_ps) when a
+    // catalogued figure exists: that is the built car's unrestricted peak and can differ sharply
+    // (AMG Mercedes CLK-LM '98: catalogued ~608 PS / 600 HP, showroom peak 797 PS / 786 HP), so
+    // mixing the two made the list and the panel disagree. When the disc catalogues no figure
+    // (41 cars on Spec II, mostly LM/concept/PSP-patch cars and the 1886 Benz Patent Motor Wagen),
+    // Car::fallback_ps holds the showroom peak, read once with the catalog, so those cars show
+    // the same HP in the list, panel, filters and View cars instead of a dash in the list, a
+    // figure in the panel, and exclusion from every max-power filter. Cheap (a field read),
+    // unlike stats(), which builds a showroom car: list rows and filters use this, never stats().
+    int display_ps(const Car& car) const { return car.catalog_ps > 0 ? car.catalog_ps : car.fallback_ps; }
+    int display_ps(const std::string& label) const; // 0: no such car, or no figure at all
     std::string name(const std::string& label) const; // the label itself when the disc has no such car
     const std::vector<Paint>& paints(const std::string& label); // read when first asked; at least one
+
+    // The highlighted car's figures for the picker's preview panel, worked out from this disc's own database and
+    // program (sim::Showroom on the car as sold) and kept once read. Power is the showroom car's peak in PS,
+    // which is not the displayed stock power when a catalogued figure exists (display_ps above);
+    // top_speed_kmh is the converter's estimated top speed (P +0xFD8), not a catalogue claim. Either is 0 when
+    // the disc's data does not give it (Prologue, or a car the showroom cannot build).
+    struct Stats {
+        float power_ps = 0;
+        float top_speed_kmh = 0;
+        float torque_kgfm = 0; // the showroom car's peak torque
+        float weight_kg = 0;   // the showroom car's weight (the spec's, with ballast)
+        float evaluation = 0;  // the converter's evaluation, in (0, 1] (sim/showroom.h)
+    };
+    Stats stats(const std::string& label);
 
     struct Impl;
     ~CarCatalog();
@@ -62,6 +108,8 @@ private:
     std::vector<Car> cars_;
     std::vector<std::vector<Paint>> paints_;
     std::vector<bool> paints_read_;
+    std::vector<Stats> stats_;
+    std::vector<bool> stats_read_;
     std::unique_ptr<Impl> impl_;
 };
 
@@ -71,6 +119,10 @@ struct CarPickerOptions {
     // Which cars may be chosen (null: all); the others are not listed.
     std::function<bool(const CarCatalog::Car&)> allowed;
     bool colors = true; // a color page after the car (else paint 0, or now.paint when the car is now's)
+    // The saved game's favorite cars (labels), shown with the picker's own favorites (below) in its
+    // Favorites list and counted as favorites there. The online lobby passes its game's, so the
+    // picker's favorites and the host rule's "each player's favorites" are the same cars.
+    std::vector<std::string> favorites;
     // Called every frame while the picker is shown (the page under it does not run then); false closes it without a choice.
     std::function<bool(App&)> keep_open;
 };
@@ -80,5 +132,14 @@ struct CarPickerOptions {
 menu::RuntimeConfig menus_config(App& app, const std::string& project);
 
 std::unique_ptr<Screen> make_car_picker(App& app, std::shared_ptr<CarCatalog> cars, CarPickerOptions options, std::function<void(const PickedCar&)> chosen);
+
+// The picker's own favorites, kept in the app's config ([car_picker] favorite_N / unfavorite_N: the
+// cars marked in the picker, and saved-game favorites unmarked there, so the picker never writes the
+// saved game). A car is a favorite when it is in the saved game's list or marked here, and not
+// unmarked here. The lobby merges these into its favorites for the host rule, so both agree.
+std::vector<std::string> picker_favorite_labels(const gt3r::IniDocument& config);
+std::vector<std::string> picker_unfavorite_labels(const gt3r::IniDocument& config);
+// `base` (the saved game's favorites) with the picker's marks applied, in order, without repeats.
+std::vector<std::string> merged_favorites(const gt3r::IniDocument& config, const std::vector<std::string>& base);
 
 } // namespace gt4r
