@@ -69,6 +69,7 @@ public:
         auto number = [&](const char* key, int otherwise) { return std::atoi(cfg.get("online", key).value_or(std::to_string(otherwise)).c_str()); };
         limits_.max_power = u16(std::clamp(number("max_power", 0), 0, 1500));
         limits_.garage_cars = number("garage_cars", 1) != 0, limits_.any_car = number("any_car", 1) != 0;
+        limits_.no_nitrous = number("no_nitrous", 0) != 0;
         limits_.tires = u16(number("allowed_tires", net::kAllTires) & net::kAllTires);
         rules_.tire_wear = number("tire_wear", 0) != 0;
         rules_.boost = std::clamp(number("boost", 0), 0, 2);
@@ -173,7 +174,7 @@ private:
     // Our rows of the lobby page.
     enum Row { kLobby, kWear, kBoost, kPlayerLimit, kCpuCars, kViewCars, kCarRules, kAllowedTires, kCar, kColor, kTires, kGearbox, kAsm, kTcs };
     // The car rules' page.
-    enum RulesRow { kRPower, kRGarage, kRAnyCar, kRBack, kRRows };
+    enum RulesRow { kRPower, kRGarage, kRNitrous, kRAnyCar, kRBack, kRRows };
     // The allowed tires' page: a row per kind, then these.
     enum TiresRow { kTAll = net::kTireKinds, kTBack, kTRows };
     // Garage cars on the Change car row: their place in garage_, or -1 for the disc car.
@@ -1510,6 +1511,7 @@ private:
         case kRPower: limits_.max_power = u16(std::clamp(int(limits_.max_power) + 25 * (h ? h : 1), 0, 1500)); break;
         case kRGarage: limits_.garage_cars = !limits_.garage_cars; break;
         case kRAnyCar: limits_.any_car = !limits_.any_car; break;
+        case kRNitrous: limits_.no_nitrous = !limits_.no_nitrous; break;
         default: return;
         }
         settings_changed();
@@ -1526,10 +1528,12 @@ private:
                 colors::kDim);
         const std::string values[kRRows] = {r.max_power ? "Up to " + power_text(r.max_power) : std::string("No limit"),
                                             r.garage_cars ? "Allowed, with their parts and settings" : "Not allowed",
+                                            r.no_nitrous ? "Off for every car" : "Allowed",
                                             r.any_car ? "Every car" : "Each player's favorites", ""};
-        const char* labels[kRRows] = {"Power limit", "Garage cars", "Cars", "Back to the lobby"};
+        const char* labels[kRRows] = {"Power limit", "Garage cars", "Nitrous", "Cars", "Back to the lobby"};
         static const char* const kHelp[kRRows] = {"The car's power as it races, its parts and settings counted.",
                                                   "Gran Turismo mode's cars from your saved game.",
+                                                  "Garage cars' nitrous kits: off makes them race without it.",
                                                   "Each player's favorites alone, or every car of the disc.", ""};
         for (int i = 0; i < kRRows; ++i)
             draw_row(ui, i, 52 + float(i) * 18 + (i == kRBack ? 6 : 0), i == rules_sel_, labels[i], values[i], host || i == kRBack,
@@ -1823,6 +1827,7 @@ private:
         cfg.set("online", "lobby_private", lobby_private_ ? "1" : "0");
         cfg.set("online", "garage_cars", limits_.garage_cars ? "1" : "0");
         cfg.set("online", "any_car", limits_.any_car ? "1" : "0");
+        cfg.set("online", "no_nitrous", limits_.no_nitrous ? "1" : "0");
         cfg.set("online", "allowed_tires", std::to_string(limits_.tires));
         cfg.set("online", "tire_wear", rules_.tire_wear ? "1" : "0");
         cfg.set("online", "boost", std::to_string(rules_.boost));
@@ -2014,6 +2019,7 @@ private:
         std::string t = l.any_car ? "Any car" : "Favorites only";
         if (l.max_power) t += ", up to " + power_text(l.max_power);
         if (!l.garage_cars) t += ", no garage cars";
+        else if (l.no_nitrous) t += ", no nitrous";
         return t;
     }
 

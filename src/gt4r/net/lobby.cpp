@@ -79,7 +79,7 @@ Bytes encode_member(const Member& m, bool host) {
         w.u16_(m.round);
         w.u8_(u8(m.rules.laps)), w.u8_(m.rules.tire_wear ? 1 : 0), w.u8_(u8(m.rules.handicap)), w.u8_(u8(m.rules.boost)), w.u8_(u8(m.rules.penalty)),
             w.u8_(u8(m.rules.heavy)), w.u16_(u16(m.rules.ghost_ping_ms));
-        w.u16_(m.limits.max_power), w.u8_(u8((m.limits.garage_cars ? 1 : 0) | (m.limits.any_car ? 2 : 0)));
+        w.u16_(m.limits.max_power), w.u8_(u8((m.limits.garage_cars ? 1 : 0) | (m.limits.any_car ? 2 : 0) | (m.limits.no_nitrous ? 4 : 0)));
     }
     if (m.choice) write_choice(w, *m.choice);
     // The Spec II disc after the car, before the rest: u8 'S', u8 the disc.
@@ -138,7 +138,7 @@ std::optional<Member> decode_member(ByteSpan data) {
         m.rules.handicap = gt3r::s8(r.u8_()), m.rules.boost = r.u8_(), m.rules.penalty = r.u8_(), m.rules.heavy = r.u8_(), m.rules.ghost_ping_ms = r.u16_();
         m.limits.max_power = r.u16_();
         const u8 l = r.u8_();
-        m.limits.garage_cars = l & 1, m.limits.any_car = l & 2;
+        m.limits.garage_cars = l & 1, m.limits.any_car = l & 2, m.limits.no_nitrous = l & 4;
     }
     u8 next = 0;
     if (flags & 2) {
@@ -415,6 +415,11 @@ void Lobby::on_event(const gt3r::net::Event& e) {
         race.rules = host_member().rules;
         race.round = round();
         if (e.laps > 0) race.rules.laps = e.laps;
+        // The host's No nitrous rule: every car's nitrous strength 0 (no share of the output, no meter), on every machine alike.
+        const bool no_nitrous = host_member().limits.no_nitrous;
+        auto rule = [no_nitrous](RaceCar& car) {
+            if (no_nitrous && car.equipment) car.equipment->set_b(u32(sim::Equipment::NosSetting), 0);
+        };
         for (u8 id : e.grid) {
             if (gt3r::net::is_cpu_id(id)) {
                 const int index = int(id - gt3r::net::kCpuId);
@@ -434,6 +439,7 @@ void Lobby::on_event(const gt3r::net::Event& e) {
                 car.automatic = choice.automatic, car.asm_on = choice.asm_on, car.tcs_on = choice.tcs_on;
                 car.wheel_aid = choice.wheel_aid, car.driver = choice.driver, car.digest = choice.digest;
                 car.cpu = true, car.local_cpu = session_.is_host();
+                rule(car);
                 race.cars.push_back(std::move(car));
                 continue;
             }
@@ -452,6 +458,7 @@ void Lobby::on_event(const gt3r::net::Event& e) {
             if (build_car) car.equipment = build_car(c, race.course);
             car.automatic = c.automatic, car.asm_on = c.asm_on, car.tcs_on = c.tcs_on, car.wheel_aid = c.wheel_aid, car.driver = c.driver;
             car.digest = c.digest;
+            rule(car);
             if (int(id) == session_.my_id()) race.ours = int(race.cars.size());
             race.cars.push_back(std::move(car));
         }

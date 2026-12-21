@@ -38,6 +38,7 @@ struct LobbyLimits {
     u16 max_power = 0;        // PS as the car races (0: no limit)
     bool garage_cars = true;  // Gran Turismo mode's cars, with their parts and settings
     bool any_car = true;      // every car of the car pages (false: the favorites alone, the original's)
+    bool no_nitrous = false;  // nitrous kits off for the race (the setting 0: lobby.cpp's Load); older builds ignore it
     u16 tires = kAllTires;    // the tire kinds a car may race on, front and rear, on a paved course (bit k: kind k)
     bool operator==(const LobbyLimits&) const = default;
 };

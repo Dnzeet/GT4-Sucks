@@ -1,7 +1,16 @@
 diff --git a/src/app/online_lobby.cpp b/src/app/online_lobby.cpp
-index e2fe063..abe59b8 100644
+index e2fe063..ba1562c 100644
 --- a/src/app/online_lobby.cpp
 +++ b/src/app/online_lobby.cpp
+@@ -18,7 +18,7 @@ namespace gt3r {
+ 
+ namespace {
+ 
+-constexpr int kRosterVisible = 8;
++constexpr int kRosterVisible = 6; // (more scroll: the course and car cards take the room below)
+ constexpr float kRosterRowH = 14;
+ constexpr UiRect kRosterView{30, 60, 289, kRosterVisible * kRosterRowH};
+ 
 @@ -237,8 +237,7 @@ void OnlineLobby::lobby_render(Ui& ui) {
      if (page_ != kPageStart && modal_open()) modal_render(ui);
      if (discord_) render_discord_prompt(ui);
@@ -33,12 +42,12 @@ index e2fe063..abe59b8 100644
      };
      if (!course.empty()) {
 -        const SDL_FRect still = preview_card({28, 193, 130, 81}, "COURSE", course, row_of(Slot::Course), host, kBlue);
-+        const SDL_FRect still = preview_card({28, 176, 130, 78}, "COURSE", course, row_of(Slot::Course), host, kBlue);
++        const SDL_FRect still = preview_card({28, 166, 130, 88}, "COURSE", course, row_of(Slot::Course), host, kBlue);
          draw_course_card(ui, course_id, still);
      }
      if (const std::string car = car_card_name(); !car.empty() && !layout.car.empty()) {
 -        const SDL_FRect view = preview_card({164, 193, 148, 81}, "YOUR CAR", car, row_of(Slot::Car, layout.car.front()), !ready, kRed);
-+        const SDL_FRect view = preview_card({164, 176, 148, 78}, "YOUR CAR", car, row_of(Slot::Car, layout.car.front()), !ready, kRed);
++        const SDL_FRect view = preview_card({164, 166, 148, 88}, "YOUR CAR", car, row_of(Slot::Car, layout.car.front()), !ready, kRed);
          draw_car_card(ui, view);
      }
  
