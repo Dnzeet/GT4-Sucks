@@ -190,6 +190,14 @@ private:
         } catch (const std::exception& e) {
             LOG_WARN("Online: the courses: %s", e.what());
         }
+        // Courses with a course file that the disc's lists leave out: Valencia (Tourist Trophy's
+        // course; Spec II's arcade list has it commented out). The course travels by label, so a
+        // build without this line still races it when the host picks it.
+        static constexpr std::pair<const char*, const char*> kExtraCourses[] = {
+            {"tt_valencia", "Circuit de la Comunitat Valenciana Ricardo Tormo"},
+        };
+        for (const auto& [label, name] : kExtraCourses)
+            if (seen.insert(label).second && app.vfs() && app.vfs()->exists(std::string("crs/") + label)) courses.push_back({label, name});
         int photos = 0;
         for (const gt3r::LobbyCourse& c : courses) photos += track_.has_photo_file(app, c.label);
         LOG_INFO("Online: %zu courses, %d with a course photo on the disc", courses.size(), photos);
