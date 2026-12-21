@@ -191,8 +191,17 @@ TEST(net_lobby_chat) {
     CHECK(pump({&p.a, &p.b}, [&] {
         return p.a.lobby.chat_history().size() == 3 && p.b.lobby.chat_history().size() == 3;
     }));
-    CHECK(p.b.lobby.chat_history()[0].sender == "One" && p.b.lobby.chat_history()[0].text == "ready?");
-    CHECK(p.b.lobby.chat_history()[1].text == "one more lap");
+    // Each machine lists lines as they reach it, so Two's own "GG" may come before One's
+    // lines on Two's side; check that One's lines arrived, in their sent order.
+    {
+        const auto& h = p.b.lobby.chat_history();
+        int ready = -1, lap = -1;
+        for (int i = 0; i < int(h.size()); ++i) {
+            if (h[i].sender == "One" && h[i].text == "ready?" && !h[i].mine) ready = i;
+            if (h[i].sender == "One" && h[i].text == "one more lap" && !h[i].mine) lap = i;
+        }
+        CHECK(ready >= 0 && lap > ready);
+    }
     CHECK(p.a.lobby.chat_history()[2].sender == "Two" && p.a.lobby.chat_history()[2].text == "GG");
     CHECK(p.a.lobby.chat_history()[0].mine && !p.a.lobby.chat_history()[2].mine);
     for (int i = 0; i < 50; ++i) p.a.lobby.poll(), p.b.lobby.poll(), nap();
