@@ -419,10 +419,10 @@ private:
         switch (id) {
         case kLobby: {
             const std::string name = name_typing_ ? lobby_name_ + "_" : shown_lobby_name();
-            r = gt3r::lobby_row_of(kLobby, "Lobby", Ui::clip(name, 150) + (host ? (lobby_private_ ? "  (private)" : "  (public)") : ""), host, host,
+            r = gt3r::lobby_row_of(kLobby, "Lobby", Ui::clip(name, 100) + (host ? (lobby_private_ ? "  Private" : "  Public") : ""), host, host,
                                    !host ? "Named by the host"
-                                   : lobby_private_ ? "{Cross}: rename   {Left/Right}: public   Private: join with the code only"
-                                                    : "{Cross}: rename   {Left/Right}: private (hidden from the lobby list)");
+                                   : lobby_private_ ? "{Cross}: rename   {Left/Right}: make public (private: code only)"
+                                                    : "{Cross}: rename   {Left/Right}: make private (code only)");
             break;
         }
         case kWear: r = gt3r::lobby_row_of(kWear, "Tire wear", rules.tire_wear ? "On" : "Off", host, host); break;
