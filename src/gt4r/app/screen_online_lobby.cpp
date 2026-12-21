@@ -658,7 +658,7 @@ private:
     // messages preview above the chip for a few seconds and the chip counts the unread.
 
     static constexpr gt3r::UiRect kChatPanel{16, 204, 608, 136};
-    static constexpr gt3r::UiRect kChatChip{16, 302, 124, 26}; // a finger-sized tap target, clear of the touch D-pad
+    static constexpr gt3r::UiRect kChatChip{258, 1, 124, 18}; // top centre, in the header bar: clear of the lobby's rows and cards
     static constexpr const char* kQuickMessages[] = {"Ready?", "GG", "One more lap", "Wait"};
     static constexpr int kQuickCount = 4, kChatVisible = 6;
 
@@ -676,7 +676,14 @@ private:
     gt3r::UiRect chat_history_rect() const { return {kChatPanel.x, kChatPanel.y + 20, kChatPanel.w - 34, 66}; }
     static gt3r::UiRect inflated(gt3r::UiRect r, float d) { return {r.x - d, r.y - d, r.w + 2 * d, r.h + 2 * d}; }
 
+    // Pad focus in the open chat: the quick messages (0..3), the input line, Send, the close X.
+    enum ChatFocus { kFocusInput = kQuickCount, kFocusSend, kFocusClose };
+    gt3r::UiRect chat_focus_rect(int f) const {
+        if (f < kQuickCount) return quick_rect(f);
+        return f == kFocusInput ? chat_input_rect() : f == kFocusSend ? chat_send_rect() : chat_close_rect();
+    }
     void open_chat() {
+        chat_focus_ = chat_quick_;
         chat_open_ = true, chat_open_request_ = false, chat_unread_ = 0, chat_scroll_ = 0;
         chat_window_ = SDL_GetRenderWindow(app_.renderer());
         gt3r::start_text_input(chat_window_, game_keyboard());
@@ -777,13 +784,33 @@ private:
             m.suppress();
             return true;
         }
-        if (m.pressed(PadButton::L1)) chat_quick_ = (chat_quick_ + kQuickCount - 1) % kQuickCount;
-        if (m.pressed(PadButton::R1)) chat_quick_ = (chat_quick_ + 1) % kQuickCount;
+        if (m.pressed(PadButton::L1)) chat_quick_ = (chat_quick_ + kQuickCount - 1) % kQuickCount, chat_focus_ = chat_quick_;
+        if (m.pressed(PadButton::R1)) chat_quick_ = (chat_quick_ + 1) % kQuickCount, chat_focus_ = chat_quick_;
         if (m.pressed(PadButton::L2)) chat_scroll_ = std::min(chat_scroll_ + kChatVisible, std::max(0, int(l.chat_history().size()) - kChatVisible));
         if (m.pressed(PadButton::R2)) chat_scroll_ = std::max(0, chat_scroll_ - kChatVisible);
         // Cross sends the chosen quick message on a pad; on a keyboard Cross is a letter key,
         // and the chips are a click there.
-        if (m.pressed(PadButton::Cross) && !Ui::prompts_keyboard()) send_chat_text(kQuickMessages[chat_quick_]);
+        if (!Ui::prompts_keyboard()) {
+            // The pad moves a focus over the chat's controls: the quick messages in a row, the
+            // input line and Send below them, the close X above; Cross acts on the focused one.
+            if (const int h = m.horizontal()) {
+                if (chat_focus_ < kQuickCount) chat_focus_ = std::clamp(chat_focus_ + h, 0, kQuickCount - 1), chat_quick_ = chat_focus_;
+                else if (chat_focus_ != kFocusClose) chat_focus_ = h > 0 ? kFocusSend : kFocusInput;
+            }
+            if (const int v = m.vertical()) {
+                if (chat_focus_ == kFocusClose) chat_focus_ = v > 0 ? chat_quick_ : kFocusClose;
+                else if (chat_focus_ < kQuickCount) chat_focus_ = v > 0 ? kFocusInput : kFocusClose;
+                else if (v < 0) chat_focus_ = chat_quick_;
+            }
+            if (m.pressed(PadButton::Cross)) {
+                if (chat_focus_ < kQuickCount) send_chat_text(kQuickMessages[chat_focus_]);
+                else if (chat_focus_ == kFocusClose) close_chat();
+                else if (chat_focus_ == kFocusSend && !chat_input_.empty()) send_chat_text(chat_input_), chat_input_.clear();
+                else chat_keys_.open("Chat", "Send", false); // the input line, or Send with nothing typed
+                m.suppress();
+                return true;
+            }
+        }
         if (m.pressed(PadButton::Square) && !Ui::prompts_keyboard()) chat_keys_.open("Chat", "Send", false);
         return true;
     }
@@ -840,14 +867,14 @@ private:
             ui.fill_round(kChatChip.x, kChatChip.y, kChatChip.w, kChatChip.h, 4, hot ? kBlue.fill : colors::kPanel);
             ui.frame_round(kChatChip.x, kChatChip.y, kChatChip.w, kChatChip.h, 4, 1, chat_unread_ ? colors::kAccent : kBlue.edge);
             ui.touch_first(inflated(kChatChip, 8)); // beats the on-screen D-pad under it
-            std::string label = app_.touch_ui() ? "CHAT" : "CHAT [T]";
+            std::string label = app_.touch_ui() ? "CHAT" : Ui::prompts_keyboard() ? "CHAT [T]" : "CHAT {Select}";
             if (chat_unread_) label += " (" + std::to_string(chat_unread_) + ")";
             ui.text_center_in(kChatChip.x, kChatChip.w, kChatChip.y + 7, label, chat_unread_ ? colors::kAccent : colors::kText);
             const auto& history = l.chat_history();
             if (!history.empty() && SDL_GetTicks() < chat_preview_until_) {
                 const int shown = std::min(3, int(history.size()));
                 const float h = 8 + float(shown) * 12;
-                const gt3r::UiRect box{16, kChatChip.y - h - 4, 320, h};
+                const gt3r::UiRect box{kChatChip.x + kChatChip.w / 2 - 160, kChatChip.bottom() + 4, 320, h};
                 ui.fill_round(box.x, box.y, box.w, box.h, 4, Color{17, 27, 43, 225});
                 ui.frame_round(box.x, box.y, box.w, box.h, 4, 1, kBlue.edge);
                 float y = box.y + 5;
@@ -866,7 +893,8 @@ private:
         ui.fill_round(p.x + 1, p.y + 1, p.w - 2, 16, 5, kBlue.fill);
         ui.frame_round(p.x, p.y, p.w, p.h, 6, 1, kBlue.edge);
         ui.text(p.x + 8, p.y + 4, "CHAT", colors::kText);
-        ui.text(p.x + 44, p.y + 4, app_.touch_ui() ? "Tap a quick message, or tap the box to type" : "Esc: close   Enter: send", colors::kDim);
+        ui.text(p.x + 44, p.y + 4, app_.touch_ui() ? "Tap a quick message, or tap the box to type"
+                                                  : Ui::prompts_keyboard() ? "Esc: close   Enter: send" : "{Triangle}: close", colors::kDim);
         const gt3r::UiRect close = chat_close_rect();
         ui.fill_round(close.x, close.y, close.w, close.h, 3, kRed.fill);
         ui.text_center_in(close.x, close.w, close.y + 4, "X", colors::kText);
@@ -898,7 +926,10 @@ private:
             ui.frame_round(r.x, r.y, r.w, r.h, 4, 1, chosen ? colors::kAccent : kBlue.edge);
             ui.text_center_in(r.x, r.w, r.y + 6, kQuickMessages[i], chosen ? colors::kAccent : colors::kText);
         }
-        ui.text_right(p.right() - 8, p.bottom() - 42, app_.touch_ui() ? "Drag messages to scroll" : "Quick: click/tap, or L1/R1 + Cross on a pad", colors::kDim);
+        ui.text_right(p.right() - 8, p.bottom() - 42, app_.touch_ui() ? "Drag messages to scroll"
+                                                      : Ui::prompts_keyboard() ? "Quick messages: click"
+                                                                               : "{Arrows}: move  {Cross}: select  {Square}: type  {L2}/{R2}: scroll",
+                      colors::kDim);
         const gt3r::UiRect input = chat_input_rect(), send = chat_send_rect();
         ui.fill_round(input.x, input.y, input.w, input.h, 4, colors::kBackground);
         ui.frame_round(input.x, input.y, input.w, input.h, 4, 1, colors::kAccent);
@@ -907,6 +938,10 @@ private:
         ui.fill_round(send.x, send.y, send.w, send.h, 4, kGreen.fill);
         ui.frame_round(send.x, send.y, send.w, send.h, 4, 1, kGreen.edge);
         ui.text_center_in(send.x, send.w, send.y + 5, "Send", colors::kText);
+        if (!Ui::prompts_keyboard() && !app_.touch_ui()) {
+            const gt3r::UiRect f = inflated(chat_focus_rect(chat_focus_), 2);
+            ui.frame_round(f.x, f.y, f.w, f.h, 5, 2, colors::kAccent);
+        }
     }
 
     // ---- Our pages: the courses, the car rules.
@@ -2000,7 +2035,7 @@ private:
     std::string chat_input_;
     gt3r::TextKeyboard chat_keys_;
     SDL_Window* chat_window_ = nullptr;
-    int chat_quick_ = 0, chat_scroll_ = 0, chat_unread_ = 0;
+    int chat_quick_ = 0, chat_scroll_ = 0, chat_unread_ = 0, chat_focus_ = 0;
     bool chat_swallow_click_ = false;
     u64 chat_swallow_until_ = 0;
     float chat_drag_y_ = -1, chat_drag_acc_ = 0;
