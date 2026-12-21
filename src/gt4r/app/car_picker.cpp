@@ -415,7 +415,7 @@ public:
         if (typing_) return edit(app);
         if (!car_ && (mode_ == Mode::Grid || mode_ == Mode::MakerCars)) return update_gt3(app);
         if (!car_ && !typing_ && (app.menu().pressed(PadButton::L2) || app.menu().pressed(PadButton::R2))) {
-            open_tab((tab_ + (app.menu().pressed(PadButton::R2) ? 1 : 5)) % 6);
+            step_tab(app.menu().pressed(PadButton::R2) ? 1 : -1);
             if (mode_ == Mode::Grid || mode_ == Mode::MakerCars) return;
         }
         // Visible scroll buttons beside the car lists (Android/touch: no wheel, and a drag
@@ -423,6 +423,11 @@ public:
         for (const gt3r::PointerInput::Action& a : pointer_.take()) {
             if (a.kind != gt3r::PointerInput::Action::Kind::Click) continue;
             const gt3r::HitArea* hit = hits_.at(a.x, a.y);
+            if (hit && hit->id == 100 && !car_) {
+                open_tab(hit->arg);
+                if (mode_ == Mode::Grid || mode_ == Mode::MakerCars) return;
+                continue;
+            }
             if (!hit || (hit->id != 16 && hit->id != 17)) continue;
             build();
             const int count = int(rows_.rows.size());
@@ -442,7 +447,7 @@ public:
         }
         if (app.menu().pressed(PadButton::Triangle)) {
             if (car_) car_ = nullptr, rows_.selected = car_row_;
-            else if (mode_ != Mode::Grid) mode_ = Mode::Grid, rows_.selected = maker_row_, rows_.scroll.first = 0;
+            else if (mode_ != Mode::Grid) mode_ = Mode::Grid, tab_ = 0, rows_.selected = maker_row_, rows_.scroll.first = 0;
             else return app.pop();
         }
     }
@@ -458,8 +463,11 @@ public:
         build();
         hits_.clear();
         page_header(app, ui, o_.title, car_ ? car_->name : mode_ == Mode::Makers ? std::string("Makers") : list_title_);
-        rows_.render(ui, {20, 28, 386, 17 * 18 + 1});
-        draw_scroll_rail(ui, 412, 28, 17 * 18 + 1, int(rows_.rows.size()), rows_.scroll.first, 18, 16, 17);
+        // The tab bar stays on every list (not on a car's colors), so L2/R2 always show where they lead.
+        top_ = car_ ? 28 : 50;
+        if (!car_) draw_tabs(ui, tab_);
+        rows_.render(ui, {20, top_, 386, 17 * 18 + 1});
+        draw_scroll_rail(ui, 412, top_, 17 * 18 + 1, int(rows_.rows.size()), rows_.scroll.first, 18, 16, 17);
         const CarCatalog::Car* shown = car_;
         if (!shown) shown = highlighted();
         if (shown) draw_panel(app, ui, shown);
@@ -479,6 +487,7 @@ private:
     static constexpr const char* kEvery = "Every car (A to Z)";
     static constexpr int kFindRows = 7; // search, sort, max power, drivetrain, race cars, clear, count heading
     static constexpr const char* kFastest = "Fastest cars";
+    static constexpr const char* kGarage = "Garage";
 
     // ---- GT3-style car select: makers grid -> maker's cars (big 3D car, paint, stats,
     // thumbnail strip rendered from the real 3D models, never the 50x30 disc pictures).
@@ -577,10 +586,30 @@ private:
         const char* label;
         int id; // 0 makers grid, 1 find, 2 fastest, 3 favorites, 4 recent, 5 every car
     };
-    static constexpr Tab kTabs[] = {{"Makers", 0}, {"Find a car", 1}, {"Fastest", 2},
+    static constexpr Tab kTabs[] = {{"Makers", 0}, {"Garage", 6}, {"Find a car", 1}, {"Fastest", 2},
                                     {"Favorites", 3}, {"Recent", 4}, {"Every car", 5}};
+    // The tabs this picker shows: Garage only when the page that opened it offers garage cars.
+    std::vector<Tab> tabs() const {
+        std::vector<Tab> out;
+        for (const Tab& t : kTabs)
+            if (t.id != 6 || o_.garage_chosen) out.push_back(t);
+        return out;
+    }
+    // L2/R2: the tab before or after the current one, wrapping.
+    void step_tab(int by) {
+        const std::vector<Tab> t = tabs();
+        int at = 0;
+        for (int i = 0; i < int(t.size()); ++i)
+            if (t[size_t(i)].id == tab_) at = i;
+        open_tab(t[size_t((at + by + int(t.size())) % int(t.size()))].id);
+    }
     void open_tab(int id) {
         tab_ = id;
+        if (id == 6) {
+            open_list(kGarage);
+            rows_.selected = 0, rows_.scroll.first = 0;
+            return;
+        }
         if (id == 0) {
             mode_ = Mode::Grid;
             return;
@@ -594,7 +623,7 @@ private:
     }
     void draw_tabs(Ui& ui, int active) {
         float x = 20;
-        for (const Tab& t : kTabs) {
+        for (const Tab& t : tabs()) {
             const float w = ui.tab_width(t.label);
             ui.tab(x, 24, 18, t.label, t.id == active, false);
             hits_.add({x, 24, w, 18}, 100, t.id);
@@ -698,8 +727,7 @@ private:
         }
         // L2/R2 cycle the tabs (Makers -> Find -> Fastest -> Favorites -> Recent -> Every car).
         if (m.pressed(PadButton::L2) || m.pressed(PadButton::R2)) {
-            const int next = (tab_ + (m.pressed(PadButton::R2) ? 1 : 5)) % 6;
-            open_tab(next);
+            step_tab(m.pressed(PadButton::R2) ? 1 : -1);
             if (mode_ != Mode::Grid && mode_ != Mode::MakerCars) return;
         }
         if (mode_ == Mode::Grid) {
@@ -958,10 +986,10 @@ private:
     // small picture while it loads), its figures, and estimated performance bars from its own data.
     void draw_panel(App& app, Ui& ui, const CarCatalog::Car* shown) {
         const float panel_x = 438, panel_w = std::max(120.0f, ui.width() - panel_x - 12);
-        ui.fill_round(panel_x, 28, panel_w, 306, 5, colors::kPanel);
+        ui.fill_round(panel_x, top_, panel_w, 306, 5, colors::kPanel);
         preload_neighbors(app);
         const float pic_h = (panel_w - 16) * 0.6f; // the picture's 5:3 shape
-        float y = 36;
+        float y = top_ + 8;
         const int paint = car_ ? std::max(rows_.selected, 0) : shown->label == o_.now.label ? o_.now.paint : recent_paint(shown->label);
         std::vector<std::pair<std::string, int>> neighbors;
         if (!car_)
@@ -1000,7 +1028,7 @@ private:
             const std::vector<CarCatalog::Paint>& p = cars_->paints(car_->label);
             if (rows_.selected < int(p.size()) && (p[size_t(rows_.selected)].rgb != std::array<u8, 3>{} || p[size_t(rows_.selected)].name.rfind("Color ", 0) != 0)) {
                 const auto& rgb = p[size_t(rows_.selected)].rgb;
-                ui.fill_round(panel_x + 8, 28 + 306 - 44, 120, 36, 4, Color{rgb[0], rgb[1], rgb[2]});
+                ui.fill_round(panel_x + 8, top_ + 306 - 44, 120, 36, 4, Color{rgb[0], rgb[1], rgb[2]});
             }
         }
     }
@@ -1243,6 +1271,10 @@ private:
             for (const std::string& label : favorites_)
                 if (const CarCatalog::Car* c = cars_->find(label))
                     if (!o_.allowed || o_.allowed(*c)) list_.push_back(c);
+        } else if (what == kGarage) {
+            garage_at_.clear();
+            for (size_t k = 0; k < o_.garage.size(); ++k)
+                if (const CarCatalog::Car* c = cars_->find(o_.garage[k].label)) list_.push_back(c), garage_at_.push_back(int(k));
         } else if (what == "Recent cars") {
             for (const PickedCar& r : recent_)
                 if (const CarCatalog::Car* c = cars_->find(r.label))
@@ -1282,6 +1314,17 @@ private:
         return v;
     }
     void car_rows() {
+        if (list_title_ == kGarage) {
+            // Garage cars race as built, in their own paint: chosen straight away, no color page.
+            for (size_t i = 0; i < list_.size() && i < garage_at_.size(); ++i) {
+                const CarPickerOptions::GarageCar& g = o_.garage[size_t(garage_at_[i])];
+                const int at = garage_at_[i];
+                rows_.action(list_[i]->name, g.note.empty() ? car_value(list_[i], false) : g.note, "race it as built",
+                             [this, at] { go_ = [this, at] { o_.garage_chosen(at), done_ = true; }; });
+            }
+            if (list_.empty()) rows_.info(o_.garage.empty() ? "No garage cars you may race here" : "No cars here", "");
+            return;
+        }
         for (size_t i = 0; i < list_.size(); ++i) {
             const CarCatalog::Car* c = list_[i];
             const bool twin = (i > 0 && list_[i - 1]->name == c->name) || (i + 1 < list_.size() && list_[i + 1]->name == c->name);
@@ -1381,6 +1424,8 @@ private:
     std::map<std::string, std::vector<const CarCatalog::Car*>> makers_;
     std::vector<MakerInfo> makers_list_;
     int grid_sel_ = 0, grid_first_row_ = 0, tab_ = 0;
+    float top_ = 28; // where the list and the panel start (below the tab bar when it is shown)
+    std::vector<int> garage_at_; // Garage list: each row's place in o_.garage
     int gt3_index_ = 0, gt3_paint_ = 0; // MakerCars: the car in list_, its paint
     gt3r::PointerInput pointer_;
     gt3r::HitList hits_;

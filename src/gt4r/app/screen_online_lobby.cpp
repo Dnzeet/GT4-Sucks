@@ -1784,6 +1784,14 @@ private:
             l.poll();
             return !l.closed() && (!l.active() || l.session().in_lobby());
         };
+        // The Garage tab: the garage's cars the host lets race, chosen as built.
+        const std::vector<int> garage = usable_garage();
+        for (int k : garage) o.garage.push_back({garage_[size_t(k)].choice.label, garage_[size_t(k)].choice.paint, ""});
+        o.garage_chosen = [this, garage](int i) {
+            take_garage(garage[size_t(i)]);
+            announce();
+            remember();
+        };
         app_.push(make_car_picker(app_, cars_, o, [this](const PickedCar& c) {
             take_garage(kDiscCar);
             const bool same = choice_.label == c.label;

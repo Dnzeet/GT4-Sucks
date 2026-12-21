@@ -123,6 +123,16 @@ struct CarPickerOptions {
     // Favorites list and counted as favorites there. The online lobby passes its game's, so the
     // picker's favorites and the host rule's "each player's favorites" are the same cars.
     std::vector<std::string> favorites;
+    // Garage cars (the online lobby's): shown under a Garage tab when garage_chosen is set. Choosing
+    // one calls garage_chosen with its place in `garage` and closes the picker (no color page: a
+    // garage car races in its own paint). `note` is the row's value ("" for the car's HP).
+    struct GarageCar {
+        std::string label;
+        int paint = 0;
+        std::string note;
+    };
+    std::vector<GarageCar> garage;
+    std::function<void(int)> garage_chosen;
     // Called every frame while the picker is shown (the page under it does not run then); false closes it without a choice.
     std::function<bool(App&)> keep_open;
 };
