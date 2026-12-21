@@ -193,11 +193,19 @@ private:
         // Courses with a course file that the disc's lists leave out: Valencia (Tourist Trophy's
         // course; Spec II's arcade list has it commented out). The course travels by label, so a
         // build without this line still races it when the host picks it.
-        static constexpr std::pair<const char*, const char*> kExtraCourses[] = {
-            {"tt_valencia", "Circuit de la Comunitat Valenciana Ricardo Tormo"},
+        // Placed after the course it follows in Spec II's own list (course_define.ad: sarthe, sarthe_old,
+        // tt_valencia), else last; named so a search or the A-Z sort finds it under V.
+        struct Extra {
+            const char *label, *name, *after;
         };
-        for (const auto& [label, name] : kExtraCourses)
-            if (seen.insert(label).second && app.vfs() && app.vfs()->exists(std::string("crs/") + label)) courses.push_back({label, name});
+        static constexpr Extra kExtraCourses[] = {
+            {"tt_valencia", "Valencia (Ricardo Tormo)", "sarthe_old"},
+        };
+        for (const Extra& x : kExtraCourses) {
+            if (!seen.insert(x.label).second || !app.vfs() || !app.vfs()->exists(std::string("crs/") + x.label)) continue;
+            auto at = std::find_if(courses.begin(), courses.end(), [&](const gt3r::LobbyCourse& c) { return c.label == x.after; });
+            courses.insert(at == courses.end() ? at : at + 1, {x.label, x.name});
+        }
         int photos = 0;
         for (const gt3r::LobbyCourse& c : courses) photos += track_.has_photo_file(app, c.label);
         LOG_INFO("Online: %zu courses, %d with a course photo on the disc", courses.size(), photos);
