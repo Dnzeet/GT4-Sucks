@@ -28,7 +28,35 @@
  PadFamily pad_family(SDL_GamepadType type) {
      switch (type) {
      case SDL_GAMEPAD_TYPE_PS3:
-@@ -168,7 +185,13 @@
+@@ -159,6 +176,27 @@
+     }
+ }
+ 
++// The Xbox 360 pad's button in the DualShock 2's place (the chosen style where no input is bound).
++std::string xbox_glyph(PadButton b) {
++    switch (b) {
++    case PadButton::Cross: return g(pf::kXboxA);
++    case PadButton::Circle: return g(pf::kXboxB);
++    case PadButton::Square: return g(pf::kXboxX);
++    case PadButton::Triangle: return g(pf::kXboxY);
++    case PadButton::L1: return g(pf::kLB);
++    case PadButton::R1: return g(pf::kRB);
++    case PadButton::L2: return g(pf::kLT);
++    case PadButton::R2: return g(pf::kRT);
++    case PadButton::Start: return g(pf::kXboxMenu);
++    case PadButton::Select: return g(pf::kXboxView);
++    case PadButton::Left: return g(pf::kXboxDpad[kL]);
++    case PadButton::Up: return g(pf::kXboxDpad[kU]);
++    case PadButton::Right: return g(pf::kXboxDpad[kR]);
++    case PadButton::Down: return g(pf::kXboxDpad[kD]);
++    default: return ps2_glyph(b);
++    }
++}
++
+ PromptTable button_prompts(const InputManager& in, bool touch_controls, bool touch_ui) {
+     enum class Mode { Ps2, Keys, Pad };
+     const bool key = in.keyboard_active(0) && in.last_input_was_key();
+@@ -168,19 +206,25 @@
                        : touch_ui                                       ? Mode::Ps2 // a phone with no controller
                                                                         : Mode::Keys;
      SDL_Gamepad* pad = mode == Mode::Pad ? in.gamepad(0) : nullptr;
@@ -43,7 +71,21 @@
      const PadFamily family = pad ? pad_family(type) : PadFamily::PlayStation;
      const Profile& menu = in.bindings(0, false, mode == Mode::Keys ? BindingSet::Keyboard : BindingSet::Controller);
  
-@@ -190,7 +213,7 @@
+     auto one = [&](PadButton b) -> std::string {
+-        if (mode == Mode::Ps2) return ps2_glyph(b);
++        if (mode == Mode::Ps2) return style == PromptStyle::Xbox ? xbox_glyph(b) : ps2_glyph(b);
+         const InputSource* src = nullptr; // the first input bound to it on the player's own device
+         for (const Binding& bd : menu.bindings)
+             if (bd.target.kind == PadTarget::Kind::Button && bd.target.button == b && bd.source.device.empty()) {
+                 src = &bd.source;
+                 break;
+             }
+-        if (!src) return ps2_glyph(b);
++        if (!src) return style == PromptStyle::Xbox ? xbox_glyph(b) : ps2_glyph(b);
+         std::string s;
+         switch (src->kind) {
+         case InputSource::Kind::Key:
+@@ -190,7 +234,7 @@
          case InputSource::Kind::PadButton:
              if (pad) {
                  const auto sb = SDL_GamepadButton(src->code);
@@ -52,6 +94,15 @@
              }
              break;
          case InputSource::Kind::PadAxis:
+@@ -218,7 +262,7 @@
+     const std::string& left = t.text[size_t(Prompt::Left)];
+     const std::string& right = t.text[size_t(Prompt::Right)];
+     // A d-pad's pair or all four as one glyph, the arrow keys as one; other inputs side by side.
+-    const u32* dpad = family == PadFamily::Xbox ? pf::kXboxDpad : pf::kDpad;
++    const u32* dpad = family == PadFamily::Xbox || (style == PromptStyle::Xbox && mode != Mode::Keys) ? pf::kXboxDpad : pf::kDpad;
+     const bool dpad_ud = up == g(dpad[kU]) && down == g(dpad[kD]), dpad_lr = left == g(dpad[kL]) && right == g(dpad[kR]);
+     const bool keys = up == g(pf::kKeyUp) && down == g(pf::kKeyDown) && left == g(pf::kKeyLeft) && right == g(pf::kKeyRight);
+     t.text[size_t(Prompt::UpDown)] = dpad_ud ? g(dpad[kUD]) : up + down;
 --- a/src/app/button_prompts.h
 +++ b/src/app/button_prompts.h
 @@ -24,6 +24,13 @@
