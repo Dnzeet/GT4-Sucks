@@ -147,20 +147,23 @@ ProgramWalk walk_program(ByteSpan b) {
     return out;
 }
 
-// A driver built into a car's body, drawn as shapes of it at every level, on top of the car file's own driver set, so that two
-// drivers sit in the seat: the PSP cars patch's Ferrari F2007 (car/lod/ferr0005: shapes 18 and 19 at level 0, 25 and 26 at
-// level 1, 30 and 31 at level 2: a seated figure of 157 triangles and its visor of 75), with the Formula Gran Turismo's
-// moving driver set. Those draws are left out, so the driver set's figure alone shows, and the drivers switch turns it off
-// as on any other car. Only where the shapes are what that file has (another car under the label keeps its own).
-struct BodyDriver {
+// Shapes of a car's body that are drawn twice over, left out. The PSP cars patch's Ferrari F2007 (car/lod/ferr0005):
+// - a driver built into its body at every level (shapes 18 and 19 at level 0, 25 and 26 at level 1, 30 and 31 at level 2: a
+//   seated figure of 157 triangles and its visor of 75) on top of the car file's own driver set (the Formula Gran Turismo's
+//   moving one), so that two drivers sat in the seat and the drivers switch left the built-in one;
+// - a still picture of each front rim (shapes 4 and 9, 48 triangles, a 32x32 picture of the spokes) among the front wheels'
+//   brake parts, which are drawn in the wheel's frame without its turn, so the front wheels did not seem to turn (the rear
+//   wheels have none).
+// Only where the shapes are what that file has (another car under the label keeps its own).
+struct LeftOutShapes {
     const char* label;
-    std::array<u32, 6> shapes;
-    std::array<u16, 6> triangles;
+    std::array<u32, 8> shapes;
+    std::array<u16, 8> triangles;
 };
-constexpr BodyDriver kBodyDrivers[] = {{"f2007_07", {18, 19, 25, 26, 30, 31}, {157, 75, 157, 75, 157, 75}}};
+constexpr LeftOutShapes kLeftOutShapes[] = {{"f2007_07", {18, 19, 25, 26, 30, 31, 4, 9}, {157, 75, 157, 75, 157, 75, 48, 48}}};
 
-const BodyDriver* body_driver(const std::string& label, ByteSpan body) {
-    for (const BodyDriver& d : kBodyDrivers) {
+const LeftOutShapes* left_out_shapes(const std::string& label, ByteSpan body) {
+    for (const LeftOutShapes& d : kLeftOutShapes) {
         if (label != d.label) continue;
         const mdls::Header h = mdls::read_header(body);
         for (size_t k = 0; k < d.shapes.size(); ++k) {
@@ -174,7 +177,7 @@ const BodyDriver* body_driver(const std::string& label, ByteSpan body) {
 }
 
 // Replaces the draws of `shapes` (0x04 / 0x05) on every path of model 0's program with no-ops of the same size.
-void drop_draws(Bytes& b, const std::array<u32, 6>& shapes) {
+void drop_draws(Bytes& b, const std::array<u32, 8>& shapes) {
     const mdls::Header h = mdls::read_header(b);
     if (!h.models || h.model_table + 0x1C > b.size()) return;
     const auto rel = [&](size_t at) { return size_t(s64(at) + s64(s16(rd16(b, at)))); };
@@ -559,7 +562,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
         painted = car::apply_paint(body, pat, std::min(opt.paint, car::paint_count(pat) - 1));
         body = painted;
     }
-    if (const BodyDriver* d = body_driver(name, body)) {
+    if (const LeftOutShapes* d = left_out_shapes(name, body)) {
         if (painted.empty()) painted.assign(body.begin(), body.end());
         drop_draws(painted, d->shapes);
         body = painted;
