@@ -19,6 +19,7 @@
 #include "gt4r/formats/model/mdls.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <map>
@@ -144,6 +145,81 @@ ProgramWalk walk_program(ByteSpan b) {
     std::sort(out.switches.begin(), out.switches.end(), [](const ProgramWalk::Switch& x, const ProgramWalk::Switch& y) { return x.at < y.at; });
     out.wheel_face = calls_46 && slot_2;
     return out;
+}
+
+// A driver built into a car's body, drawn as shapes of it at every level, on top of the car file's own driver set, so that two
+// drivers sit in the seat: the PSP cars patch's Ferrari F2007 (car/lod/ferr0005: shapes 18 and 19 at level 0, 25 and 26 at
+// level 1, 30 and 31 at level 2: a seated figure of 157 triangles and its visor of 75), with the Formula Gran Turismo's
+// moving driver set. Those draws are left out, so the driver set's figure alone shows, and the drivers switch turns it off
+// as on any other car. Only where the shapes are what that file has (another car under the label keeps its own).
+struct BodyDriver {
+    const char* label;
+    std::array<u32, 6> shapes;
+    std::array<u16, 6> triangles;
+};
+constexpr BodyDriver kBodyDrivers[] = {{"f2007_07", {18, 19, 25, 26, 30, 31}, {157, 75, 157, 75, 157, 75}}};
+
+const BodyDriver* body_driver(const std::string& label, ByteSpan body) {
+    for (const BodyDriver& d : kBodyDrivers) {
+        if (label != d.label) continue;
+        const mdls::Header h = mdls::read_header(body);
+        for (size_t k = 0; k < d.shapes.size(); ++k) {
+            if (d.shapes[k] >= h.shapes || h.shape_table + 4 * size_t(d.shapes[k]) + 4 > body.size()) return nullptr;
+            const u32 so = rd32(body, h.shape_table + 4 * size_t(d.shapes[k]));
+            if (so + 0x10 > body.size() || rd16(body, so + 14) != d.triangles[k]) return nullptr;
+        }
+        return &d;
+    }
+    return nullptr;
+}
+
+// Replaces the draws of `shapes` (0x04 / 0x05) on every path of model 0's program with no-ops of the same size.
+void drop_draws(Bytes& b, const std::array<u32, 6>& shapes) {
+    const mdls::Header h = mdls::read_header(b);
+    if (!h.models || h.model_table + 0x1C > b.size()) return;
+    const auto rel = [&](size_t at) { return size_t(s64(at) + s64(s16(rd16(b, at)))); };
+    const auto wanted = [&](u32 shape) { return std::find(shapes.begin(), shapes.end(), shape) != shapes.end(); };
+    std::vector<size_t> work{rd32(b, h.model_table + 0x18)};
+    std::set<size_t> seen;
+    while (!work.empty()) {
+        size_t pc = work.back();
+        work.pop_back();
+        while (pc && pc < b.size() && seen.insert(pc).second) {
+            const u8 op = b[pc];
+            const size_t a = pc + 1;
+            if (op == 0x00) break;
+            if (op == 0x06 || op == 0x4D) {
+                if (a + 3 > b.size()) break;
+                const u32 n = b[a + 2];
+                for (u32 k = 0; k < n && a + 5 + 2 * k <= b.size(); ++k) work.push_back(rel(a + 3 + 2 * k));
+                pc = a + 3 + 2 * size_t(n);
+            } else if (op == 0x07) {
+                if (a + 17 > b.size()) break;
+                const u32 n = b[a + 16];
+                for (u32 k = 0; k < n && a + 19 + 2 * size_t(k) <= b.size(); ++k) work.push_back(rel(a + 17 + 2 * size_t(k)));
+                if (n) break;
+                pc = a + 17;
+            } else if (op == 0x08) {
+                if (a >= b.size()) break;
+                pc = mdls::jump8_target(a, b[a]);
+            } else if (op == 0x09) {
+                if (a + 2 > b.size()) break;
+                pc = rel(a);
+            } else if (op == 0x0A) {
+                if (a >= b.size()) break;
+                const size_t skip = a + 1 + 12 * size_t(b[a]);
+                if (skip + 2 > b.size()) break;
+                work.push_back(rel(skip));
+                pc = skip + 2;
+            } else {
+                const int k = mdls::command_operand_bytes(op);
+                if (k < 0 || a + size_t(k) > b.size()) break;
+                if ((op == 0x04 && wanted(b[a])) || (op == 0x05 && wanted(rd16(b, a))))
+                    std::fill(b.begin() + ptrdiff_t(pc), b.begin() + ptrdiff_t(a) + k, u8(0x01));
+                pc = a + size_t(k);
+            }
+        }
+    }
 }
 
 // The body's level of detail switch (0x07: centre, size, levels): the first one at the program's top level, outside
@@ -481,6 +557,11 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
     ByteSpan body = file.subspan(c.body);
     if (car::paint_count(pat)) {
         painted = car::apply_paint(body, pat, std::min(opt.paint, car::paint_count(pat) - 1));
+        body = painted;
+    }
+    if (const BodyDriver* d = body_driver(name, body)) {
+        if (painted.empty()) painted.assign(body.begin(), body.end());
+        drop_draws(painted, d->shapes);
         body = painted;
     }
     const u32 body_models = mdls::read_header(body).models;
