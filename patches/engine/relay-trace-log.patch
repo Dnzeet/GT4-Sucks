@@ -1,5 +1,5 @@
 diff --git a/src/net/session.cpp b/src/net/session.cpp
-index ae70da6..bcd1e63 100644
+index ae70da6..e1fb112 100644
 --- a/src/net/session.cpp
 +++ b/src/net/session.cpp
 @@ -297,6 +297,7 @@ bool Session::join_code(const std::string& server, const std::string& code, cons
@@ -26,9 +26,14 @@ index ae70da6..bcd1e63 100644
          if (what == Rv::Register || what == Rv::Keepalive || what == Rv::Lookup) server_sent_ = 0;
          if (what == Rv::Reserve) reserve_sent_ = 0;
          if (what == Rv::Bind)
-@@ -1002,6 +1005,19 @@ void Session::server_failed(const std::string& why) {
+@@ -1001,7 +1004,24 @@ void Session::server_failed(const std::string& why) {
+     push(std::move(e));
  }
  
++void Session::note_send_failure() {
++    if (++rv_send_failures_ <= 5) LOG_WARN("Online: relay: a request to %s could not be sent", server_.to_string().c_str());
++}
++
  void Session::server_tick(double t) {
 +    if (host_ && registered_) { // (ours) the relay trace
 +        const double gap = rv_last_tick_ > 0 ? t - rv_last_tick_ : 0;
@@ -46,7 +51,7 @@ index ae70da6..bcd1e63 100644
      if (!server_.valid() || !sock_.is_open()) return;
      auto fail = [&](const std::string& why) { server_failed(why); };
      if (host_) {
-@@ -1022,6 +1038,7 @@ void Session::server_tick(double t) {
+@@ -1022,6 +1042,7 @@ void Session::server_tick(double t) {
              put_u64(w, token_);
              send_server(w);
              server_sent_ = t;
@@ -55,7 +60,7 @@ index ae70da6..bcd1e63 100644
          if (registered_ && wait_.waiting) { // the race waits for its link slots
              int need = relay_links_needed();
 diff --git a/src/net/session.h b/src/net/session.h
-index 2f89da2..d5b2aa1 100644
+index 2f89da2..e4da1ca 100644
 --- a/src/net/session.h
 +++ b/src/net/session.h
 @@ -316,8 +316,10 @@ private:
@@ -63,9 +68,9 @@ index 2f89da2..d5b2aa1 100644
          if (tag_) put_game_tag(w, *tag_);
          rv_pad(w);
 -        sock_.send_to(server_, w.data);
-+        if (!sock_.send_to(server_, w.data) && ++rv_send_failures_ <= 5) // (ours: the relay trace)
-+            LOG_WARN("Online: relay: a request to %s could not be sent", server_.to_string().c_str());
++        if (!sock_.send_to(server_, w.data)) note_send_failure(); // (ours: the relay trace)
      }
++    void note_send_failure();
 +    int rv_send_failures_ = 0;
      void server_failed(const std::string& why);
      void bind(u64 key, u64 token, u8 a, u8 b);
