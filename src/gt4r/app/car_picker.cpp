@@ -489,6 +489,7 @@ private:
     static constexpr const char* kEvery = "Every car (A to Z)";
     static constexpr int kFindRows = 7; // search, sort, max power, drivetrain, race cars, clear, count heading
     static constexpr const char* kFastest = "Fastest cars";
+    static constexpr const char* kRally = "Rally cars";
     static constexpr const char* kGarage = "Garage";
 
     // ---- GT3-style car select: makers grid -> maker's cars (big 3D car, paint, stats,
@@ -677,10 +678,10 @@ private:
     // Tabs over the GT3 screens: the old lists stay one press away, nothing is lost.
     struct Tab {
         const char* label;
-        int id; // 0 makers grid, 1 find, 2 fastest, 3 favorites, 4 recent, 5 every car
+        int id; // 0 makers grid, 1 find, 2 fastest, 3 favorites, 4 recent, 5 every car, 6 garage, 7 rally
     };
     static constexpr Tab kTabs[] = {{"Makers", 0}, {"Garage", 6}, {"Find a car", 1}, {"Fastest", 2},
-                                    {"Favorites", 3}, {"Recent", 4}, {"Every car", 5}};
+                                    {"Rally", 7}, {"Favorites", 3}, {"Recent", 4}, {"Every car", 5}};
     // The tabs this picker shows: Garage only when the page that opened it offers garage cars.
     std::vector<Tab> tabs() const {
         std::vector<Tab> out;
@@ -711,7 +712,7 @@ private:
             mode_ = Mode::Find, list_title_ = "Find a car", refresh_find(), rows_.selected = 0, rows_.scroll.first = 0;
             return;
         }
-        open_list(id == 2 ? kFastest : id == 3 ? "Favorites" : id == 4 ? "Recent cars" : kEvery);
+        open_list(id == 2 ? kFastest : id == 7 ? kRally : id == 3 ? "Favorites" : id == 4 ? "Recent cars" : kEvery);
         rows_.selected = 0, rows_.scroll.first = 0;
     }
     void draw_tabs(Ui& ui, int active) {
@@ -1366,6 +1367,17 @@ private:
         if (what == kFastest) {
             list_ = allowed_;
             sort_by_speed(list_, true);
+        } else if (what == kRally) {
+            // The disc marks no car as a rally car: its name or label says so (Rally Car, WRC, Pikes Peak).
+            const auto rally = [](const CarCatalog::Car* c) {
+                std::string t = c->name + " " + c->label;
+                for (char& ch : t) ch = char(std::tolower((unsigned char)ch));
+                return t.find("rally") != std::string::npos || t.find("wrc") != std::string::npos ||
+                       t.find("pikes") != std::string::npos;
+            };
+            for (const CarCatalog::Car* c : allowed_)
+                if (rally(c)) list_.push_back(c);
+            std::sort(list_.begin(), list_.end(), car_name_less);
         } else if (what == kEvery) {
             list_ = allowed_;
             std::sort(list_.begin(), list_.end(), car_name_less);
