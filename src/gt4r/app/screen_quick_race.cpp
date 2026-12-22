@@ -28,7 +28,6 @@
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_picker.h"
-#include "gt4r/app/mod_courses.h"
 #include "gt4r/app/page.h"
 #include "gt4r/app/race_common.h"
 #include "gt4r/app/text_field.h"
@@ -719,6 +718,7 @@ private:
             s.menus = rt.get(), s.sequence = "single_race";
             custom_.place = std::min(custom_.place, n);
             s.grid_slots = custom_.grid_slots();
+            s.quick_race = true;
             LOG_INFO("Quick race: custom race at %s, %d laps, %s and %d opponents, the player %d", q.course.c_str(), q.laps, q.car.c_str(), n, s.grid_slots[0] + 1);
             std::unique_ptr<Screen> race = make_race_screen(app, s);
             race_menus_ = std::move(rt);
@@ -798,7 +798,6 @@ private:
         g.major_menu_project = "arcade", g.next_sequence = "single_race", g.next_menu_project = "arcade";
         // The field: the course's most cars, two for an open car of model type 2 (the open-top option's page is not asked).
         int max_entry = int(call(vm, "main::menu::MCourseData::GetMaxCarNum", {Value::string(e.course)}).as_float());
-        if (mod_courses_.count(e.course)) max_entry = field_size(e.course); // (a mod's course: its file's field)
         if (call(vm, "main::menu::MCarData::GetOpenModelType", {Value::string(car_.label)}).as_float() == 2 && max_entry > 2) max_entry = 2;
         q.max_entry = std::max(1, max_entry);
         call(vm, "ArcadeProject::GameRoot::set_enemy_cars", {Value::string(e.course)});
@@ -881,6 +880,7 @@ private:
             RaceStart s;
             s.course = q.course, s.car = q.car, s.paint = q.paint, s.cars = std::max(1, q.max_entry), s.laps = q.laps > 0 ? q.laps : 3;
             s.menus = rt.get(), s.sequence = sequence;
+            s.quick_race = true;
             LOG_INFO("Quick race: %s (%s) at %s with %s, paint %d, %d cars", e.name.c_str(), sequence.c_str(), q.course.c_str(), q.car.c_str(), q.paint, s.cars);
             std::unique_ptr<Screen> race = make_race_screen(app, s);
             race_menus_ = std::move(rt); // (they outlive the race screen: it runs its menus on them)
@@ -969,7 +969,6 @@ private:
     std::vector<CustomRace> saved_;
     std::vector<std::string> course_list_;
     std::map<std::string, int> fields_;
-    std::set<std::string> mod_courses_; // the mods' own courses in the lists (mod_courses.h)
     int fill_level_ = 0;
     // Prologue's arcade: the cars' own races, the dirt courses.
     bool prologue_ = false;

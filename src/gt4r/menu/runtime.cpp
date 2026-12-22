@@ -1049,7 +1049,7 @@ void Runtime::update() {
     step_frame_objects();
     if (!transition_defers_focus(vm_->attribute(render_context_, "transition"))) queue_focus_events();
     pump();
-    if (autosave_due_ && running_.empty() && events_.empty()) {
+    if (autosave_due_ && !suspend_exit_ && running_.empty() && events_.empty()) {
         autosave_due_ = false;
         // (A script may set an option with no apply or save of it: Spec II's settings page, whose choices would be lost if
         // the game were closed from the map after it.)
