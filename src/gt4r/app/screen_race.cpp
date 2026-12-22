@@ -5579,11 +5579,16 @@ public:
     void update(App& app, double dt) override {
         net::relay_directory().poll();
         net::Lobby& public_lobby = net::lobby();
-        if (public_lobby.host() && public_lobby.session().via_server() && app.disc()) {
+        // (a private lobby stays off the list while it races too: the lobby's setting, kept in the config)
+        const bool listed_private = app.config().get("online", "lobby_private").value_or("0") != "0";
+        if (listed_private && public_lobby.host()) net::relay_directory().withdraw();
+        if (public_lobby.host() && !listed_private && public_lobby.session().via_server() && app.disc()) {
             net::DirectoryLobby listing;
             listing.relay = public_lobby.session().server_text();
             listing.code = public_lobby.session().code();
-            listing.name = public_lobby.name(0);
+            // (the lobby's own name, as the lobby page lists it; none: the host's)
+            const std::string& own = public_lobby.host_member().lobby_name;
+            listing.name = own.empty() ? public_lobby.name(0) + "'s lobby" : own;
             listing.disc = net::online_disc(app.disc()->info()).value_or(gt3r::net::OnlineDisc{}).id;
             listing.track = public_lobby.host_member().course;
             listing.track_name = course_title(app, listing.track);
