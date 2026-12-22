@@ -1971,7 +1971,9 @@ private:
     void publish_directory() {
         net::Lobby& l = net::lobby();
         if (!l.host() || lobby_private_ || !l.session().via_server() || l.session().code().empty() || !app_.disc()) {
-            if (directory_published_) net::relay_directory().withdraw(), directory_published_ = false;
+            // (whoever published it: the race's own listing too, left from a race run in this lobby)
+            if (l.host()) net::relay_directory().withdraw();
+            directory_published_ = false;
             return;
         }
         net::DirectoryLobby listing;
