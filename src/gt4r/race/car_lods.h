@@ -15,7 +15,7 @@ struct BodyLods {
     float centre[3] = {0, 0, 0};
     float size = 0;
     int levels = 0; // the switch's n
-    bool wheel_face = false; // the program calls callback 46: its far level draws the wheels as shapes of its own
+    bool wheel_face = false; // the program calls callback 46 and draws with its picture: its far level draws the wheels as shapes of its own
     struct Level {
         int index = 0;
         int triangles = 0;                // the body's shapes there (its wheels' callbacks left out)

@@ -77,7 +77,9 @@ mdls::Scene body_scene(bool brake, int lamp_level, int spoiler = 0) {
 }
 
 // What model 0's draw program reaches: every level switch (0x07) with the stack's depth there, in address order, and
-// whether it calls callback 46 (0x59 46 or a 0x06 on it: the far level's wheels drawn as shapes of the body).
+// whether it calls callback 46 (0x59 46 or a 0x06 on it) and draws with the picture it binds (outside slot 2, 0x50 / 0x51 2):
+// the far level's wheels drawn as shapes of the body. Some cars made since call 46 and draw no wheels there (the PSP cars
+// patch's Enzo, Corvette ZR1 and F2007: their far level is a copy of the middle one's body): theirs are drawn as the others'.
 struct ProgramWalk {
     struct Switch : BodyLods::Switch {
         int depth = 0;
@@ -87,6 +89,7 @@ struct ProgramWalk {
 };
 ProgramWalk walk_program(ByteSpan b) {
     ProgramWalk out;
+    bool calls_46 = false, slot_2 = false;
     const mdls::Header h = mdls::read_header(b);
     if (!h.models || h.model_table + 0x1C > b.size()) return out;
     std::vector<std::pair<size_t, int>> work{{rd32(b, h.model_table + 0x18), 0}};
@@ -102,7 +105,7 @@ ProgramWalk walk_program(ByteSpan b) {
             if (op == 0x06 || op == 0x4D) {
                 if (a + 3 > b.size()) break;
                 const u32 n = b[a + 2];
-                if (op == 0x06 && rd16(b, a) == 46) out.wheel_face = true;
+                if (op == 0x06 && rd16(b, a) == 46) calls_46 = true;
                 for (u32 k = 0; k < n && a + 5 + 2 * k <= b.size(); ++k) work.push_back({rel(a + 3 + 2 * k), depth});
                 pc = a + 3 + 2 * size_t(n);
             } else if (op == 0x07) {
@@ -131,13 +134,15 @@ ProgramWalk walk_program(ByteSpan b) {
             } else {
                 const int k = mdls::command_operand_bytes(op);
                 if (k < 0) break;
-                if (op == 0x59 && a < b.size() && b[a] == 46) out.wheel_face = true;
+                if (op == 0x59 && a < b.size() && b[a] == 46) calls_46 = true;
+                if ((op == 0x50 && a < b.size() && b[a] == 2) || (op == 0x51 && a + 2 <= b.size() && rd16(b, a) == 2)) slot_2 = true;
                 depth += op == 0x0C ? 1 : op == 0x0D ? -1 : 0;
                 pc = a + size_t(k);
             }
         }
     }
     std::sort(out.switches.begin(), out.switches.end(), [](const ProgramWalk::Switch& x, const ProgramWalk::Switch& y) { return x.at < y.at; });
+    out.wheel_face = calls_46 && slot_2;
     return out;
 }
 
