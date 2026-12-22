@@ -383,15 +383,6 @@ private:
                 cat.events.push_back(events_.size());
                 events_.push_back(std::move(q));
             }
-            // Then the mods' other courses (courses/<label>.ini), their field from the file (the menus' scripts know
-            // only the disc's courses).
-            for (const ModCourse& c : mod_courses(*app.vfs(), seen)) {
-                QuickEvent q;
-                q.kind = Kind::Arcade, q.id = "arcade:" + c.label, q.course = c.label, q.name = q.course_name = c.name;
-                fields_[c.label] = c.cars, mod_courses_.insert(c.label);
-                cat.events.push_back(events_.size());
-                events_.push_back(std::move(q));
-            }
             if (!cat.events.empty()) categories_.push_back(std::move(cat));
         }
         LOG_INFO("Quick race: %zu events in %zu lists", events_.size(), categories_.size());
