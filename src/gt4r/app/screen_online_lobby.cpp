@@ -2011,8 +2011,9 @@ private:
             app_.push(make_race_screen(app_, start));
             begin_race();
         } catch (const std::exception& e) {
-            status(std::string("The race could not be started: ") + e.what(), true);
             LOG_WARN("Online: the race: %s", e.what());
+            back_from_race(); // (the lobby services its session again)
+            status(std::string("The race could not be started: ") + e.what(), true);
         }
     }
 

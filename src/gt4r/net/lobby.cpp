@@ -628,11 +628,13 @@ std::string Lobby::waiting_for() {
 std::optional<OnlineRace> Lobby::take_race() {
     if (!race_) return std::nullopt;
     racing_ = true;
+    LOG_INFO("Online: lobby: the race taken (the race's screen services the session until it ends)");
     next_round_ = u16(round() + 1);
     return std::exchange(race_, std::nullopt);
 }
 
 void Lobby::end_race() {
+    LOG_INFO("Online: lobby: back from the race (session %s)", session_.active() ? "open" : "closed");
     racing_ = false, loading_ = false;
     wanted_.reset(), race_.reset();
     if (!session_.active()) {
