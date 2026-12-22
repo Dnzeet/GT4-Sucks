@@ -1633,42 +1633,9 @@ void CarVisual::add_items(std::vector<render::DrawItem>& items, const CarState& 
         it.far_whole = true;
         items.push_back(it);
     }
-    // The driver (in the car's frame), before the body and its glass.
-    if (!still_.empty() && driver_shows(s, eye, view))
-        for (const std::unique_ptr<DriverFigure>& d : still_) d->add_items(items, body);
-    if (const render::GpuModel* m = body_[s.brake_lamps && body_[1] ? 1 : 0].get()) {
-        render::DrawItem it{m, body, lod};
-        it.far_whole = true;
-        // Every pass in model order, as the car's program draws (a part drawn after a decal covers it), and the opaque ones'
-        // depth first (the cars are drawn far to near: what the nearer ones hide is not shaded). Not a mod's body of its own:
-        // its file lists its parts in any order, so its see-through ones are drawn after the solid ones.
-        it.model_order = it.depth_prepass = !own_body_;
-        items.push_back(it);
-        // (The shapes the body's script moves: a pace car's light bar; the 1886 Benz's flywheel and belts.)
-        if (moving_) {
-            const size_t b = s.brake_lamps && !own_body_ ? 1 : 0;
-            const render::GpuModel* band = motion && motion->band[b] ? motion->band[b].get() : moving_->band[b].gpu.get();
-            if (band && band->valid()) {
-                render::DrawItem it{band, body, lod};
-                it.far_whole = true;
-                it.model_order = it.depth_prepass = !own_body_;
-                items.push_back(it);
-            }
-            const std::vector<Mat4>& turns = motion ? motion->turns : moving_->still_turns;
-            for (size_t k = 0; k < moving_->parts.size() && k < turns.size(); ++k)
-                if (const render::GpuModel* part = moving_->parts[k].gpu[b].get(); part && part->valid()) {
-                    render::DrawItem it{part, body * turns[k], lod};
-                    it.far_whole = true;
-                    it.model_order = it.depth_prepass = true;
-                    items.push_back(it);
-                }
-        }
-    }
-    if (!link_parts_.empty()) {
-        const std::vector<Mat4> frames = link_frames(s, spec_, links_);
-        for (size_t k = 0; k < link_parts_.size() && k < frames.size(); ++k)
-            if (link_parts_[k]) items.push_back({link_parts_[k].get(), body * frames[k], part_lod});
-    }
+    // The brakes, tires and wheels first, as the car's program draws them (its wheel constructs, callbacks 11-18 and
+    // 36-39, come before the body's shapes), so the body's lenses and glass, drawn without depth, blend over them.
+    // Drawn after, a tire behind a lamp without a housing (the PSP cars patch's Corvette ZR1) showed through the lens.
     for (int w = 0; w < 4; ++w) {
         // The brake parts in the wheel's frame; the tire and the wheel turned and scaled in it, with
         // their turning pictures when the wheel turns fast enough.
@@ -1727,6 +1694,42 @@ void CarVisual::add_items(std::vector<render::DrawItem>& items, const CarState& 
             continue;
         }
         if (wheel) items.push_back({wheel, m, std::min(lod, kWheelLevels - 1)});
+    }
+    // The driver (in the car's frame), before the body and its glass.
+    if (!still_.empty() && driver_shows(s, eye, view))
+        for (const std::unique_ptr<DriverFigure>& d : still_) d->add_items(items, body);
+    if (const render::GpuModel* m = body_[s.brake_lamps && body_[1] ? 1 : 0].get()) {
+        render::DrawItem it{m, body, lod};
+        it.far_whole = true;
+        // Every pass in model order, as the car's program draws (a part drawn after a decal covers it), and the opaque ones'
+        // depth first (the cars are drawn far to near: what the nearer ones hide is not shaded). Not a mod's body of its own:
+        // its file lists its parts in any order, so its see-through ones are drawn after the solid ones.
+        it.model_order = it.depth_prepass = !own_body_;
+        items.push_back(it);
+        // (The shapes the body's script moves: a pace car's light bar; the 1886 Benz's flywheel and belts.)
+        if (moving_) {
+            const size_t b = s.brake_lamps && !own_body_ ? 1 : 0;
+            const render::GpuModel* band = motion && motion->band[b] ? motion->band[b].get() : moving_->band[b].gpu.get();
+            if (band && band->valid()) {
+                render::DrawItem it{band, body, lod};
+                it.far_whole = true;
+                it.model_order = it.depth_prepass = !own_body_;
+                items.push_back(it);
+            }
+            const std::vector<Mat4>& turns = motion ? motion->turns : moving_->still_turns;
+            for (size_t k = 0; k < moving_->parts.size() && k < turns.size(); ++k)
+                if (const render::GpuModel* part = moving_->parts[k].gpu[b].get(); part && part->valid()) {
+                    render::DrawItem it{part, body * turns[k], lod};
+                    it.far_whole = true;
+                    it.model_order = it.depth_prepass = true;
+                    items.push_back(it);
+                }
+        }
+    }
+    if (!link_parts_.empty()) {
+        const std::vector<Mat4> frames = link_frames(s, spec_, links_);
+        for (size_t k = 0; k < link_parts_.size() && k < frames.size(); ++k)
+            if (link_parts_[k]) items.push_back({link_parts_[k].get(), body * frames[k], part_lod});
     }
 }
 
