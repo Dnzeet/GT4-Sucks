@@ -94,6 +94,7 @@ struct ShowroomFigures {
     s16 power_rpm = 0, torque_rpm = 0;
     F evaluation;  // P +0xFE0 (0x364F00)
     F mass;        // P +0x48, kg
+    F top_speed;   // P +0xFD8, m/s: the converter's estimated top speed
     s16 weight = 0; // P +0x1048, kg (0x364FA8): the spec's weight by its percentage, with the ballast
 };
 

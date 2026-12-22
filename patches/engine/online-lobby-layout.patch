@@ -1,0 +1,90 @@
+diff --git a/src/app/online_lobby.cpp b/src/app/online_lobby.cpp
+index e2fe063..ba1562c 100644
+--- a/src/app/online_lobby.cpp
++++ b/src/app/online_lobby.cpp
+@@ -18,7 +18,7 @@ namespace gt3r {
+ 
+ namespace {
+ 
+-constexpr int kRosterVisible = 8;
++constexpr int kRosterVisible = 6; // (more scroll: the course and car cards take the room below)
+ constexpr float kRosterRowH = 14;
+ constexpr UiRect kRosterView{30, 60, 289, kRosterVisible * kRosterRowH};
+ 
+@@ -237,8 +237,7 @@ void OnlineLobby::lobby_render(Ui& ui) {
+     if (page_ != kPageStart && modal_open()) modal_render(ui);
+     if (discord_) render_discord_prompt(ui);
+     render_overlay(ui);
+-    if (!status_.empty())
+-        ui.text_center(Ui::kHeight - 32, Ui::clip(status_, Ui::kWidth - 40), status_bad_ ? colors::kBad : colors::kGood);
++    if (!status_.empty()) message_box(ui, status_, status_bad_ ? colors::kBad : colors::kGood);
+ }
+ 
+ bool OnlineLobby::lobby_clickable(float x, float y) const {
+@@ -994,6 +993,15 @@ void OnlineLobby::render_roster(Ui& ui, const net::Session& ns) {
+     }
+ }
+ 
++// A message on its own dark box just above the footer, so it reads over the panels behind it.
++void OnlineLobby::message_box(Ui& ui, const std::string& text, Color color) {
++    const std::string shown = Ui::clip(text, Ui::kWidth - 60);
++    const float w = Ui::text_width(shown) + 20, x = (Ui::kWidth - w) / 2, y = Ui::kHeight - 36;
++    ui.fill_round(x, y, w, 16, 4, Color{10, 14, 22, 240});
++    ui.frame_round(x, y, w, 16, 4, 1, color);
++    ui.text_center(y + 4, shown, color);
++}
++
+ void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
+     std::string head = ns.via_server() ? (ns.is_host() ? "Hosting" : "Joined")
+                        : ns.is_host() ? "Hosting - port " + std::to_string(ns.port())
+@@ -1059,11 +1067,11 @@ void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
+         return SDL_FRect{rect.x + 4, rect.y + 17, rect.w - 8, rect.h - 32};
+     };
+     if (!course.empty()) {
+-        const SDL_FRect still = preview_card({28, 193, 130, 81}, "COURSE", course, row_of(Slot::Course), host, kBlue);
++        const SDL_FRect still = preview_card({28, 166, 130, 88}, "COURSE", course, row_of(Slot::Course), host, kBlue);
+         draw_course_card(ui, course_id, still);
+     }
+     if (const std::string car = car_card_name(); !car.empty() && !layout.car.empty()) {
+-        const SDL_FRect view = preview_card({164, 193, 148, 81}, "YOUR CAR", car, row_of(Slot::Car, layout.car.front()), !ready, kRed);
++        const SDL_FRect view = preview_card({164, 166, 148, 88}, "YOUR CAR", car, row_of(Slot::Car, layout.car.front()), !ready, kRed);
+         draw_car_card(ui, view);
+     }
+ 
+@@ -1079,7 +1087,7 @@ void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
+         LobbyRowLook look{&kBlue};
+         switch (slot) {
+         case Slot::Grid:
+-            y = 287 + row_height * float(grid_k++), left = 26, right = 312, vx = 153;
++            y = 259 + row_height * float(grid_k++), left = 26, right = 312, vx = 153; // (three rows inside the grid's panel)
+             look.button = &kBlue, look.stepper = true;
+             break;
+         case Slot::Car: y = personal_y + row_height * float(car_k++), look.tint = &kRed; break;
+@@ -1147,9 +1155,12 @@ void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
+     else if (!warning.empty() && detail.empty()) detail = warning, detail_color = colors::kBad;
+     if (sel_ == 0 && roster_rows(*this) > kRosterVisible && detail.empty())
+         detail = "{Left/Right}: scroll grid   {L1}/{R1}: jump ten rows";
+-    if (!overlay_busy() && !detail.empty()) ui.text_center(316, Ui::clip(detail, 600), detail_color);
+-    footer_actions(ui, "{Up/Down}: choose   {Left/Right}: change   {Cross}: confirm", {{"{Triangle}: leave", kFootLeave}}, hits_,
+-                   kHitFooter, pointer_);
++    // The chosen row's help goes in the footer bar; a warning on its own box above it (a status message, drawn
++    // after, takes that place while it shows).
++    const bool warn = !overlay_busy() && !detail.empty() && (detail_color.r != colors::kDim.r || detail_color.g != colors::kDim.g || detail_color.b != colors::kDim.b);
++    if (warn && status_.empty()) message_box(ui, detail, detail_color);
++    const std::string help = !overlay_busy() && !detail.empty() && !warn ? detail : "{Up/Down}: choose   {Left/Right}: change   {Cross}: confirm";
++    footer_actions(ui, Ui::clip(help, 470), {{"{Triangle}: leave", kFootLeave}}, hits_, kHitFooter, pointer_);
+     ui.fill(0, ui.height() - 16, ui.width(), 1, kLobbyBorder);
+ }
+ 
+diff --git a/src/app/online_lobby.h b/src/app/online_lobby.h
+index 38ce277..ff15c05 100644
+--- a/src/app/online_lobby.h
++++ b/src/app/online_lobby.h
+@@ -323,6 +323,7 @@ private:
+     void lobby_action(int row, int h, bool cross);
+     void render_roster(Ui& ui, const net::Session& ns);
+     void render_lobby(Ui& ui, const net::Session& ns);
++    void message_box(Ui& ui, const std::string& text, Color color);
+ 
+     int sel_ = 0;
+     int start_row_ = kCreate; // the row the session was started from

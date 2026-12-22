@@ -77,6 +77,7 @@ std::string ModCarBody::key() const {
             k += t;
         }
     }
+    if (no_driver) k += "|nd";
     if (wing) {
         char t[64];
         std::snprintf(t, sizeof t, "|wg %.4g %.4g %.4g %.4g", double(wing->pos[0]), double(wing->pos[1]), double(wing->pos[2]), double(wing->width));
@@ -160,7 +161,8 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             else out.fit = f;
         }
     }
-    if (!out.glb && !out.fit && out.exhausts.empty() && out.exhaust_overrides.empty() && !out.adjust) return std::nullopt;
+    out.no_driver = !d->driver; // (with the body car's own model too)
+    if (!out.glb && !out.fit && !out.no_driver && out.exhausts.empty() && out.exhaust_overrides.empty() && !out.adjust) return std::nullopt;
     return out;
 }
 

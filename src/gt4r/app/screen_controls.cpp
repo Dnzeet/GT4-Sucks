@@ -252,6 +252,11 @@ private:
             devices.emplace_back(in.device_filter(p), in.device_filter(p) + " (not connected)");
         devices.emplace_back(gt3r::InputManager::kKeyboardOnly, "Keyboard only");
         rows_.pick("Controller", devices, in.device_filter(p), [&in, p](const std::string& v) { in.set_device_filter(p, v); });
+        // The hints' button icons, for every player: as the controller reports itself, or always
+        // PlayStation's / Xbox's (a pad SDL takes for another make shows the wrong ones).
+        rows_.pick("Button icons", {{"auto", "Automatic (as the controller reports)"}, {"playstation", "PlayStation"}, {"xbox", "Xbox 360"}},
+                   app.config().get("controls", "button_icons").value_or("auto"),
+                   [&app](const std::string& v) { app.config().set("controls", "button_icons", v); });
         const bool wheel = in.wheel_steering(p);
         if (!wheel) {
             std::vector<std::pair<std::string, std::string>> layouts{{"modern", "Modern"}, {"gt3", "Gran Turismo 4 original"}};

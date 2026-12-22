@@ -161,9 +161,19 @@ Without a path the app asks for the image (or drop it on the window); it remembe
 Tests: `build/gt4r_tests` runs without a disc; set `GT4R_DISC` to one or more images
 (separated by `;`) to also run the tests that read game data.
 
+## Modding
+
+Mods add to the game without touching your disc image: new cars (from a donor car of the disc, with a stretched body
+or a .glb model of your own), makers with their own dealers, wheels for GT Auto, courses built from the disc's courses
+or made in Blender, Gran Turismo mode events, and texture packs, PCSX2's included. Install one from **Settings → Mods**
+with a .zip, or put its folder in `mods/` in the data folder; mod cars are sent to the other players in an online lobby
+when they have the donor. [docs/MODDING.md](docs/MODDING.md) explains how to make each kind of mod, every key of the
+files, and the tools that check them.
+
 ## Documents
 
 - [docs/PLAYING.md](docs/PLAYING.md): starting, controls, what works, known problems
+- [docs/MODDING.md](docs/MODDING.md): making mods: cars, makers, wheels, courses, events, texture packs
 - [docs/RELEASE_NOTES.md](docs/RELEASE_NOTES.md): what this release has
 - [docs/BUILDING.md](docs/BUILDING.md): building on each platform
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): how this sits on the shared engine

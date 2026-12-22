@@ -868,6 +868,13 @@ SDL_AppResult App::iterate() {
     if (xr_) SDL_SetRenderTarget(renderer_, xr_->canvas()); // (the frame goes into the headset's canvas)
 #endif
     layout_ui(game, game && screens_.back()->view_fills_narrow());
+    {
+        // The Controls page's "Button icons" ([controls] button_icons; patches/engine/button-prompt-style.patch).
+        const std::string icons = config_.get("controls", "button_icons").value_or("auto");
+        gt3r::set_prompt_style(icons == "playstation" ? gt3r::PromptStyle::PlayStation
+                               : icons == "xbox"      ? gt3r::PromptStyle::Xbox
+                                                      : gt3r::PromptStyle::Auto);
+    }
     Ui::set_prompts(gt3r::button_prompts(*input_, touch_ui_ && touch_.controls().visible(), touch_ui_)); // "{Cross}" in the hints
     begin_gamma_frame();
     ui_->clear();

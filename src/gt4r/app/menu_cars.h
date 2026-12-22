@@ -38,6 +38,10 @@ public:
     void end_frame();
     // Draws a car face (PageDrawer::draw_live): `at` its rectangle in the page, `dst` on the screen.
     void draw(const menu::LiveWidget& face, menu::Project* project, const std::string& page, const menu::Rect& at, const SDL_FRect& dst, float opacity);
+    // Asks for a car's showroom model in a paint without drawing it (the car picker's 3D preview and
+    // its neighbours, car_preview3d.h): built on a worker as a face's car is, kept with the last few
+    // asked for. True when it is built and uploaded, ready to draw. Call between begin/end_frame.
+    bool preload(const std::string& code, int color) { return view_ && car(code, color, "", "") != nullptr; }
     size_t shown() const { return faces_.size(); }
     // The faces' views and the drawing targets let go (another screen covers the menus, so end_frame does not run); the
     // cars stay built, and the next draw makes the targets again.

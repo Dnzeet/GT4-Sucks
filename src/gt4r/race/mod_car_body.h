@@ -44,6 +44,7 @@ struct ModCarBody {
     gt3r::race::ModLamps lamps; // [lamps]: the body of its own's lamp glows (race/car_lamp_list.h)
     std::vector<ExhaustSpec> exhausts;            // [model] exhaust: exhaust ends in glTF frame
     std::optional<WingSpec> wing;                 // [model] wing: fitted wing mount and width in glTF frame
+    bool no_driver = false;                       // [model] driver = no: the driver figure left out
     std::vector<gt3r::GlbMaterialSettings> materials; // [material.<name>]: its materials' lighting and reflections
     std::optional<gt4r::settings::ModCarAdjust> adjust; // per-car Settings -> Mods overrides
     // What tells two bodies apart (the race keeps one model of each).
