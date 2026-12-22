@@ -2094,7 +2094,7 @@ public:
         // shows it.
         if (!demonstrating())
             for (size_t i = 0; i < world_->car_count(); ++i)
-                if (world_->entered_pits(i)) post_notice(car_short_name(i) + " Pitting in...");
+                if (world_->entered_pits(i) || (i > 0 && net_ && net_->take_pitted(i))) post_notice(car_short_name(i) + " Pitting in...");
         ++ran_steps_;
         note_shown_step();
         // A race that is not recorded (another player's cars from his machine) keeps its states for its replay, its first

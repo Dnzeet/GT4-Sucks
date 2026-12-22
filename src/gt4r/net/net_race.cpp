@@ -64,6 +64,13 @@ void NetRace::take_service(size_t car) {
     if (!s || s->round != race_.round || s->events.empty()) return;
     const size_t had = field_->remote(car).service().size();
     field_->add_service(car, s->events, clock_);
+    if (pitted_.size() < standing_.size()) pitted_.resize(standing_.size(), 0), last_box_.resize(standing_.size(), -1);
+    for (const ServiceEvent& e : s->events)
+        if (e.kind == ServiceEvent::Box && e.clock > last_box_[car]) {
+            // (the first block of a race may carry a stop from before we saw it: only a stop within the last 10 s)
+            if (clock_ - s64(e.clock) < 10 * kUnits) pitted_[car] = 1;
+            last_box_[car] = e.clock;
+        }
     if (const size_t now = field_->remote(car).service().size(); now != had)
         LOG_INFO("Online: %s's car: %zu service events (newest: kind %d at %.2f s), at %.2f s here", standing_[car].player.c_str(), now, int(s->events.back().kind),
                  double(s->events.back().clock) / kUnits, double(clock_) / kUnits);

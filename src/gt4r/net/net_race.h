@@ -56,6 +56,12 @@ public:
     // What changed our car outside its state in the step that ends at `clock` (a pit stop: net/car_service.h; each step's hold
     // counter too), given before after_step: sent with our car-info block when there is something new.
     void service(const ServiceEvent& e) { service_.add(e); }
+    // Another player's car stood in its pit box since the last ask (its service's newest Box event, once): for "Pitting in...".
+    bool take_pitted(size_t car) {
+        if (car >= pitted_.size() || !pitted_[car]) return false;
+        pitted_[car] = 0;
+        return true;
+    }
     const ServiceLog& service_log() const { return service_; }
     // The pit stop's tire change on the other cars' predictions (NetField::set_tire_change), kept for a race set up anew.
     void set_tire_change(std::function<void(sim::Session& solo, RemoteCar& car)> make);
@@ -108,7 +114,9 @@ public:
 private:
     void handle(const gt3r::net::Event& e);
     int world_of(u8 id) const;
-    void take_service(size_t car);    // a car's section of its car-info block
+    void take_service(size_t car);
+    std::vector<u8> pitted_;       // per car: a new Box event not yet asked for (take_pitted)
+    std::vector<s32> last_box_;    // per car: the clock of the newest Box event seen    // a car's section of its car-info block
     void publish_service(s64 clock);  // ours
 
     gt3r::net::Session* net_;
