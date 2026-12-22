@@ -39,7 +39,7 @@ TEST(app_identity_names_the_engine) {
 TEST(app_log_names_both_trees) {
     gt4r::name_the_engine();
     const std::string s = gt3r::log_file::session_header();
-    CHECK(s.rfind("GT4 Revisited " GT4R_VERSION "\nCopyright (c) 2026 Matthew Pulsipher and the GT4 Revisited contributors\n", 0) == 0);
+    CHECK(s.rfind("GT4 SpecII Revisited " GT4R_VERSION "\nCopyright (c) 2026 Matthew Pulsipher and the GT4 Revisited contributors\n", 0) == 0);
     const gt3r::BuildInfo& b = gt3r::build_info();
     CHECK(b.source.upstream == "github.com/matt-pulsipher/GT4-revisited" && b.engine.upstream == "github.com/matt-pulsipher/GT3-revisited");
     CHECK(b.engine.copyright == "Copyright (c) 2026 Matthew Pulsipher and the GT3 Revisited contributors");
