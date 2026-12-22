@@ -22,6 +22,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -37,6 +38,7 @@ struct LobbyLimits {
     u16 max_power = 0;        // PS as the car races (0: no limit)
     bool garage_cars = true;  // Gran Turismo mode's cars, with their parts and settings
     bool any_car = true;      // every car of the car pages (false: the favorites alone, the original's)
+    bool no_nitrous = false;  // nitrous kits off for the race (the setting 0: lobby.cpp's Load); older builds ignore it
     u16 tires = kAllTires;    // the tire kinds a car may race on, front and rear, on a paved course (bit k: kind k)
     bool operator==(const LobbyLimits&) const = default;
 };
@@ -44,6 +46,27 @@ struct LobbyLimits {
 // Why a car may not race by the host's limits, or cannot be built here ("" : it races).
 // `unit`, `unit_name`: the player's unit of power (of PS).
 std::string limits_problem(const CarBuilder& builder, const CarChoice& c, const LobbyLimits& limits, float unit = 1, const std::string& unit_name = "PS");
+
+// Lobby chat (ours): a player's last few messages ride at the end of its record as an optional
+// 'C' extension, like the 'S'/'T'/'P' ones below it, so a build that knows no chat stops before
+// it and still joins and races; it just sees no chat. No protocol or version change.
+constexpr size_t kChatMaxText = 120; // bytes of one message, after cleaning
+constexpr size_t kChatTail = 3;      // messages a record carries (a fast double-send is not lost)
+constexpr size_t kChatHistory = 50;  // messages a lobby keeps to show
+struct ChatLine {
+    u16 sequence = 0;
+    std::string text;
+    bool operator==(const ChatLine&) const = default;
+};
+// One message as the lobby shows it: who sent it (its lobby name), what, and whether it is ours.
+struct ChatMessage {
+    u8 sender_id = 0;
+    std::string sender, text;
+    bool mine = false;
+};
+// A message cleaned for the wire and the screen: control characters and runs of spaces gone,
+// trimmed, at most kChatMaxText bytes (never cutting a UTF-8 sequence). "" : nothing to send.
+std::string clean_chat_text(const std::string& text);
 
 // A machine's record. Names as the program's natives have them.
 struct Member {
@@ -65,6 +88,7 @@ struct Member {
     RaceRules rules;
     LobbyLimits limits;
     int player_limit = kMaxLobbyPlayers; // host: humans including the host
+    std::vector<ChatLine> chat;          // its last messages (the 'C' extension), oldest first
     bool operator==(const Member& o) const;
 };
 // A block of at most 1 KB; nullopt for another version's or a malformed one.
@@ -81,6 +105,8 @@ public:
     // A session open and, for a guest, accepted.
     bool active() const { return session_.active() && session_.joined(); }
     bool host() const { return active() && session_.is_host(); }
+    // Whether send_chat can send now: in a lobby we joined (else it refuses whatever the text).
+    bool chat_ready() const { return begun_ && active(); }
 
     // After host(...) / join(...) of the session: our record from its start.
     void begin(const std::string& account);
@@ -101,6 +127,11 @@ public:
     std::string name(int index) const; // its account name, else the session's
     bool heard(int index) const;       // its record arrived, of this version
     const Member& mine() const { return mine_; }
+    // Chat: send one message to the lobby (cleaned, length-capped, flood-limited; false when
+    // nothing was sent). It shows in chat_history() at once and rides our record to the others.
+    bool send_chat(const std::string& text);
+    const std::deque<ChatMessage>& chat_history() const { return chat_history_; }
+    u64 chat_version() const { return chat_version_; } // grows with every message shown
     // Changes our record (sent when it differs).
     void change(const std::function<void(Member&)>& f);
     // The host's CPU lineup: each choice is sent through the session's CPU car-info channel and
@@ -132,6 +163,10 @@ public:
     // The car's tire kinds on a paved course, front and rear (-1: none), and the kinds it can be put on (CarBuilder's).
     std::function<std::array<int, 2>(const CarChoice&)> tires_of;
     std::function<std::vector<int>(const CarChoice&)> tire_choices;
+    // The car's figures as raced (CarBuilder's): power in PS and weight in kg, 0 when it cannot be
+    // built. For the lobby's View cars page; nothing is sent.
+    std::function<int(const CarChoice&)> power_of;
+    std::function<int(const CarChoice&)> weight_of;
     // Our Spec II disc, by whoever has it (before begin: our record carries it).
     SpecIIDisc our_disc = SpecIIDisc::None;
     // The players' discs differ in the PSP patch, and why a car may not race for it ("" : it may).
@@ -160,6 +195,7 @@ public:
 private:
     void publish();
     void refresh(); // the others' records out of the session's car info
+    void take_chat(u8 id, const Member& m); // a record's chat lines not seen yet, into the history
     void on_event(const gt3r::net::Event& e);
 
     gt3r::net::Session& session_;
@@ -167,6 +203,11 @@ private:
     std::vector<CarChoice> cpu_cars_;
     std::map<u8, Member> members_;
     std::map<u8, Bytes> seen_;
+    std::deque<ChatMessage> chat_history_;
+    std::set<u32> chat_seen_;       // (sender id, sequence) already shown
+    std::deque<double> chat_sent_;  // when we sent, for the flood limit (session ms)
+    u16 chat_sequence_ = 0;
+    u64 chat_version_ = 0;
     std::optional<std::string> wanted_;
     std::optional<OnlineRace> race_;
     std::string error_;

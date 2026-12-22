@@ -44,6 +44,21 @@ public:
         if (label != label_) load(app, label);
         return texture_ ? width() : 0;
     }
+    // Load `label` without drawing it (the car picker's neighbouring cars, so scrolling does not wait on the disc).
+    void preload(App& app, const std::string& label) {
+        if (label != label_) load(app, label);
+    }
+    bool ready(const std::string& label) const { return label == label_ && texture_; }
+    // Drawn at `height` UI units with its top left at (x, y); the width drawn, 0 when there is none. The disc's own
+    // 50 x 30 picture is scaled up for the car picker's preview panel.
+    float draw_scaled(App& app, const std::string& label, float x, float y, float height) {
+        if (label != label_) load(app, label);
+        if (!texture_ || height <= 0) return 0;
+        const float w = height * float(width_) / float(height_);
+        const SDL_FRect at{x, y, w, height};
+        SDL_RenderTexture(app.renderer(), texture_, nullptr, &at);
+        return w;
+    }
 
 private:
     std::string label_;
@@ -77,6 +92,10 @@ private:
         if (!texture_) return;
         SDL_UpdateTexture(texture_, nullptr, img->rgba.data(), int(img->width) * 4);
         SDL_SetTextureBlendMode(texture_, SDL_BLENDMODE_BLEND);
+        // Linear, not nearest: scaled up in the picker panel (while the 3D model loads) the
+        // 50 x 30 picture must not come out blocky/pixelized; smooth is the lesser evil there,
+        // and at the pages' own 60 x 36 size it is near-native either way.
+        SDL_SetTextureScaleMode(texture_, SDL_SCALEMODE_LINEAR);
         width_ = img->layout_width(), height_ = img->layout_height();
     }
 };

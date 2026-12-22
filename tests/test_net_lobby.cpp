@@ -135,6 +135,79 @@ TEST(net_lobby_records_tire_rule) {
     CHECK(net::decode_member(b) && net::decode_member(b)->limits.tires == m.limits.tires);
 }
 
+
+// Chat rides the record's end as a 'C' extension: every combination with the disc, tire rule and
+// player limit round-trips, an older reader (one that stops at an extension it does not know)
+// still reads the record, and two machines exchange messages both ways.
+TEST(net_lobby_chat) {
+    CHECK(net::clean_chat_text("  hello \t world \n") == "hello world");
+    CHECK(net::clean_chat_text(std::string("a\x01\x7f" "b")) == "ab");
+    CHECK(net::clean_chat_text("   ").empty());
+    CHECK(net::clean_chat_text(std::string(200, 'x')).size() == net::kChatMaxText);
+    for (const bool host : {false, true})
+        for (const bool with_car : {false, true})
+            for (const bool disc : {false, true})
+                for (const bool tires : {false, true})
+                    for (const bool limit : {false, true}) {
+                        net::Member m;
+                        m.account = "Chatter", m.sequence = 7;
+                        if (with_car) m.choice = some_choice();
+                        if (disc) m.disc = net::SpecIIDisc::PspCars;
+                        if (tires) m.limits.tires = 5;
+                        if (limit) m.player_limit = 8;
+                        m.chat = {{41, "ready?"}, {42, "one more lap"}};
+                        const Bytes b = net::encode_member(m, host);
+                        CHECK(b.size() <= 1024);
+                        const std::optional<net::Member> back = net::decode_member(b);
+                        CHECK(back && back->chat == m.chat && back->account == "Chatter");
+                        if (host) CHECK(back && back->player_limit == (limit ? 8 : net::kMaxLobbyPlayers) &&
+                                        back->limits.tires == (tires ? 5 : net::kAllTires));
+                        // The same record without chat is a prefix of it: an older build reads
+                        // everything up to the chat and ignores the rest.
+                        net::Member quiet = m;
+                        quiet.chat.clear();
+                        const Bytes plain = net::encode_member(quiet, host);
+                        CHECK(plain.size() < b.size() && std::equal(plain.begin(), plain.end(), b.begin()));
+                        CHECK(b[plain.size()] == 'C');
+                    }
+    // A record too big for all its chat drops the oldest messages, never the car.
+    net::Member big;
+    big.account = "Big";
+    big.choice = some_choice();
+    big.choice->garage = true;
+    for (size_t i = 0; i < big.choice->equipment.bytes.size(); ++i) big.choice->equipment.bytes[i] = u8(i);
+    big.chat = {{1, std::string(120, 'a')}, {2, std::string(120, 'b')}, {3, "last"}};
+    const Bytes bb = net::encode_member(big, true);
+    CHECK(bb.size() <= 1024);
+    const std::optional<net::Member> big_back = net::decode_member(bb);
+    CHECK(big_back && big_back->choice && !big_back->chat.empty() && big_back->chat.back().text == "last");
+    // Two machines: messages both ways, a fast double-send, no duplicates on later polls.
+    Pair p;
+    CHECK(p.ok);
+    CHECK(p.a.lobby.send_chat("ready?"));
+    CHECK(p.a.lobby.send_chat("one more lap"));
+    CHECK(p.b.lobby.send_chat("GG"));
+    CHECK(!p.a.lobby.send_chat("   "));
+    CHECK(pump({&p.a, &p.b}, [&] {
+        return p.a.lobby.chat_history().size() == 3 && p.b.lobby.chat_history().size() == 3;
+    }));
+    // Each machine lists lines as they reach it, so Two's own "GG" may come before One's
+    // lines on Two's side; check that One's lines arrived, in their sent order.
+    {
+        const auto& h = p.b.lobby.chat_history();
+        int ready = -1, lap = -1;
+        for (int i = 0; i < int(h.size()); ++i) {
+            if (h[i].sender == "One" && h[i].text == "ready?" && !h[i].mine) ready = i;
+            if (h[i].sender == "One" && h[i].text == "one more lap" && !h[i].mine) lap = i;
+        }
+        CHECK(ready >= 0 && lap > ready);
+    }
+    CHECK(p.a.lobby.chat_history()[2].sender == "Two" && p.a.lobby.chat_history()[2].text == "GG");
+    CHECK(p.a.lobby.chat_history()[0].mine && !p.a.lobby.chat_history()[2].mine);
+    for (int i = 0; i < 50; ++i) p.a.lobby.poll(), p.b.lobby.poll(), nap();
+    CHECK(p.a.lobby.chat_history().size() == 3 && p.b.lobby.chat_history().size() == 3);
+}
+
 TEST(net_lobby_conditions) {
     Pair p;
     CHECK(p.ok);

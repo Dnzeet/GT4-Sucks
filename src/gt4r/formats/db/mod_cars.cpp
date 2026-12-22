@@ -368,6 +368,8 @@ std::optional<ModCarDef> parse_mod_car(std::string_view text, std::string* error
                         if (d.exhausts.size() > 16) return fail("[model] exhaust: at most 16 ends");
                     }
                     if (d.exhausts.empty()) return fail("[model] exhaust: expected 'x y z [dx dy dz]'");
+                } else if (key == "driver") {
+                    d.driver = yes(v);
                 } else if (key == "wing") {
                     const std::vector<std::string> ws = words(v);
                     if (ws.size() != 4) return fail("[model] wing: expected 'x y z width'");

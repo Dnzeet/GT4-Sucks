@@ -2505,6 +2505,19 @@ public:
     }
     // The player's cameras that are enabled, in the change-view button's order (the camera editor: the one it edits).
     void set_custom_cameras(std::vector<gt3r::race::CustomCamera> cams) { customs_ = std::move(cams); }
+    // The game's options and the player's cameras as the pre-race page's settings left them (issue #10): a Spec II disc's
+    // camera switches (its bonnet view, roof and interior) and the enabled cameras of config.ini, the view in use kept when
+    // it is still among them, else the in-car view.
+    void set_camera_options(const std::map<std::string, std::variant<s32, float, std::string>>& options, std::vector<gt3r::race::CustomCamera> cams) {
+        customs_ = std::move(cams);
+        if (race::DriveCamera::custom(mount_) && !custom()) mount_ = race::DriveCamera::kInCar;
+        if (!specii_) return;
+        specii_ = race::SpecIICameras::from_options(options);
+        camera_.set_specii(*specii_);
+        const std::vector<int> views = race::DriveCamera::specii_views(*specii_);
+        if (mount_ >= 0 && !race::DriveCamera::custom(mount_) && mount_ != kTvView && std::find(views.begin(), views.end(), mount_) == views.end())
+            mount_ = race::DriveCamera::kInCar;
+    }
     void set_mount(int view) { mount_ = view; }
     void set_replay_style(race::ReplayStyle s) { replay_style_ = s; }
     void set_replay_display(bool on) { replay_display_ = on; }
@@ -6962,6 +6975,11 @@ private:
         settings_ = menu::settings_from(setup_.options);
         pictures_from_options(setup_.options);
         if (race_) race_->set_sound_options(setup_.options);
+        if (!editor_) { // (the camera editor's race: the camera it edits)
+            setup_.custom_cameras = gt3r::race::load_custom_cameras(app_.config());
+            std::erase_if(setup_.custom_cameras, [](const gt3r::race::CustomCamera& c) { return !c.enabled; });
+            if (race_) race_->set_camera_options(setup_.options, setup_.custom_cameras);
+        }
         if (hud_ && !setup_.options.empty()) hud_->set_mph(std::string(settings_.velocity.name).find("mph") != std::string::npos);
     }
 
