@@ -2090,6 +2090,11 @@ public:
             if (const std::optional<replay::RecorderState> st = replay::recorder_state(demo_run_->demo.streams[0])) world_->resume(*st);
         }
         step_ghost(ev, hold);
+        // "<name> Pitting in..." as a car comes into the pits, any car's (an online race's other players too), as GT3 Revisited
+        // shows it.
+        if (!demonstrating())
+            for (size_t i = 0; i < world_->car_count(); ++i)
+                if (world_->entered_pits(i)) post_notice(car_short_name(i) + " Pitting in...");
         ++ran_steps_;
         note_shown_step();
         // A race that is not recorded (another player's cars from his machine) keeps its states for its replay, its first

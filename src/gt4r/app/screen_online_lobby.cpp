@@ -379,6 +379,7 @@ private:
         net::Lobby& l = net::lobby();
         l.end_race();
         ready_ = starting_ = false;
+        status("", false); // ("Starting the race..." and the like were the race's: back in the lobby, none)
         if (!l.active()) return;
         l.enter_sync();
         announce();
