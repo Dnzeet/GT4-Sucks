@@ -418,6 +418,7 @@ file = models/my_coupe.glb   ; a body of its own (binary glTF, as GT3 Revisited'
                              ;   of day), each falling back to the others; lower_mm = moves it down
 wheel = my_rim               ; optional: default rim, a disc wheel or enabled wheel pack label
 exhaust = 0.4 0.3 -2.1, -0.4 0.3 -2.1  ; optional (own GLB): exhaust ends in glTF frame (x y z [dx dy dz], up to 16)
+driver = no                  ; optional: no driver figure (when the donor's sits in the wrong place); default yes
 wing = 0.0 1.1 -2.0 1.5      ; optional (own GLB): fitted GT Auto wing mount and width (m) in glTF frame
 ; Optional GLB variant: set extras.gt3r.layer on a scene root to "wing_body" for the complete
 ; body with stays but without the stock spoiler. It replaces the default body with a GT Auto

@@ -1187,7 +1187,7 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
 
 void CarVisual::build_driver(ByteSpan file, const Options& opt, const std::string& name) {
     const car::CarFile c = car::CarFile::parse(file);
-    if (!opt.driver) return;
+    if (!opt.driver || (opt.mod_body && opt.mod_body->no_driver)) return; // ([model] driver = no)
     const ByteSpan set = c.driver ? file.subspan(c.driver) : opt.driver_set;
     if (set.empty() || !mdls::is_mdls(set)) return;
     try {
