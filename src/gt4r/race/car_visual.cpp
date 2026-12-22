@@ -491,13 +491,9 @@ render::Vec3 fit_point(const gt3r::BodyFit& f, render::Vec3 p) {
     const float hw0 = f.from_wheelbase * 0.0005f, hw1 = f.to_wheelbase * 0.0005f;
     const float oh0 = f.from_length - f.from_wheelbase, oh1 = f.to_length - f.to_wheelbase;
     const float kz = hw1 / hw0, ko = oh0 > 1 && oh1 > 1 ? oh1 / oh0 : kz;
-    // A point off the body (the chase views' places, metres behind and over the car): it keeps its distance from the end and the
-    // roof, moved by how much they moved; a point on the body is stretched with it.
-    const float a = std::fabs(p.z), end0 = f.from_length * 0.0005f, end1 = f.to_length * 0.0005f;
-    p.z = a <= hw0 ? p.z * kz : a <= end0 || end0 <= hw0 ? std::copysign(hw1 + (a - hw0) * ko, p.z) : std::copysign(end1 + (a - end0), p.z);
-    const float top0 = f.from_height * 0.001f, top1 = f.to_height * 0.001f;
-    p.x *= f.to_width / f.from_width;
-    p.y = p.y <= top0 ? p.y * (f.to_height / f.from_height) : top1 + (p.y - top0);
+    const float a = std::fabs(p.z);
+    p.z = a <= hw0 ? p.z * kz : std::copysign(hw1 + (a - hw0) * ko, p.z);
+    p.x *= f.to_width / f.from_width, p.y *= f.to_height / f.from_height;
     return p;
 }
 
@@ -1242,7 +1238,9 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
     const gt3r::BodyFit* const point_fit = mod ? (mod->fit ? &*mod->fit : (mod->donor_fit ? &*mod->donor_fit : nullptr)) : nullptr;
     mounts_ = read_camera_mounts(file);
     if (point_fit)
-        for (CameraMount& cm : mounts_) cm.pos = fit_point(*point_fit, cm.pos);
+        // (the camera places as before donor_fit: fitted only to a mod's own [fit]; a donor_fit car keeps its donor's views,
+        // which put the chase view high and far on a car fitted to a smaller donor)
+        if (mod->fit) for (CameraMount& cm : mounts_) cm.pos = fit_point(*mod->fit, cm.pos);
     if (own && !mod->exhausts.empty()) {
         const float ground = 0.5f * (spec.ride_height[0] + spec.ride_height[1]) + mod->lower;
         exhausts_.clear();
