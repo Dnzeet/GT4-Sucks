@@ -6,6 +6,7 @@
 #include "gt4r/sim/showroom.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstring>
 
 namespace gt4r::net {
@@ -280,6 +281,12 @@ int CarBuilder::weight(const CarChoice& c) const {
     const std::optional<sim::Equipment> eq = raced(c, 0);
     const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq) : std::nullopt;
     return f ? f->weight : 0;
+}
+
+int CarBuilder::top_speed(const CarChoice& c) const {
+    const std::optional<sim::Equipment> eq = raced(c, 0);
+    const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq) : std::nullopt;
+    return f ? int(std::lround(std::max(0.0f, f->top_speed.host() * 3.6f))) : 0;
 }
 
 } // namespace gt4r::net

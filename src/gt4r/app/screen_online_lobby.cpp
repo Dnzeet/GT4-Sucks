@@ -1725,9 +1725,10 @@ private:
             std::string stats;
             if (power > 0) stats = std::to_string(int(std::lround(power * 0.98619f))) + " HP";
             if (cars_) {
-                const CarCatalog::Stats s = cars_->stats(e.choice->label);
-                if (s.top_speed_kmh > 0)
-                    stats += (stats.empty() ? "" : "  ") + std::to_string(int(std::lround(s.top_speed_kmh))) + " km/h est.";
+                // (as raced, a garage car's tuned; the catalog's when it cannot be worked out)
+                const int tuned = net::lobby().top_speed_of ? net::lobby().top_speed_of(*e.choice) : 0;
+                const float kmh = tuned > 0 ? float(tuned) : cars_->stats(e.choice->label).top_speed_kmh;
+                if (kmh > 0) stats += (stats.empty() ? "" : "  ") + std::to_string(int(std::lround(kmh))) + " km/h est.";
             }
             if (weight > 0) stats += (stats.empty() ? "" : "  ") + std::to_string(weight) + " kg";
             ui.text(x + 8, y + 112, Ui::clip(stats, card_w - 16), colors::kText);

@@ -168,6 +168,7 @@ public:
     // built. For the lobby's View cars page; nothing is sent.
     std::function<int(const CarChoice&)> power_of;
     std::function<int(const CarChoice&)> weight_of;
+    std::function<int(const CarChoice&)> top_speed_of; // km/h as raced
     // Our Spec II disc, by whoever has it (before begin: our record carries it).
     SpecIIDisc our_disc = SpecIIDisc::None;
     // The players' discs differ in the PSP patch, and why a car may not race for it ("" : it may).
