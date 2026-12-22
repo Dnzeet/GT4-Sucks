@@ -1216,6 +1216,7 @@ private:
         config_ = &app.config();
         app_ = &app;
         favorites_ = merged_favorites(app.config(), o_.favorites);
+        garage_favorites_ = config_list(app.config(), "favorite_garage");
         for (const std::string& entry : config_list(app.config(), "recent")) {
             const size_t colon = entry.rfind(':');
             const std::string label = colon == std::string::npos ? entry : entry.substr(0, colon);
@@ -1230,6 +1231,28 @@ private:
         for (const PickedCar& r : recent_)
             if (r.label == label) return r.paint;
         return 0;
+    }
+    // A garage car's favorite key: "label:paint:slot" (config [car_picker] favorite_garage).
+    std::string garage_key(int at) const {
+        const CarPickerOptions::GarageCar& g = o_.garage[size_t(at)];
+        return g.label + ":" + std::to_string(g.paint) + ":" + std::to_string(g.slot);
+    }
+    bool is_garage_favorite(int at) const {
+        return std::find(garage_favorites_.begin(), garage_favorites_.end(), garage_key(at)) != garage_favorites_.end();
+    }
+    void toggle_garage_favorite(int at) {
+        if (!config_ || !app_) return;
+        const std::string key = garage_key(at);
+        const auto it = std::find(garage_favorites_.begin(), garage_favorites_.end(), key);
+        if (it != garage_favorites_.end()) garage_favorites_.erase(it);
+        else garage_favorites_.push_back(key);
+        config_list_set(*config_, "favorite_garage", garage_favorites_);
+        app_->save_config();
+        if (mode_ == Mode::List && (list_title_ == "Favorites" || list_title_ == kGarage)) {
+            const int sel = rows_.selected, first = rows_.scroll.first;
+            open_list(list_title_);
+            rows_.selected = sel, rows_.scroll.first = first;
+        }
     }
     void toggle_favorite(const CarCatalog::Car* c) {
         if (!config_ || !app_) return;
@@ -1382,9 +1405,15 @@ private:
             list_ = allowed_;
             std::sort(list_.begin(), list_.end(), car_name_less);
         } else if (what == "Favorites") {
+            garage_at_.clear();
             for (const std::string& label : favorites_)
                 if (const CarCatalog::Car* c = cars_->find(label))
-                    if (!o_.allowed || o_.allowed(*c)) list_.push_back(c);
+                    if (!o_.allowed || o_.allowed(*c)) list_.push_back(c), garage_at_.push_back(-1);
+            // Favorite garage cars, as built (only where the page offers garage cars, and only those it lets race)
+            if (o_.garage_chosen)
+                for (size_t k = 0; k < o_.garage.size(); ++k)
+                    if (is_garage_favorite(int(k)))
+                        if (const CarCatalog::Car* c = cars_->find(o_.garage[k].label)) list_.push_back(c), garage_at_.push_back(int(k));
         } else if (what == kGarage) {
             garage_at_.clear();
             for (size_t k = 0; k < o_.garage.size(); ++k)
@@ -1433,14 +1462,26 @@ private:
             for (size_t i = 0; i < list_.size() && i < garage_at_.size(); ++i) {
                 const CarPickerOptions::GarageCar& g = o_.garage[size_t(garage_at_[i])];
                 const int at = garage_at_[i];
-                rows_.action(list_[i]->name, g.note.empty() ? car_value(list_[i], false) : g.note, "race it as built",
-                             [this, at] { go_ = [this, at] { o_.garage_chosen(at), done_ = true; }; });
+                std::string value = g.note.empty() ? car_value(list_[i], false) : g.note;
+                if (is_garage_favorite(at)) value += "  *";
+                PageRow& row = rows_.action(list_[i]->name, value, "race it as built",
+                                            [this, at] { go_ = [this, at] { o_.garage_chosen(at), done_ = true; }; });
+                row.other = [this, at] { go_ = [this, at] { toggle_garage_favorite(at); }; };
+                row.other_hint = is_garage_favorite(at) ? "remove favorite" : "favorite";
             }
             if (list_.empty()) rows_.info(o_.garage.empty() ? "No garage cars you may race here" : "No cars here", "");
             return;
         }
         for (size_t i = 0; i < list_.size(); ++i) {
             const CarCatalog::Car* c = list_[i];
+            if (list_title_ == "Favorites" && i < garage_at_.size() && garage_at_[i] >= 0) {
+                const int at = garage_at_[i];
+                PageRow& row = rows_.action(c->name + " (Garage)", car_value(c, false) + "  tuned", "race it as built",
+                                            [this, at] { go_ = [this, at] { o_.garage_chosen(at), done_ = true; }; });
+                row.other = [this, at] { go_ = [this, at] { toggle_garage_favorite(at); }; };
+                row.other_hint = "remove favorite";
+                continue;
+            }
             const bool twin = (i > 0 && list_[i - 1]->name == c->name) || (i + 1 < list_.size() && list_[i + 1]->name == c->name);
             PageRow& row = rows_.action(c->name, car_value(c, twin), o_.colors ? "choose its color" : "choose it",
                                         [this, c] { go_ = [this, c] { choose(c); }; });
@@ -1480,7 +1521,7 @@ private:
                 });
             };
             entry("Find a car", filters_active() ? "filters on" : "search & filters", "search by name, sort by speed, filter by power and layout", Mode::Find);
-            entry("Favorites", std::to_string(favorites_.size()), "your favorite cars", Mode::List);
+            entry("Favorites", std::to_string(favorites_.size() + (o_.garage_chosen ? garage_favorites_.size() : 0)), "your favorite cars", Mode::List);
             entry("Recent cars", std::to_string(recent_.size()), "cars you chose lately", Mode::List);
             entry(kEvery, std::to_string(allowed_.size()), "list them", Mode::List);
             entry(kFastest, "fastest first", "every car by estimated top speed, fastest to slowest", Mode::List);
@@ -1574,6 +1615,7 @@ private:
     App* app_ = nullptr;
     gt3r::IniDocument* config_ = nullptr;
     std::vector<std::string> favorites_;
+    std::vector<std::string> garage_favorites_; // "label:paint:slot" of favorite garage cars
     std::vector<PickedCar> recent_;
     bool typing_ = false, typing_started_ = false;
     gt3r::TextKeyboard keys_;
