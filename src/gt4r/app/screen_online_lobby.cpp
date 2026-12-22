@@ -710,7 +710,7 @@ private:
     static constexpr size_t kLobbyNameMax = 32; // the directory's (relay_directory.cpp)
     std::string shown_lobby_name() const {
         net::Lobby& l = net::lobby();
-        if (!l.host()) return l.name(0) + "'s lobby";
+        if (!l.host()) return l.host_member().lobby_name.empty() ? l.name(0) + "'s lobby" : l.host_member().lobby_name;
         return lobby_name_.empty() ? l.name(0) + "'s lobby" : lobby_name_;
     }
     void ask_lobby_name() {
@@ -740,7 +740,7 @@ private:
         while (!lobby_name_.empty() && lobby_name_.back() == ' ') lobby_name_.pop_back();
         while (!lobby_name_.empty() && lobby_name_.front() == ' ') lobby_name_.erase(0, 1);
         if (!can_show(lobby_name_)) lobby_name_.clear();
-        publish_directory();
+        settings_changed(); // (to the players in the lobby, and the lobby list)
         remember();
     }
 
@@ -1956,7 +1956,7 @@ private:
         const int sequence = ready_ || starting_ ? 8 : 2;
         l.change([&](net::Member& m) {
             m.choice = c, m.sequence = sequence;
-            if (host) m.rules = rules_, m.limits = limits_, m.course = course_label(), m.player_limit = player_limit_;
+            if (host) m.rules = rules_, m.limits = limits_, m.course = course_label(), m.player_limit = player_limit_, m.lobby_name = lobby_name_;
         });
         publish_directory();
     }

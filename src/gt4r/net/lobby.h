@@ -89,6 +89,7 @@ struct Member {
     LobbyLimits limits;
     int player_limit = kMaxLobbyPlayers; // host: humans including the host
     std::vector<ChatLine> chat;          // its last messages (the 'C' extension), oldest first
+    std::string lobby_name;              // host: the lobby's name ('L', after the chat; "": the host's name)
     bool operator==(const Member& o) const;
 };
 // A block of at most 1 KB; nullopt for another version's or a malformed one.

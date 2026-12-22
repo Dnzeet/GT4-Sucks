@@ -14,6 +14,7 @@ namespace {
 
 constexpr u8 kRecordVersion = 1;
 constexpr size_t kMaxRecord = 1024; // (Session::set_car_info's limit)
+constexpr size_t kLobbyNameMax = 32; // (the lobby list's, relay_directory.cpp)
 const Member kNobody{};
 
 } // namespace
@@ -98,6 +99,9 @@ Bytes encode_member(const Member& m, bool host) {
     // Chat last of all (a reader that knows none stops before it): u8 'C', u8 the count, then
     // per message u16 its sequence, u8 its length, its bytes. Only the newest that fit the
     // record's 1 KB ride; a big garage-car record drops the oldest chat first.
+    // The lobby's name after everything (a reader that knows none stops before it, its chat read): u8 'L', str.
+    const std::string lobby_name = host ? m.lobby_name.substr(0, kLobbyNameMax) : std::string();
+    const size_t name_size = lobby_name.empty() ? 0 : 2 + lobby_name.size();
     if (!m.chat.empty()) {
         size_t first = m.chat.size() > kChatTail ? m.chat.size() - kChatTail : 0;
         auto ext_size = [&] {
@@ -105,7 +109,7 @@ Bytes encode_member(const Member& m, bool host) {
             for (size_t i = first; i < m.chat.size(); ++i) n += 3 + std::min(m.chat[i].text.size(), kChatMaxText);
             return n;
         };
-        while (first < m.chat.size() && w.data.size() + ext_size() > kMaxRecord) ++first;
+        while (first < m.chat.size() && w.data.size() + ext_size() + name_size > kMaxRecord) ++first;
         if (first < m.chat.size()) {
             w.u8_('C'), w.u8_(u8(m.chat.size() - first));
             for (size_t i = first; i < m.chat.size(); ++i) {
@@ -115,6 +119,7 @@ Bytes encode_member(const Member& m, bool host) {
             }
         }
     }
+    if (!lobby_name.empty() && w.data.size() + name_size <= kMaxRecord) w.u8_('L'), w.str(lobby_name);
     return w.data;
 }
 
@@ -172,6 +177,8 @@ std::optional<Member> decode_member(ByteSpan data) {
                 line.text = clean_chat_text(std::string(bytes.begin(), bytes.end()));
                 if (!line.text.empty() && m.chat.size() < kChatTail) m.chat.push_back(std::move(line));
             }
+        } else if (next == 'L' && (flags & 1)) {
+            m.lobby_name = clean_chat_text(r.str()).substr(0, kLobbyNameMax);
         } else break;
         next = r.ok() && r.remaining() ? r.u8_() : 0;
     }
