@@ -2,6 +2,10 @@
 
 #include "gt4r/sim/session.h"
 
+#include "base/log.h"
+
+#include <algorithm>
+
 namespace gt4r::sim::ai {
 
 PitHooks session_pit_hooks(Session& session) {
@@ -156,6 +160,14 @@ void PitStops::after(const Session& session, Field& field) {
         // (its crossings less its backward ones, which ours does not keep here: 0); a B-spec car's request takes the stop too)
         if (japan_) need.lap_state = (ls.limit_minutes != 0 && ls.clock_ms >= ls.limit_minutes * 60000u) || (ls.laps != 0 && crossings >= ls.laps) ? 1 : 0;
         pit_need(c, need);
+        // (ours: each lap of a computer's car, what its pit request sees: why one does not stop)
+        if (i > 0 && crossings > last_lap_[i] && crossings > 0) {
+            float low = 9;
+            for (const F& w : need.wear) low = std::min(low, w.host());
+            LOG_INFO("Pits: car %zu lap %d: control %d, pits %s, wear %s (lowest grip %.3f, limit %.3f), fuel %s %.1f, lap state %d, flags %02X%s",
+                     i, crossings, control, need.allowed ? "on" : "off", need.wear_on ? "on" : "off", double(low), double(need.wear_limit.host()),
+                     need.fuel_on ? "on" : "off", double(need.fuel.host()), lap_state, unsigned(c.flags), c.x4B2 ? " (x4B2 set)" : "");
+        }
         // The pass (0x359008 → 0x35B060).
         PitInputs in;
         in.d = d, in.d_prev = last_d_[i], in.lap = L;
