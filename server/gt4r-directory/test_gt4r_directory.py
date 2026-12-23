@@ -140,5 +140,47 @@ class BestLaps(unittest.TestCase):
             d.fetch_board = fetch
 
 
+class ClosedSessions(unittest.TestCase):
+    """A lobby whose relay session closed is hidden: its host's game could go on listing it, a lobby nobody can join."""
+
+    def test_hidden_while_its_relay_says_closed(self):
+        import socket, time
+        relay_sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        relay_sock.bind(("127.0.0.1", 0))
+        self.addCleanup(relay_sock.close)
+        open_codes = {"OPENCODE"}
+
+        def fake_relay():
+            while True:
+                try:
+                    data, addr = relay_sock.recvfrom(512)
+                except OSError:
+                    return
+                if len(data) < d.RV_MIN_REQUEST or data[:4] != d.RV_MAGIC or data[6] != d.RV_SESSION_QUERY:
+                    continue
+                code = d.Reader(data[7 + 8 + 6:]).string()
+                relay_sock.sendto(d.RV_MAGIC + struct.pack("<HB", 3, d.RV_SESSION_INFO) + d._string(code) +
+                                  bytes((code in open_codes,)), addr)
+
+        threading.Thread(target=fake_relay, daemon=True).start()
+        directory = d.Directory()
+        relay = "127.0.0.1:%d" % relay_sock.getsockname()[1]
+        row = {"disc": "gt4-specii", "track": "t", "track_name": "T", "players": [{"name": "p", "position": 0, "lap": 0}],
+               "player_limit": 8, "racing": False, "game": "gt4r-specii", "owner": "x", "updated": time.time()}
+        for r, code in ((relay, "OPENCODE"), (relay, "DEADCODE"), ("relay.example.invalid", "NOANSWER")):
+            directory.rows[(r, code)] = dict(row, relay=r, code=code, name=code)
+        listed = lambda: sorted(l["code"] for l in directory.snapshot({"game": ["gt4r-specii"]})["lobbies"])
+        directory.check_sessions()
+        self.assertEqual(listed(), ["NOANSWER", "OPENCODE"])  # (a relay that does not answer hides nothing)
+        open_codes.add("DEADCODE")  # (its host came back: the relay restored it)
+        directory.check_sessions()
+        self.assertEqual(listed(), ["DEADCODE", "NOANSWER", "OPENCODE"])
+
+    def test_relay_address(self):
+        self.assertEqual(d.relay_address("relay.gtmods.site"), ("relay.gtmods.site", 47631))
+        self.assertEqual(d.relay_address("1.2.3.4:9"), ("1.2.3.4", 9))
+        self.assertEqual(d.relay_address("[::1]:5"), ("::1", 5))
+
+
 if __name__ == "__main__":
     unittest.main()
