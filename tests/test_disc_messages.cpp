@@ -131,6 +131,8 @@ TEST(disc_refusal_names_the_playable_discs) {
         CHECK(plain(m));
     }
     info.specii = true, info.digest = "0123456789abcdef";
+    CHECK(disc_refusal(info).empty()); // (made from the Japan / South Korea Online Beta: its files not listed yet)
+    info.serial = "SCUS_974.36";
     const std::string old = disc_refusal(info); // (a Spec II image not tested: another version, a modified copy)
     CHECK(contains(old, "Spec II v1.10") && contains(old, "0123456789abcdef") && contains(old, playable_discs()) && plain(old));
     info.verified = true;

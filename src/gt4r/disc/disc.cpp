@@ -75,9 +75,10 @@ const char* const kUnreadable = "This Gran Turismo 4 disc image could not be rea
 const char* playable_discs() { return GT4R_PLAYABLE_DISCS; }
 
 std::string disc_refusal(const DiscInfo& info) {
-    // Spec II: only the releases tested (kKnownSpecII, v1.10 and it with the PSP cars patch v1.0.1). An older Spec II, a
-    // modified one or another patch's builds other cars from the same names, which online races cannot share.
-    if (info.specii && info.verified) return {};
+    // Spec II: only the releases tested (kKnownSpecII: v1.10, and it with the PSP cars patch v1.0.1). An older Spec II, a
+    // modified one or another patch's builds other cars from the same names, which online races cannot share. Made from
+    // the Japan / South Korea Online Beta (another serial) its files are not listed yet: such an image is let through.
+    if (info.specii && (info.verified || info.serial != "SCUS_974.36")) return {};
     if (info.specii)
         return "This Spec II image (files " + info.digest + ") is not Spec II v1.10 or v1.10 with the PSP cars patch v1.0.1: an "
                "older Spec II, a modified copy or another patch. Make it again from the Gran Turismo 4 Online Public Beta with "
