@@ -33,7 +33,7 @@
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
 GT4 SpecII Revisited runs **Gran Turismo 4 Spec II** (the 1.10 disc image, with or without the
-PSP cars patch) natively on PC, Android and VR headsets. Its engine is a clean-room one: not a
+PSP cars patch) natively on Windows, Linux, macOS, Android and VR headsets. Its engine is a clean-room one: not a
 decompilation and not a recompilation, written to match the original game's play step by step.
 You need your own disc image, read at runtime; the repository contains no game data or assets.
 
