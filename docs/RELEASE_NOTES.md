@@ -55,6 +55,8 @@ Everything that changed since 1.0.0-rc2: first the changes made for GT4 SpecII R
 
 ## Changes from GT4 Revisited
 
+Everything from GT4 Revisited 0.2.2 and the 53 changes made after it, up to the release preparation for its 0.3.0 (which this version doesn't have yet).
+
 ### Racing and saves
 - **Suspend a race and finish it later:** quit a single-player race from the pause menu and pick it up again where you left it, endurance races too. Exit asks once. Thanks to aozerbe (#739)
 - **Pit stops:** a pit camera down the lane, in B-spec and on the way out; menu buttons on touch; START when leaving the pits; Cross ends refuelling (#651)
@@ -94,7 +96,7 @@ Everything that changed since 1.0.0-rc2: first the changes made for GT4 SpecII R
 - Screens close from the top down when the game ends or the disc changes
 - `--version` and the top of the log show the build information
 - The Android app carries the license, third-party notices and font licenses
-- Engine: GT3 Revisited 0.9.7, with the relay's session fixes
+- Engine: GT3 Revisited's latest before its 0.10.0 (0.9.7 with course editing, the benchmark's Automatic choices and the relay's session fixes)
 
 # GT4 SpecII Revisited 1.0.0-rc2
 
