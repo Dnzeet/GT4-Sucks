@@ -1,3 +1,42 @@
+# GT4 SpecII Revisited 1.1.0
+
+**Playing online?** Everyone in a lobby should update to 1.1.0. The game tells you about this update when it starts.
+
+## Online lobbies
+
+- **Lobby Plus:** a 3D preview of each player's car, photos of the courses, lobby chat, and up to **16 players** plus CPU cars (32 cars in all). Thanks to omarbelhj (#60)
+- **Lobby names and private lobbies:** name your lobby, or make it private so it stays off the lobby list and players join with its code. A private lobby stays hidden while it races too
+- **CPU cars:** choose each CPU's car on **Manage CPU cars**, mod cars included. Players who don't have a CPU's mod car get it from gtmods.site or from the host before they can ready up
+- **Car Rules:** a **No nitrous** rule, and a **CPU tires** rule that puts every CPU car on the tires you choose (Super Soft makes them stop as often as you do)
+- **Bigger mod cars online:** a mod car's model can be up to 64 MB, and the whole car up to 80 MB
+- Lobby messages ("left the session", "starting the race" and so on) go away after 5 seconds
+- Valencia (Ricardo Tormo) is in the course list; Photo Travel places are not
+
+## Online races
+
+- **Pit stops in big fields:** every car can pit, however many are racing. Cars past 6th share the pit boxes, as in GT3 Revisited
+- **"Pitting in..."** shows on everyone's screen when any car goes into the pits, not just on the screen of the player who pits
+- **Your position** shows past 6th (up to 99th), online and offline
+- **No more fast-forward:** after the game window was hidden or the game stalled, the race used to play at high speed for several seconds while it caught up. It now catches up at once
+
+## Car picker
+
+- **Rally** tab after Fastest, with every rally car
+- **Garage** tab, and **garage cars as favorites:** a favorite garage car keeps its parts and settings and is marked "(Garage)"
+
+## Racing and saves
+
+- **Suspend a race and finish it later:** quit a single-player race from the pause menu and pick it up again from where you left it, endurance races too. Thanks to aozerbe (GT4 Revisited #739)
+- PSP cars patch: the Ferrari F2007 has no extra built-in driver and no still front rims; the Corvette ZR1's tail lamps no longer show the tires through them; 20 PSP cars keep their wheels when far away
+- Mod cars: chase cameras sit where they used to; `[model] driver = no` leaves the driver out
+- Spec II fixes: car descriptions, typical opponents and custom regulations load (#26, #37, #44); the Last Lap word (#11); the Position/Timing Display switch (#47); the Events tab (#36); sorting (#27)
+
+## Settings and more
+
+- **Button icons:** Automatic, PlayStation or Xbox 360
+- **Settings > About** with the project's page and who made it
+- From GT4 Revisited 0.2.2: mod courses with their own weather, AI lines and scenery; pit stop touch buttons and the pit lane camera; replay benchmark and profiler; and many fixes
+
 # GT4 SpecII Revisited 1.0.0-rc2
 
 This version calls itself 1.0.1 in the game, so that 1.0.0-rc1 (which calls itself 1.0.0) tells you about it when it starts.
