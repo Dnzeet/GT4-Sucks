@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+
 // An online race on a session (docs/specs/net.md "Race"): from the race being loaded to the results, it owns the shared engine's
 // net::Session (polling, the start handshake, the cars' states, finishes, hits). The race's own step stays the caller's: every
 // frame, frame(); then as many steps as steps() says, each before_step() - the step - after_step().
@@ -41,7 +43,9 @@ public:
     void frame(double dt);
     // Steps to run now (none before the start; after a stall at most `most` a frame), by the clock all the machines share; and the
     // way into the step after them (0 .. 1), for the blend between steps, by the same clock.
-    int steps(double dt, int most = 30);
+    // The steps to run this frame: by the clock the machines share, at most `most` (ours: as many as it takes, so a slow frame
+    // or a stall is caught up at once, a jump, not the race played fast for seconds afterwards).
+    int steps(double dt, int most = 1200);
     float alpha() const { return pace_.alpha(); }
     // Seconds until the start's moment (the countdown's first step); 0 from it on.
     double start_in() const;
@@ -130,6 +134,9 @@ private:
     double start_at_ = 0; // our clock (net::Session::now) at the countdown's first step
     long long steps_done_ = 0;
     gt3r::race::FixedStep pace_{60.0};
+    int catch_ups_ = 0;
+    long long catch_up_steps_ = 0;
+    std::chrono::steady_clock::time_point catch_up_logged_{};
     s64 clock_ = -1 << 30;
     std::vector<Finish> finishes_;
     std::vector<s64> hit_logged_; // (the log's: when a hit with each car was last)
