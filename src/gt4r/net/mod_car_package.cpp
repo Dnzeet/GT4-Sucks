@@ -95,7 +95,7 @@ std::optional<Bytes> build_package(db::SpecDb& db, const std::string& label, std
     }
     Bytes blob = gt3r::game::serialize_mod_package(p);
     if (blob.size() > gt3r::game::kMaxPackageBytes) {
-        fail(error, "the car's files are more than 48 MB");
+        fail(error, "the car's files are more than 80 MB");
         return std::nullopt;
     }
     return blob;
