@@ -242,9 +242,23 @@ std::string CarBuilder::problem(const CarChoice& c) const {
     return {};
 }
 
+// A garage car's engine condition (its record's +0x498 block: engine +0x04, oil +0x08, no wear +0x14), as the garage's
+// figures take it (menu car_figures): the power it shows there. A car as sold: 1.
+static sim::F condition_factor(const sim::Program& program_, const CarChoice& c) {
+    if (!c.garage) return sim::F(1.0f);
+    auto field = [&c](size_t at) {
+        u32 v = 0;
+        for (int i = 3; i >= 0; --i) v = v << 8 | c.condition[at + size_t(i)];
+        float f;
+        std::memcpy(&f, &v, 4);
+        return sim::F(f);
+    };
+    return sim::engine_condition(program_, field(0x04), field(0x08), c.condition[0x14] != 0);
+}
+
 int CarBuilder::power(const CarChoice& c) const {
     const std::optional<sim::Equipment> eq = raced(c, 0);
-    const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq) : std::nullopt;
+    const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq, condition_factor(program_, c)) : std::nullopt;
     return f ? gt3r::ee::to_int(f->power) : 0;
 }
 
@@ -279,13 +293,13 @@ std::vector<int> CarBuilder::tire_choices(const CarChoice& c) const {
 
 int CarBuilder::weight(const CarChoice& c) const {
     const std::optional<sim::Equipment> eq = raced(c, 0);
-    const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq) : std::nullopt;
+    const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq, condition_factor(program_, c)) : std::nullopt;
     return f ? f->weight : 0;
 }
 
 int CarBuilder::top_speed(const CarChoice& c) const {
     const std::optional<sim::Equipment> eq = raced(c, 0);
-    const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq) : std::nullopt;
+    const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq, condition_factor(program_, c)) : std::nullopt;
     return f ? int(std::lround(std::max(0.0f, f->top_speed.host() * 3.6f))) : 0;
 }
 
