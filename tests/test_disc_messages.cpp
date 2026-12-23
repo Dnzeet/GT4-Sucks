@@ -131,8 +131,8 @@ TEST(disc_refusal_names_the_playable_discs) {
         CHECK(plain(m));
     }
     info.specii = true, info.digest = "0123456789abcdef";
-    const std::string japan = disc_refusal(info); // (made from the Japan / South Korea Online Beta: Spec II does not support it)
-    CHECK(contains(japan, "Japan / South Korea") && contains(japan, playable_discs()) && plain(japan));
+    const std::string other = disc_refusal(info); // (made from another disc than the USA Online Beta)
+    CHECK(contains(other, "another disc (SCUS-97328), not from the USA") && contains(other, "SCUS-97328") && contains(other, playable_discs()) && plain(other));
     info.serial = "SCUS_974.36";
     const std::string old = disc_refusal(info); // (a Spec II image not tested: another version, a modified copy)
     CHECK(contains(old, "Spec II v1.10") && contains(old, "0123456789abcdef") && contains(old, playable_discs()) && plain(old));
