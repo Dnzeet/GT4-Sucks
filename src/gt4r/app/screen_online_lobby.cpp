@@ -342,6 +342,9 @@ private:
         if (std::optional<net::OnlineRace> online = l.take_race()) race(std::move(*online));
     }
     void side_frame() override {
+        // A session that ended (closed by its host or lost) leaves the list at once: the directory would otherwise
+        // keep sending its last listing, a lobby nobody can join ("no session with that code").
+        if (!net::lobby().host()) net::relay_directory().withdraw(), directory_published_ = false;
         net::relay_directory().poll();
         // The local network's lobbies are found while the host's is open.
         net::Lobby& l = net::lobby();

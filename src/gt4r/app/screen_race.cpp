@@ -5582,6 +5582,7 @@ public:
         // (a private lobby stays off the list while it races too: the lobby's setting, kept in the config)
         const bool listed_private = app.config().get("online", "lobby_private").value_or("0") != "0";
         if (listed_private && public_lobby.host()) net::relay_directory().withdraw();
+        if (!public_lobby.host()) net::relay_directory().withdraw(); // (its session ended: off the list, see the lobby page)
         if (public_lobby.host() && !listed_private && public_lobby.session().via_server() && app.disc()) {
             net::DirectoryLobby listing;
             listing.relay = public_lobby.session().server_text();
