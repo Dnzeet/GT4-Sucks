@@ -22,6 +22,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <utility>
 #include <set>
 #include <string>
 #include <vector>
@@ -118,6 +119,8 @@ public:
     void poll();
     // Why the lobby ended or the last try failed ("" : it did not), once.
     std::string take_error();
+    // A race the host started without us (we were not ready): true once, then false. We stay in the lobby.
+    bool take_left_out() { return std::exchange(left_out_, false); }
     bool closed() const { return closed_; } // the session ended by itself (its reason in take_error)
 
     // The members by the program's index (the host first), and ours.
@@ -218,6 +221,7 @@ private:
     std::optional<std::string> wanted_;
     std::optional<OnlineRace> race_;
     std::string error_;
+    bool left_out_ = false; // a race started without us (take_left_out)
     std::map<Bytes, std::string> problems_; // car_problem's, by the record (kept: the check builds the car)
     std::map<std::string, std::string> packages_; // the packages asked for, by hash: "" on the way or installed, else why not
     std::map<std::string, std::unique_ptr<ServerPackage>> from_server_; // the ones the server is asked for

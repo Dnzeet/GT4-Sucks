@@ -340,6 +340,7 @@ private:
             return;
         }
         if (std::optional<net::OnlineRace> online = l.take_race()) race(std::move(*online));
+        if (l.take_left_out()) status("The race started without you (you were not ready): wait here for the next one", true);
     }
     void side_frame() override {
         // A session that ended (closed by its host or lost) leaves the list at once: the directory would otherwise
