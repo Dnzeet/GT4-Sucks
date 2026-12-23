@@ -1,6 +1,10 @@
 # GT4 SpecII Revisited 1.1.0
 
-**Playing online?** Everyone in a lobby should update to 1.1.0. The game tells you about this update when it starts.
+## ⚠️ ONLINE PLAY NOW REQUIRES VERSION 1.1.0
+
+**EVERYONE YOU RACE ONLINE MUST UPDATE TO 1.1.0. THE ONLINE LOBBIES, THE NETWORK CODE AND THE WAY CARS AND MOD CARS ARE SENT HAVE ALL CHANGED, SO OLDER VERSIONS (1.0.0-rc2 AND BEFORE) CAN NO LONGER CREATE OR JOIN ONLINE SESSIONS, AND YOU WILL NOT SEE THEIR LOBBIES IN THE LIST. OFFLINE PLAY IS NOT AFFECTED.**
+
+The game will tell you about this update when it starts.
 
 Everything that changed since 1.0.0-rc2: first the changes made for GT4 SpecII Revisited, then the ones that came from GT4 Revisited (upstream).
 
