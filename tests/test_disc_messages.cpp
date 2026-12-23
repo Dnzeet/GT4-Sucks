@@ -130,7 +130,10 @@ TEST(disc_refusal_names_the_playable_discs) {
         CHECK(contains(m, "Spec II with the PSP cars patch") && contains(m, "USA") && contains(m, "Japan / South Korea"));
         CHECK(plain(m));
     }
-    info.specii = true;
+    info.specii = true, info.digest = "0123456789abcdef";
+    const std::string old = disc_refusal(info); // (a Spec II image not tested: another version, a modified copy)
+    CHECK(contains(old, "Spec II v1.10") && contains(old, "0123456789abcdef") && contains(old, playable_discs()) && plain(old));
+    info.verified = true;
     CHECK(disc_refusal(info).empty());
     for (const std::unique_ptr<Disc>& d : test::discs()) CHECK(disc_refusal(d->info()).empty() == (d->info().serial == "SCUS_974.36"));
 }
