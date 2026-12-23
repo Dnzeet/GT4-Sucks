@@ -24,10 +24,10 @@ on:
         default: false
         type: boolean
       platforms:
-        description: "Which platforms' jobs run (all, or one: macos (with iOS), linux, windows (with PC VR), android (with Meta Quest))"
+        description: "Which platforms' jobs run (all, or one: macos (with iOS), ios (only the iOS app), linux, windows (with PC VR), android (with Meta Quest))"
         default: all
         type: choice
-        options: [all, macos, linux, windows, android]
+        options: [all, macos, ios, linux, windows, android]
       release_tag:
         description: "Make the draft release for this tag, as a v* tag push does (empty: no release; a test name like v0.1.0-citest)"
         default: ''
@@ -313,7 +313,7 @@ jobs:
   # generator, as the players do.
   ios:
     needs: changes
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && !(github.ref == 'refs/heads/ReSpecII' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'ReSpecII')) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos') && needs.changes.outputs.code == 'true'
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && !(github.ref == 'refs/heads/ReSpecII' || (github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'ReSpecII')) && (github.event_name != 'workflow_dispatch' || inputs.platforms == 'all' || inputs.platforms == 'macos' || inputs.platforms == 'ios') && needs.changes.outputs.code == 'true'
     runs-on: macos-15
     env:
       CCACHE_DIR: ${{ github.workspace }}/.ccache
@@ -356,6 +356,24 @@ jobs:
       - name: Build app with Xcode (unsigned)
         if: github.event_name != 'pull_request'
         run: cmake --build build-xcode --config Release --target gt4r -- -quiet
+      # The unsigned .ipa players sign and install themselves (SideStore, AltStore, Sideloadly; docs/BUILDING.md "iOS"):
+      # the Xcode build's gt4r.app (with its icon) in Payload/.
+      - name: Unsigned IPA
+        if: github.event_name != 'pull_request'
+        run: |
+          app=$(find build-xcode -path '*Release-iphoneos/gt4r.app' -type d | head -n 1)
+          [ -n "$app" ] || { echo "::error::no Release-iphoneos/gt4r.app"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist"
+          mkdir -p ipa/Payload && cp -R "$app" ipa/Payload/
+          (cd ipa && zip -qry ../gt4r-specii-ios-unsigned.ipa Payload)
+          ls -l gt4r-specii-ios-unsigned.ipa
+      - name: Upload IPA
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gt4r-specii-ios-unsigned
+          path: gt4r-specii-ios-unsigned.ipa
+          if-no-files-found: error
 
   # ANGLE for the Windows package (packaging/angle.ps1, ~18 min), kept in the cache from master: a
   # tag's run restores only its own tag's caches and the default branch's. Built again when the
