@@ -59,6 +59,10 @@ PitStops::PitStops(const Field& field, const Program& program, size_t cars, PitH
         int place = i < race_.box_places.size() ? race_.box_places[i] : int(i);
         if (place >= 6) place = 1 + (place - 6) % 5;
         cars_[i].box = line_.dist.empty() ? 0 : gt3r::s8(8 - place);
+        // (ours: each car's box and where it is on the stop line)
+        LOG_INFO("Pits: car %zu: grid place %d, box %d at %.1f m (stop line %zu points, lane start %.1f m)", i,
+                 i < race_.box_places.size() ? race_.box_places[i] : int(i), int(cars_[i].box),
+                 double(line_.box_dist(cars_[i].box).host()), line_.dist.size(), double(line_.marker(1).host()));
     }
     // (a pit start's hold, F +0x4BA = 120 from the set-up 0x363B10: counted down by the stop's routine 0x35C0B8 as any hold)
     if (hooks_.start_hold)
@@ -161,7 +165,7 @@ void PitStops::after(const Session& session, Field& field) {
         if (japan_) need.lap_state = (ls.limit_minutes != 0 && ls.clock_ms >= ls.limit_minutes * 60000u) || (ls.laps != 0 && crossings >= ls.laps) ? 1 : 0;
         pit_need(c, need);
         // (ours: each lap of a computer's car, what its pit request sees: why one does not stop)
-        if (i > 0 && crossings > last_lap_[i] && crossings > 0) {
+        if (crossings > last_lap_[i] && crossings > 0) {
             float low = 9;
             for (const F& w : need.wear) low = std::min(low, w.host());
             LOG_INFO("Pits: car %zu lap %d: control %d, pits %s, wear %s (lowest grip %.3f, limit %.3f), fuel %s %.1f, lap state %d, flags %02X%s",
@@ -204,7 +208,12 @@ void PitStops::after(const Session& session, Field& field) {
                 if (field.pit_enter(i)) c.flags |= 8;
                 break;
             case PitAction::Stop: field.pit_stop(i); break;
-            case PitAction::Leave: field.pit_leave(i); break;
+            case PitAction::Leave:
+                // (ours: a car sent out of the lane; message 7 too fast at its box, 8 / 9 nothing to do there)
+                LOG_INFO("Pits: car %zu leaves the lane at %.1f m (box %d at %.1f m, message %d, service %03X, speed %.1f)", i, double(d.host()),
+                         int(c.box), double(line_.box_dist(c.box).host()), int(c.status), unsigned(c.service), double(in.speed.host()));
+                field.pit_leave(i);
+                break;
             case PitAction::Return: field.pit_return(i); break;
             case PitAction::EndRun: field.finish(i, 3); break;
             case PitAction::PlaceInBox:
