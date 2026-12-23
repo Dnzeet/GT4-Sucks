@@ -7,6 +7,21 @@ if(NOT _gt4r_engine_patches)
   message(FATAL_ERROR "SpecII's engine patches are missing: ${CMAKE_SOURCE_DIR}/patches/engine")
 endif()
 
+# Once the whole set is in, a stamp holds its hash: a later configure (Android configures once per ABI) skips the
+# patches, since a patch can no longer be recognized alone once a later one edits next to it.
+set(_gt4r_patch_stamp "${GT3R_DIR}/.specii-engine-patches")
+set(_gt4r_patch_set "")
+foreach(_patch IN LISTS _gt4r_engine_patches)
+  file(SHA256 "${_patch}" _hash)
+  string(APPEND _gt4r_patch_set "${_hash}\n")
+endforeach()
+if(EXISTS "${_gt4r_patch_stamp}")
+  file(READ "${_gt4r_patch_stamp}" _gt4r_patch_done)
+  if(_gt4r_patch_done STREQUAL _gt4r_patch_set)
+    set(_gt4r_engine_patches "")
+  endif()
+endif()
+
 foreach(_patch IN LISTS _gt4r_engine_patches)
   get_filename_component(_name "${_patch}" NAME)
   execute_process(
@@ -35,3 +50,6 @@ foreach(_patch IN LISTS _gt4r_engine_patches)
   endif()
   message(STATUS "SpecII engine patch applied: ${_name}")
 endforeach()
+if(_gt4r_engine_patches)
+  file(WRITE "${_gt4r_patch_stamp}" "${_gt4r_patch_set}")
+endif()

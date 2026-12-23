@@ -64,6 +64,13 @@ void NetRace::take_service(size_t car) {
     if (!s || s->round != race_.round || s->events.empty()) return;
     const size_t had = field_->remote(car).service().size();
     field_->add_service(car, s->events, clock_);
+    if (pitted_.size() < standing_.size()) pitted_.resize(standing_.size(), 0), last_box_.resize(standing_.size(), -1);
+    for (const ServiceEvent& e : s->events)
+        if (e.kind == ServiceEvent::Box && e.clock > last_box_[car]) {
+            // (the first block of a race may carry a stop from before we saw it: only a stop within the last 10 s)
+            if (clock_ - s64(e.clock) < 10 * kUnits) pitted_[car] = 1;
+            last_box_[car] = e.clock;
+        }
     if (const size_t now = field_->remote(car).service().size(); now != had)
         LOG_INFO("Online: %s's car: %zu service events (newest: kind %d at %.2f s), at %.2f s here", standing_[car].player.c_str(), now, int(s->events.back().kind),
                  double(s->events.back().clock) / kUnits, double(clock_) / kUnits);
@@ -190,7 +197,18 @@ int NetRace::steps(double dt, int most) {
         return 0;
     }
     if (lost_ || start_at_ <= 0) return pace_.advance(dt);
-    return pace_.follow((net_->now() - start_at_) * 60.0 / 1000.0, steps_done_, most);
+    const int n = pace_.follow((net_->now() - start_at_) * 60.0 / 1000.0, steps_done_, most);
+    // (ours: a frame that ran more than half a second of the race, behind the shared clock after a slow frame or a stall)
+    if (n > 30) {
+        ++catch_ups_, catch_up_steps_ += n;
+        const auto now = std::chrono::steady_clock::now();
+        if (now - catch_up_logged_ > std::chrono::seconds(5)) {
+            LOG_INFO("Online: caught up with the race's clock: %d frames ran %lld steps (%.1f s) since the last line, %d this frame", catch_ups_,
+                     catch_up_steps_, double(catch_up_steps_) / 60.0, n);
+            catch_up_logged_ = now, catch_ups_ = 0, catch_up_steps_ = 0;
+        }
+    }
+    return n;
 }
 
 void NetRace::before_step(s64 clock) {

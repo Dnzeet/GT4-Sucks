@@ -40,6 +40,7 @@ struct LobbyLimits {
     bool any_car = true;      // every car of the car pages (false: the favorites alone, the original's)
     bool no_nitrous = false;  // nitrous kits off for the race (the setting 0: lobby.cpp's Load); older builds ignore it
     u16 tires = kAllTires;    // the tire kinds a car may race on, front and rear, on a paved course (bit k: kind k)
+    int cpu_tire = -1;        // the CPU cars' tire kind, where their car has it (-1: each car's own); older builds ignore it
     bool operator==(const LobbyLimits&) const = default;
 };
 
@@ -89,6 +90,7 @@ struct Member {
     LobbyLimits limits;
     int player_limit = kMaxLobbyPlayers; // host: humans including the host
     std::vector<ChatLine> chat;          // its last messages (the 'C' extension), oldest first
+    std::string lobby_name;              // host: the lobby's name ('L', after the chat; "": the host's name)
     bool operator==(const Member& o) const;
 };
 // A block of at most 1 KB; nullopt for another version's or a malformed one.
@@ -167,6 +169,7 @@ public:
     // built. For the lobby's View cars page; nothing is sent.
     std::function<int(const CarChoice&)> power_of;
     std::function<int(const CarChoice&)> weight_of;
+    std::function<int(const CarChoice&)> top_speed_of; // km/h as raced
     // Our Spec II disc, by whoever has it (before begin: our record carries it).
     SpecIIDisc our_disc = SpecIIDisc::None;
     // The players' discs differ in the PSP patch, and why a car may not race for it ("" : it may).
@@ -174,6 +177,10 @@ public:
     std::string patch_problem(const std::string& label) const;
     std::string cpu_problem() const; // the same of the host's CPU cars: the first that may not, named
     std::string car_problem(int index); // ("" : none, or it has no car yet)
+    // A guest's sight of the host's CPU cars (ours): their cars as the host's session tells them, and the first that cannot
+    // race here yet (its mod car's files on their way or refused, or no such car), named "CPU n's car: ..."; "" : none.
+    std::vector<CarChoice> remote_cpu_cars() const;
+    std::string remote_cpu_problem();
     // Mod cars (formats/db/mod_cars.h, net/mod_car_package.h), set by whoever has the disc: `describe_car` fills our car's
     // package and donor (and offers the package to the session) as our record changes; `wants_package` says whether a car
     // received is one to fetch (this disc lacks it and has its donor); `on_package` takes a package fetched (its hash, the

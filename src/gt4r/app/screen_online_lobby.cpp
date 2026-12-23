@@ -71,6 +71,7 @@ public:
         limits_.garage_cars = number("garage_cars", 1) != 0, limits_.any_car = number("any_car", 1) != 0;
         limits_.no_nitrous = number("no_nitrous", 0) != 0;
         limits_.tires = u16(number("allowed_tires", net::kAllTires) & net::kAllTires);
+        limits_.cpu_tire = std::clamp(number("cpu_tire", -1), -1, net::kTireKinds - 1);
         rules_.tire_wear = number("tire_wear", 0) != 0;
         rules_.boost = std::clamp(number("boost", 0), 0, 2);
         lobby_name_ = cfg.get("online", "lobby_name").value_or("");
@@ -174,7 +175,7 @@ private:
     // Our rows of the lobby page.
     enum Row { kLobby, kWear, kBoost, kPlayerLimit, kCpuCars, kViewCars, kCarRules, kAllowedTires, kCar, kColor, kTires, kGearbox, kAsm, kTcs };
     // The car rules' page.
-    enum RulesRow { kRPower, kRGarage, kRNitrous, kRAnyCar, kRBack, kRRows };
+    enum RulesRow { kRPower, kRGarage, kRNitrous, kRAnyCar, kRCpuTires, kRBack, kRRows };
     // The allowed tires' page: a row per kind, then these.
     enum TiresRow { kTAll = net::kTireKinds, kTBack, kTRows };
     // Garage cars on the Change car row: their place in garage_, or -1 for the disc car.
@@ -379,6 +380,7 @@ private:
         net::Lobby& l = net::lobby();
         l.end_race();
         ready_ = starting_ = false;
+        status("", false); // ("Starting the race..." and the like were the race's: back in the lobby, none)
         if (!l.active()) return;
         l.enter_sync();
         announce();
@@ -397,6 +399,14 @@ private:
         if (l.host()) {
             cpu_count_ = std::min(cpu_count_, cpu_limit());
             std::vector<net::CarChoice> lineup(cpu_choices_.begin(), cpu_choices_.begin() + std::min(cpu_count_, int(cpu_choices_.size())));
+            // The CPU tires rule: each CPU car on that kind where its car can have it, else on its own.
+            for (net::CarChoice& cpu : lineup) {
+                cpu.tire = -1;
+                if (limits_.cpu_tire >= 0 && l.tire_choices) {
+                    const std::vector<int> ok = l.tire_choices(cpu);
+                    if (std::find(ok.begin(), ok.end(), limits_.cpu_tire) != ok.end()) cpu.tire = limits_.cpu_tire;
+                }
+            }
             if (l.digest_car)
                 for (net::CarChoice& cpu : lineup) cpu.digest = l.digest_car(cpu);
             l.set_cpu_cars(std::move(lineup));
@@ -701,7 +711,7 @@ private:
         for (int i = 0; i < l.count(); ++i)
             if (i != l.my_index())
                 if (const std::string why = l.car_problem(i); !why.empty()) return l.name(i) + "'s car: " + why;
-        return {};
+        return l.remote_cpu_problem();
     }
 
 
@@ -710,7 +720,7 @@ private:
     static constexpr size_t kLobbyNameMax = 32; // the directory's (relay_directory.cpp)
     std::string shown_lobby_name() const {
         net::Lobby& l = net::lobby();
-        if (!l.host()) return l.name(0) + "'s lobby";
+        if (!l.host()) return l.host_member().lobby_name.empty() ? l.name(0) + "'s lobby" : l.host_member().lobby_name;
         return lobby_name_.empty() ? l.name(0) + "'s lobby" : lobby_name_;
     }
     void ask_lobby_name() {
@@ -740,7 +750,7 @@ private:
         while (!lobby_name_.empty() && lobby_name_.back() == ' ') lobby_name_.pop_back();
         while (!lobby_name_.empty() && lobby_name_.front() == ' ') lobby_name_.erase(0, 1);
         if (!can_show(lobby_name_)) lobby_name_.clear();
-        publish_directory();
+        settings_changed(); // (to the players in the lobby, and the lobby list)
         remember();
     }
 
@@ -1512,6 +1522,11 @@ private:
         case kRGarage: limits_.garage_cars = !limits_.garage_cars; break;
         case kRAnyCar: limits_.any_car = !limits_.any_car; break;
         case kRNitrous: limits_.no_nitrous = !limits_.no_nitrous; break;
+        case kRCpuTires: { // their own, then each kind in turn
+            const int n = net::kTireKinds + 1;
+            limits_.cpu_tire = (limits_.cpu_tire + 1 + (h < 0 ? n - 1 : 1)) % n - 1;
+            break;
+        }
         default: return;
         }
         settings_changed();
@@ -1529,12 +1544,14 @@ private:
         const std::string values[kRRows] = {r.max_power ? "Up to " + power_text(r.max_power) : std::string("No limit"),
                                             r.garage_cars ? "Allowed, with their parts and settings" : "Not allowed",
                                             r.no_nitrous ? "Off for every car" : "Allowed",
-                                            r.any_car ? "Every car" : "Each player's favorites", ""};
-        const char* labels[kRRows] = {"Power limit", "Garage cars", "Nitrous", "Cars", "Back to the lobby"};
+                                            r.any_car ? "Every car" : "Each player's favorites",
+                                            r.cpu_tire >= 0 ? tire_name(r.cpu_tire) : std::string("Their own"), ""};
+        const char* labels[kRRows] = {"Power limit", "Garage cars", "Nitrous", "Cars", "CPU tires", "Back to the lobby"};
         static const char* const kHelp[kRRows] = {"The car's power as it races, its parts and settings counted.",
                                                   "Gran Turismo mode's cars from your saved game.",
                                                   "Garage cars' nitrous kits: off makes them race without it.",
-                                                  "Each player's favorites alone, or every car of the disc.", ""};
+                                                  "Each player's favorites alone, or every car of the disc.",
+                                                  "The tires the CPU cars race on (a car that cannot have them keeps its own).", ""};
         for (int i = 0; i < kRRows; ++i)
             draw_row(ui, i, 52 + float(i) * 18 + (i == kRBack ? 6 : 0), i == rules_sel_, labels[i], values[i], host || i == kRBack,
                      host && i != kRBack, 160, 620);
@@ -1724,9 +1741,10 @@ private:
             std::string stats;
             if (power > 0) stats = std::to_string(int(std::lround(power * 0.98619f))) + " HP";
             if (cars_) {
-                const CarCatalog::Stats s = cars_->stats(e.choice->label);
-                if (s.top_speed_kmh > 0)
-                    stats += (stats.empty() ? "" : "  ") + std::to_string(int(std::lround(s.top_speed_kmh))) + " km/h est.";
+                // (as raced, a garage car's tuned; the catalog's when it cannot be worked out)
+                const int tuned = net::lobby().top_speed_of ? net::lobby().top_speed_of(*e.choice) : 0;
+                const float kmh = tuned > 0 ? float(tuned) : cars_->stats(e.choice->label).top_speed_kmh;
+                if (kmh > 0) stats += (stats.empty() ? "" : "  ") + std::to_string(int(std::lround(kmh))) + " km/h est.";
             }
             if (weight > 0) stats += (stats.empty() ? "" : "  ") + std::to_string(weight) + " kg";
             ui.text(x + 8, y + 112, Ui::clip(stats, card_w - 16), colors::kText);
@@ -1798,6 +1816,7 @@ private:
         row("Cars", limits.any_car ? "Every car" : "Favorites only");
         row("Garage cars", limits.garage_cars ? "Allowed" : "Not allowed");
         row("Tires", tire_rule_text(limits.tires));
+        if (limits.cpu_tire >= 0) row("CPU tires", tire_name(limits.cpu_tire));
         row("Players", std::to_string(l.count()) + " / " + std::to_string(host ? player_limit_ : l.host_member().player_limit));
         const int cpu = host ? cpu_count_ : int(l.session().settings().cpu.size());
         if (cpu > 0) row("CPU cars", std::to_string(cpu));
@@ -1829,6 +1848,7 @@ private:
         cfg.set("online", "any_car", limits_.any_car ? "1" : "0");
         cfg.set("online", "no_nitrous", limits_.no_nitrous ? "1" : "0");
         cfg.set("online", "allowed_tires", std::to_string(limits_.tires));
+        cfg.set("online", "cpu_tire", std::to_string(limits_.cpu_tire));
         cfg.set("online", "tire_wear", rules_.tire_wear ? "1" : "0");
         cfg.set("online", "boost", std::to_string(rules_.boost));
         cfg.set("online", "player_limit", std::to_string(player_limit_));
@@ -1922,7 +1942,7 @@ private:
         };
         // The Garage tab: the garage's cars the host lets race, chosen as built.
         const std::vector<int> garage = usable_garage();
-        for (int k : garage) o.garage.push_back({garage_[size_t(k)].choice.label, garage_[size_t(k)].choice.paint, ""});
+        for (int k : garage) o.garage.push_back({garage_[size_t(k)].choice.label, garage_[size_t(k)].choice.paint, "", k});
         o.garage_chosen = [this, garage](int i) {
             take_garage(garage[size_t(i)]);
             announce();
@@ -1956,7 +1976,7 @@ private:
         const int sequence = ready_ || starting_ ? 8 : 2;
         l.change([&](net::Member& m) {
             m.choice = c, m.sequence = sequence;
-            if (host) m.rules = rules_, m.limits = limits_, m.course = course_label(), m.player_limit = player_limit_;
+            if (host) m.rules = rules_, m.limits = limits_, m.course = course_label(), m.player_limit = player_limit_, m.lobby_name = lobby_name_;
         });
         publish_directory();
     }
@@ -1969,7 +1989,9 @@ private:
     void publish_directory() {
         net::Lobby& l = net::lobby();
         if (!l.host() || lobby_private_ || !l.session().via_server() || l.session().code().empty() || !app_.disc()) {
-            if (directory_published_) net::relay_directory().withdraw(), directory_published_ = false;
+            // (whoever published it: the race's own listing too, left from a race run in this lobby)
+            if (l.host()) net::relay_directory().withdraw();
+            directory_published_ = false;
             return;
         }
         net::DirectoryLobby listing;
@@ -2009,8 +2031,9 @@ private:
             app_.push(make_race_screen(app_, start));
             begin_race();
         } catch (const std::exception& e) {
-            status(std::string("The race could not be started: ") + e.what(), true);
             LOG_WARN("Online: the race: %s", e.what());
+            back_from_race(); // (the lobby services its session again)
+            status(std::string("The race could not be started: ") + e.what(), true);
         }
     }
 

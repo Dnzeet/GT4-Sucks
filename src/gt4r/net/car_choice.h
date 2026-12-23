@@ -67,6 +67,8 @@ public:
     // The menus' figures of the car as raced: its power (PS) and weight (kg); 0 when it cannot be built.
     int power(const CarChoice& c) const;
     int weight(const CarChoice& c) const;
+    // Its estimated top speed (km/h) as it races (a garage car's tuned), 0 when it cannot be built.
+    int top_speed(const CarChoice& c) const;
     // The car's tire kinds as raced on a paved course, front and rear (sim::tire_kind; -1: none or no such car).
     std::array<int, 2> tires(const CarChoice& c) const;
     // The kinds an arcade car can be put on (CarChoice::tire), in order: those of which the car has a part on either axle

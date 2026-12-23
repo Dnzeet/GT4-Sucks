@@ -18,6 +18,8 @@
 #include "audio/audio_engine.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/db/car_parts.h"
+#include "gt4r/formats/db/mod_wheels.h"
+#include "base/file.h"
 #include "gt4r/menu/game_bspec.h"
 #include "gt4r/sim/ai/bspec_skill.h"
 #include "gt4r/sim/ai/pit_tire_change.h"
@@ -94,7 +96,7 @@ constexpr float kPi = 3.14159265f;
 // A car being made for the race: what it is made from, and its shapes once decoded.
 struct CarJob {
     std::string key, label;
-    std::optional<Bytes> file, pat, wing, wheel, showroom_car, showroom_wheel; // (showroom_*: Options::showroom_car, showroom_wheel)
+    std::optional<Bytes> file, pat, wing, wheel, wheel_blur, showroom_car, showroom_wheel; // (showroom_*: Options::showroom_car, showroom_wheel)
     race::CarSpec spec;
     race::CarVisual::Options options;
     std::promise<std::unique_ptr<race::CarVisual>> made;
@@ -421,6 +423,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             o.paint = paints.empty() ? e.paint : paints[e.paint % paints.size()];
             o.lamp_level = lamp_level;
             o.hood_profile = true; // (a custom camera on the bonnet: the car's own shape)
+            o.clamp_rim_highlights = true; // (the course's light: no rim's highlight layer wraps)
             o.generate_mod_lods = app.video().generate_mod_lods && app.car_detail() != settings::CarDetail::Full;
             o.frame_alpha = app.per_pixel_reflections();
             if (car::CarFile::is_car(*file)) o.reflection_c0 = reflection_c0, o.reflection_c1 = reflection_c1, o.mod_body = mod_body;
@@ -432,6 +435,13 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
                 if (!job.wheel) LOG_WARN("Race car %s: no wheel model %s", entry->label.c_str(), wheel_path.c_str());
             }
             if (job.wheel) o.wheel = *job.wheel;
+            // A mod wheel's turning rim ([wheel] race_blur), for its .glb race rim.
+            if (job.wheel && !showroom)
+                if (const db::ModWheel* mw = app.db()->mod_wheels().find(wheel); mw && !mw->race_blur.empty()) {
+                    job.wheel_blur = gt3r::read_host_file(mw->race_blur);
+                    if (job.wheel_blur) o.wheel_blur = *job.wheel_blur;
+                    else LOG_WARN("Race car %s: no turning rim %s", entry->label.c_str(), mw->race_blur.c_str());
+                }
             // Showroom wheels in races: the showroom model's wheels and tires up close (a fitted wheel's showroom file).
             if (showroom_wheels && !showroom && car::CarFile::is_car(*file)) {
                 job.showroom_car = app.vfs()->read("car/menu/" + entry->model);
@@ -439,6 +449,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
                     o.showroom_car = *job.showroom_car;
                     o.showroom_rim_own_colors = std::binary_search(own_rims.begin(), own_rims.end(), gt3r::to_lower(entry->label));
                     if (!wheel.empty()) job.showroom_wheel = app.vfs()->read("wheel/menu/" + wheel);
+                    if (const db::ModWheel* mw = wheel.empty() ? nullptr : app.db()->mod_wheels().find(wheel)) o.showroom_rim_race_texture = mw->race_texture;
                     if (job.showroom_wheel) o.showroom_wheel = *job.showroom_wheel;
                 }
             }
@@ -806,6 +817,7 @@ void RaceWorld::build_simulation() {
                     }
                     pit_hooks.display_event = [this](size_t i, int event) {
                         if (event == 6 && i < left_pits_.size()) left_pits_[i] = 1;
+                        if (event == 1 && i < entered_pits_.size()) entered_pits_[i] = 1;
                     };
                     sim::ai::PitRace pr;
                     pr.laps = setup_.laps;
@@ -816,6 +828,7 @@ void RaceWorld::build_simulation() {
                         for (const WorldEntry& e : setup_.entries) pr.box_places.push_back(std::max(e.grid_place, 0)); // (an online race's)
                     pit_asked_.assign(setup_.entries.size(), 0);
                     left_pits_.assign(setup_.entries.size(), 0);
+                    entered_pits_.assign(setup_.entries.size(), 0);
                     tires_fitted_ = pit_hooks.tires;
                     pits_ = std::make_unique<sim::ai::PitStops>(*field_, program, setup_.entries.size(), pit_hooks, pr);
                     open_pit_scene();
@@ -1036,6 +1049,7 @@ void RaceWorld::step(std::span<const race::CarInput> inputs, bool hold, bool pla
     if (field_ && session_) taken_ = std::move(driven); // (the drivers' decisions written in)
     else taken_.assign(inputs.begin(), inputs.end());
     std::fill(left_pits_.begin(), left_pits_.end(), u8(0));
+    std::fill(entered_pits_.begin(), entered_pits_.end(), u8(0));
     if (!hold && pits_ && session_) pits_->after(*session_, *field_);
     // (an online race: the pace and shift factor its drivers gave the player's car for the step, for the others)
     if (service_on_ && session_ && !hold && service_.size() < 256)
@@ -1127,6 +1141,155 @@ WorldRecord RaceWorld::record() const {
     return r;
 }
 
+bool RaceWorld::suspend_capture_possible() const {
+    return session_ && sim_ == session_.get() && session_->gt4_rules() && field_ && recordable() && !playing_;
+}
+
+bool RaceWorld::fill_suspension(sim::suspend::RaceSnapshot& out, bool check_log) const {
+    if (!suspend_capture_possible()) return false;
+    // The log the capture pins must sweep back to the state its writer is in: a mismatch is the sweep's or the
+    // writer's bug, and the checkpoint would encode the steps to come wrong.
+    if (check_log && !log_.matches_sweep(log_.bytes())) {
+        LOG_WARN("Drive: the race log does not sweep to the writer's state: no suspend capture");
+        return false;
+    }
+    sim::suspend::capture_session(*session_, out.global, out.cars);
+    if (field_) out.field = sim::suspend::capture_field(*field_);
+    if (pits_) out.pits = sim::suspend::capture_pits(*pits_);
+    sim::suspend::WorldSnapshot& w = out.world;
+    w.commands.clear();
+    for (size_t i = 0; i < commands_.size(); ++i)
+        w.commands.emplace_back(s32(i), u8((commands_[i].pace & 0x7F) | (commands_[i].overtake ? 0x80 : 0)));
+    w.computer_player = computer_player_ ? 1 : 0;
+    w.ended.assign(ended_.begin(), ended_.end());
+    w.pace_kmh = pace_kmh_;
+    w.left_pits = left_pits_;
+    w.pit_asked = pit_asked_;
+    w.bspec_driven = bspec_driven_ ? 1 : 0;
+    w.player_ps = player_ps_;
+    w.oil_from_valid = oil_from_ ? 1 : 0;
+    if (oil_from_) w.oil_from = *oil_from_;
+    w.gadget_hits = u32(gadget_hits_);
+    w.gadget_bodies = gadget_bodies_.bodies();
+    w.weather_steps = impl_->weather_steps;
+    return true;
+}
+
+void RaceWorld::apply_setup_mutation(WorldSetup& setup, std::vector<PlayerChoice>& choices, race::LogOp op, ByteSpan payload) {
+    race::ByteReader p{payload};
+    switch (op) {
+    case race::LogOp::SetPlayer: {
+        const size_t player = size_t(u32(p.s32v()));
+        PlayerChoice ch;
+        ch.automatic = p.u8v(), ch.asm_on = p.u8v(), ch.tcs_on = p.u8v(), ch.wheel_aid = p.u8v(), ch.wheel_lock = p.u8v();
+        ch.wheel_strength = gt3r::s16(p.u16v()), ch.wheel_assist = gt3r::s16(p.u16v());
+        if (player < setup.entries.size()) {
+            WorldEntry& e = setup.entries[player];
+            if (choices.size() <= player) choices.resize(player + 1);
+            choices[player] = ch;
+            e.automatic = ch.automatic, e.asm_on = ch.asm_on, e.tcs_on = ch.tcs_on, e.wheel_aid = ch.wheel_aid, e.driver = ch.wheel_lock;
+        }
+        break;
+    }
+    case race::LogOp::SetEquipment: {
+        const size_t c = size_t(u32(p.s32v()));
+        sim::Equipment eq;
+        const ByteSpan b = p.bytes(eq.bytes.size());
+        std::copy(b.begin(), b.end(), eq.bytes.begin());
+        const u64 f = p.u32v() | u64(p.u32v()) << 32, g = p.u32v() | u64(p.u32v()) << 32;
+        eq.grip_front = db::PartId(f), eq.grip_rear = db::PartId(g);
+        if (c < setup.entries.size()) setup.entries[c].equipment = eq;
+        break;
+    }
+    case race::LogOp::SetCondition: {
+        const size_t e = size_t(u32(p.s32v()));
+        std::optional<std::array<u8, 0x20>> c;
+        if (p.u8v()) {
+            c.emplace();
+            const ByteSpan b = p.bytes(c->size());
+            std::copy(b.begin(), b.end(), c->begin());
+        }
+        if (e < setup.entries.size()) setup.entries[e].condition = c;
+        break;
+    }
+    case race::LogOp::SetBspecBook: {
+        std::array<u16, 3 * 64> book{};
+        for (u16& v : book) v = p.u16v();
+        std::array<u8, 8> marks{};
+        const ByteSpan b = p.bytes(marks.size());
+        std::copy(b.begin(), b.end(), marks.begin());
+        setup.bspec_book = book, setup.bspec_course_marks = marks;
+        break;
+    }
+    default: throw FormatError("suspend: an operation that is no setup change");
+    }
+    if (!p.done()) throw FormatError("suspend: a setup change's bytes overlong");
+}
+
+void RaceWorld::install_suspension(const WorldRecord& rec, const sim::suspend::RaceSnapshot& state) {
+    if (rec.setup.entries.empty() || rec.setup.entries.size() != state.cars.size())
+        throw FormatError("suspend: the record's cars disagree with the snapshot");
+    if (rec.setup.course != setup_.course) throw FormatError("suspend: the checkpoint's course is not this race's");
+    if (state.global.gt4_rules != 1 || state.global.step_rate_fifty != (rec.setup.rate.fifty() ? 1 : 0))
+        throw FormatError("suspend: the snapshot's rules or step rate disagree with the record");
+    // Pre-validate the log, its setup changes (on scratch copies), and SWLD bounds before mutating this world.
+    const race::LogSweep sweep = race::sweep_log(rec.log);
+    if (sweep.steps != rec.steps) throw FormatError("suspend: the record's steps disagree with its log");
+    WorldSetup next_setup = rec.setup;
+    std::vector<PlayerChoice> next_choices = rec.choices;
+    for (const auto& [op, payload] : sweep.setup_mutations) apply_setup_mutation(next_setup, next_choices, op, payload);
+    const sim::suspend::WorldSnapshot& w = state.world;
+    std::vector<Command> next_commands;
+    for (const auto& [car, packed] : w.commands) {
+        if (car < 0 || car >= 64) throw FormatError("suspend: a command's car out of range");
+        if (size_t(car) >= next_commands.size()) next_commands.resize(size_t(car) + 1);
+        next_commands[size_t(car)] = {int(packed & 0x7F), (packed & 0x80) != 0};
+    }
+    if (w.gadget_bodies.size() != course_->gadgets().placements.size())
+        throw FormatError("suspend: the course's gadgets disagree with the snapshot");
+    std::shared_ptr<audio::RacePlaylist> playlist = setup_.playlist;
+    setup_ = rec.setup;
+    if (!setup_.playlist) setup_.playlist = std::move(playlist);
+    next_setup.playlist = setup_.playlist;
+    overrides_ = rec.overrides, choices_ = rec.choices, computer_player_ = rec.computer_player;
+    commands_.clear();
+    for (const auto& [pace, overtake] : rec.commands) commands_.push_back({pace, overtake});
+    playing_ = false;
+    player_.reset();
+    // Built again at the tick before the first: the log cleared, what it was built from frozen — as it was, before
+    // the changes the log holds — then the pre-validated changes installed over setup_/choices_ without altering start_.
+    restart_world();
+    if (!session_ || sim_ != session_.get()) throw FormatError("suspend: the race does not simulate");
+    if (bool(field_) != state.field.has_value() || bool(pits_) != state.pits.has_value())
+        throw FormatError("suspend: the snapshot's drivers and pit stops are not the race's");
+    sim::suspend::install_session(*session_, state.global, state.cars);
+    if (field_) sim::suspend::install_field(*field_, *state.field);
+    if (pits_) sim::suspend::install_pits(*pits_, *state.pits);
+    setup_ = std::move(next_setup);
+    choices_ = std::move(next_choices);
+    commands_ = std::move(next_commands);
+    computer_player_ = w.computer_player != 0;
+    ended_.assign(w.ended.begin(), w.ended.end());
+    pace_kmh_ = w.pace_kmh;
+    left_pits_ = w.left_pits;
+    pit_asked_ = w.pit_asked;
+    bspec_driven_ = w.bspec_driven != 0;
+    player_ps_ = w.player_ps;
+    oil_from_ = w.oil_from_valid ? std::optional<float>(w.oil_from) : std::nullopt;
+    gadget_hits_ = w.gadget_hits;
+    gadget_bodies_.set_bodies(w.gadget_bodies);
+    // (a jump of the weather's clock: no thunder for the strikes it passed)
+    impl_->weather_steps = w.weather_steps, impl_->weather_heard = weather_seconds();
+    // The inputs the cars took in the last step, as the log has them (the drivers' rewrites are the first step's own
+    // to make again); the log taken over for the steps to come without re-sweeping.
+    taken_.assign(sweep.last.size(), {});
+    for (size_t i = 0; i < sweep.last.size(); ++i) {
+        taken_[i] = sweep.last[i].first;
+        taken_[i].pad = nullptr;
+    }
+    log_.resume_from(rec.log, sweep);
+}
+
 void RaceWorld::play_record(const WorldRecord& r) {
     std::shared_ptr<audio::RacePlaylist> playlist = setup_.playlist;
     setup_ = r.setup;
@@ -1137,6 +1300,7 @@ void RaceWorld::play_record(const WorldRecord& r) {
     playing_ = true;
     played_log_ = std::make_shared<const Bytes>(r.log);
     played_end_ = r.end, played_steps_ = r.steps, played_ = 0;
+    played_end_match_.reset();
     played_checked_ = checked_, played_check_ = {};
     restart_world();
     player_ = std::make_unique<race::LogReader>(*played_log_);
@@ -1160,15 +1324,25 @@ bool RaceWorld::play_step() {
         }
     } catch (const std::exception& e) {
         LOG_WARN("Drive: the replay's log: %s", e.what());
+        player_.reset();
+        played_end_match_ = false;
+        return false;
     }
     // The log's end: the cars where the record left them, bit for bit.
     player_.reset();
     const std::span<const race::CarState> now = cars();
-    for (size_t i = 0; i < now.size() && i < played_end_.size(); ++i)
+    if (played_ != played_steps_ || played_end_.empty() || now.size() != played_end_.size()) {
+        LOG_WARN("Drive: the replay ran %zu of %u steps with %zu cars (record expects %zu)", played_, played_steps_, now.size(), played_end_.size());
+        played_end_match_ = false;
+        return false;
+    }
+    for (size_t i = 0; i < now.size(); ++i)
         if (std::memcmp(&now[i].position, &played_end_[i], sizeof played_end_[i]) != 0) {
             LOG_WARN("Drive: the replay ran %zu of %u steps and ends with car %zu elsewhere than its race did", played_, played_steps_, i);
+            played_end_match_ = false;
             return false;
         }
+    played_end_match_ = true;
     LOG_INFO("Drive: the replay ran its %zu steps to the race's end", played_);
     return false;
 }
