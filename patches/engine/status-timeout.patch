@@ -1,0 +1,41 @@
+diff --git a/src/app/online_lobby.cpp b/src/app/online_lobby.cpp
+index ba1562c..3d25c40 100644
+--- a/src/app/online_lobby.cpp
++++ b/src/app/online_lobby.cpp
+@@ -237,6 +237,7 @@ void OnlineLobby::lobby_render(Ui& ui) {
+     if (page_ != kPageStart && modal_open()) modal_render(ui);
+     if (discord_) render_discord_prompt(ui);
+     render_overlay(ui);
++    if (!status_.empty() && std::chrono::steady_clock::now() - status_at_ > std::chrono::seconds(5)) status_.clear();
+     if (!status_.empty()) message_box(ui, status_, status_bad_ ? colors::kBad : colors::kGood);
+ }
+ 
+diff --git a/src/app/online_lobby.h b/src/app/online_lobby.h
+index ff15c05..040df60 100644
+--- a/src/app/online_lobby.h
++++ b/src/app/online_lobby.h
+@@ -16,6 +16,7 @@
+ #include "app/ui.h"
+ #include "net/session.h"
+ 
++#include <chrono>
+ #include <optional>
+ #include <string>
+ #include <vector>
+@@ -234,7 +235,7 @@ protected:
+     void load_lobby_config(const std::string& course);
+     // Keeps the lobby's settings and the side's (remember_side).
+     void remember();
+-    void status(std::string s, bool bad) { status_ = std::move(s), status_bad_ = bad; }
++    void status(std::string s, bool bad) { status_ = std::move(s), status_bad_ = bad, status_at_ = std::chrono::steady_clock::now(); }
+     void set_courses(std::vector<LobbyCourse> courses) { courses_ = std::move(courses); }
+     int find_course(const std::string& label, int fallback) const;
+     const std::string& course_label() const;
+@@ -339,6 +340,7 @@ private:
+     SDL_Window* text_window_ = nullptr; // where text is typed (begin_edit)
+     std::string status_;
+     bool status_bad_ = false;
++    std::chrono::steady_clock::time_point status_at_{}; // a message goes away 5 s after it was set
+     bool announce_ = false; // a launch's host: print the session code once it is known
+     std::optional<DiscordPrompt> discord_;
+ };

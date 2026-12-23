@@ -24,6 +24,7 @@
 #include "formats/pcsx2_textures.h"
 #include "race/custom_cameras.h"
 
+#include "base/build_info.h"
 #include "base/file.h"
 #include "base/log.h"
 #include "base/log_file.h"
@@ -328,7 +329,7 @@ private:
         // and the 3D resolution, measured in a copy of the game.
         if (gt3r::platform::device_test_available()) {
             const App::DeviceTestStatus t = app.device_test_status();
-            const std::string value = t.running ? "Running" : t.done ? "Done" : t.failed ? "Failed" : "";
+            const std::string value = t.running ? "Running" : t.done ? "Done" : t.failed ? "Failed" : t.stopped ? "Stopped" : "Uses its own settings";
             const bool results = app.device_test_result() != nullptr;
             PageRow& r = rows_.action(kBenchRow, value, results ? "results" : "run", [this, &app, results] {
                 if (results) open_bench_results();
@@ -337,14 +338,24 @@ private:
             r.enabled = app.gpu() != nullptr && app.disc() && !t.running;
         }
         const std::vector<int> levels = app.gpu() ? app.gpu()->msaa_levels() : std::vector<int>{1, 2, 4, 8};
-        const int in_use = app.gpu() ? app.gpu()->msaa() : v.msaa;
-        std::vector<std::string> names;
+        const int in_use = app.gpu() ? app.gpu()->msaa() : app.msaa();
+        const auto level_name = [](int n) { return n > 1 ? std::to_string(n) + "x MSAA" : std::string("None"); };
+        // (Automatic names the level it draws: one the GPU lacks is the next lower, 2x is 4x: GpuContext::set_msaa)
+        int automatic_msaa = std::atoi(app.automatic_value("msaa", std::to_string(gt3r::platform::default_msaa(gt3r::platform::is_mobile()))).c_str());
+        const auto offers = [&levels](int n) { return std::find(levels.begin(), levels.end(), n) != levels.end(); };
+        if (automatic_msaa == 2 && !offers(2) && offers(4)) automatic_msaa = 4;
+        std::vector<std::string> names{""};
         size_t at = 0;
+        int automatic_level = 1;
         for (size_t i = 0; i < levels.size(); ++i) {
-            names.push_back(levels[i] > 1 ? std::to_string(levels[i]) + "x MSAA" : "None");
-            if (in_use >= levels[i]) at = i;
+            names.push_back(level_name(levels[i]));
+            if (in_use >= levels[i]) at = i + 1;
+            if (automatic_msaa >= levels[i]) automatic_level = levels[i];
         }
-        rows_.choice("Anti-aliasing", names, at, [set, levels](size_t i) { set([&](auto& n) { n.msaa = levels[i]; }); }).enabled = app.gpu() != nullptr;
+        names[0] = "Automatic (" + level_name(automatic_level) + ")";
+        rows_.choice("Anti-aliasing", names, v.msaa ? at : 0, [set, levels](size_t i) {
+            set([&](auto& n) { n.msaa = i ? std::optional<int>(levels[i - 1]) : std::nullopt; });
+        }).enabled = app.gpu() != nullptr;
         static constexpr int kAniso[] = {1, 2, 4, 8, 16};
         const int aniso = app.gpu() ? app.gpu()->anisotropy() : v.anisotropy;
         at = 0;
@@ -368,7 +379,8 @@ private:
         rows_.choice("Dynamic resolution", {"Never lowered", lowered}, v.dynamic_resolution, [set](size_t i) { set([&](auto& n) { n.dynamic_resolution = i == 1; }); }).enabled = app.gpu() != nullptr;
         // The tire smoke on the courses whose data divides its picture: at the view's size (Full), or a quarter of its width and
         // height (Reduced).
-        const std::string smoke_auto = settings::smaller_smoke(settings::SmokePicture::Automatic, gt3r::platform::is_mobile()) ? "Automatic (Reduced)" : "Automatic (Full)";
+        const bool smoke_smaller = app.automatic_value("smoke_picture", settings::smaller_smoke(settings::SmokePicture::Automatic, gt3r::platform::is_mobile()) ? "smaller" : "full") == "smaller";
+        const std::string smoke_auto = smoke_smaller ? "Automatic (Reduced)" : "Automatic (Full)";
         rows_.choice("Tire smoke quality", {smoke_auto, "Full", "Reduced"}, size_t(v.smoke_picture),
                      [set](size_t i) { set([&](auto& n) { n.smoke_picture = settings::SmokePicture(i); }); })
             .enabled = app.gpu() != nullptr;
@@ -401,8 +413,10 @@ private:
                      [set](size_t i) { set([&](auto& n) { n.menu_car_stage = settings::MenuCarStage(i); }); })
             .enabled = app.gpu() != nullptr;
 
-        rows_.choice("Car detail in races", {"Original", "High", "Full"}, size_t(v.car_detail),
-                     [set](size_t i) { set([&](auto& n) { n.car_detail = settings::CarDetail(i); }); });
+        const std::string detail_auto = app.automatic_value("car_detail", "original");
+        rows_.choice("Car detail in races", {detail_auto == "full" ? "Automatic (Full)" : detail_auto == "high" ? "Automatic (High)" : "Automatic (Original)", "Original", "High", "Full"},
+                     v.car_detail ? size_t(*v.car_detail) + 1 : 0,
+                     [set](size_t i) { set([&](auto& n) { n.car_detail = i ? std::optional(settings::CarDetail(i - 1)) : std::nullopt; }); });
         rows_.choice("Generate LODs for mod cars", {"Off", "On"}, v.generate_mod_lods,
                      [set](size_t i) { set([&](auto& n) { n.generate_mod_lods = i == 1; }); });
         rows_.choice("Draw distance in races", {"Original", "Unlimited"}, size_t(v.draw_distance),
@@ -415,17 +429,18 @@ private:
             const std::string note = !active_vk ? "needs Vulkan or Metal"
                                    : chosen_non_vk ? "not on OpenGL ES"
                                    : "";
-            // (without the player's own value: the performance benchmark's for this device, else the default)
-            const std::string ls_auto = app.device_value("lighting_shading").value_or("original");
-            const std::string rt_auto = app.device_value("ray_tracing").value_or("off");
+            // (Automatic: the performance benchmark's for this device, else the default)
+            const std::string ls_auto = app.automatic_value("lighting_shading", "original"), rt_auto = app.automatic_value("ray_tracing", "off");
+            const char* ls_name = ls_auto == "full" ? "Automatic (Full)" : ls_auto == "hdr" ? "Automatic (HDR & bloom)" : "Automatic (Original)";
+            const char* rt_name = rt_auto == "full" ? "Automatic (Full)" : rt_auto == "standard" ? "Automatic (Standard)" : rt_auto == "shadows" ? "Automatic (Shadows only)" : "Automatic (Off)";
             config_row(app, "Lighting & shading", "video", "lighting_shading",
-                       {{"original", "Original"}, {"hdr", "HDR & bloom"}, {"full", "Full"}}, ls_auto.c_str());
+                       {{"auto", ls_name}, {"original", "Original"}, {"hdr", "HDR & bloom"}, {"full", "Full"}}, "auto");
             PageRow& ls = rows_.rows.back();
             ls.enabled = cinema_ok;
             if (!note.empty()) ls.tag = note;
             const bool full_ls = app.effect_settings().use_full_lighting();
             config_row(app, "Ray tracing", "video", "ray_tracing",
-                       {{"off", "Off"}, {"shadows", "Shadows only"}, {"standard", "Standard"}, {"full", "Full"}}, rt_auto.c_str());
+                       {{"auto", rt_name}, {"off", "Off"}, {"shadows", "Shadows only"}, {"standard", "Standard"}, {"full", "Full"}}, "auto");
             PageRow& rt = rows_.rows.back();
             rt.enabled = cinema_ok && full_ls;
             if (!note.empty()) rt.tag = note;
@@ -564,8 +579,11 @@ private:
         page_title_ = kBenchRow;
         if (t.running) rows_.info("Running", "");
         else if (t.failed) rows_.info("The benchmark could not finish.", "");
+        else if (t.stopped) rows_.info("The benchmark was stopped.", "");
+        rows_.info("Measured with the benchmark's settings, not yours.", "");
         if (f && !t.running) {
             const gt3r::render::device_test::Result& r = *f->result;
+            if (app.device_test_hand_set()) rows_.action("Use the benchmark's settings", "", "use", [&app] { app.use_device_result(); });
             rows_.info("Graphics", app.device_test_gpu());
             for (const gt3r::render::device_test::ResultRow& row : gt3r::render::device_test::measured_rows(*f, "Ray tracing")) {
                 if (row.heading) rows_.heading(row.label);
@@ -580,7 +598,7 @@ private:
             // (a setting chosen by hand keeps its value: shown beside the benchmark's)
             const auto row = [&](const char* label, const char* key, const std::string& shown) {
                 PageRow& p = rows_.info(label, shown);
-                if (app.config().get("video", key)) p.tag = "set by you";
+                if (gt3r::render::device_test::set_by_hand(app.config(), key)) p.tag = "set by you";
             };
             const std::string msaa = value("msaa");
             row("Anti-aliasing", "msaa", msaa.empty() || msaa == "1" ? "None" : msaa + "x MSAA");
@@ -1045,8 +1063,21 @@ private:
             if (gt3r::host_path_exists(before)) rows_.action("Log of the session before", "", "open it", [this, a, before] { show(*a, before); });
             rows_.action("Copy both logs", "to the clipboard", "copy", [this, log, before] { copy_logs(log, before); });
         }
-        rows_.info("Version", "GT4 SpecII Revisited " GT4R_VERSION ", engine " GT3R_VERSION);
         rows_.info("Settings file", app.config_path());
+        about_rows();
+    }
+
+    // Where the game comes from (the engine's base/build_info.h). A fork's build names its own repository, then the project's.
+    void about_rows() {
+        const gt3r::SourceInfo& src = gt3r::build_info().source;
+        rows_.heading("About");
+        rows_.info("Version", "GT4 SpecII Revisited " GT4R_VERSION ", engine " GT3R_VERSION);
+        rows_.info("Made by", src.made_by());
+        auto page = [this](const char* label, const std::string& address) {
+            rows_.action(label, address, "open the page", [url = "https://" + address] { open_web_page(url); });
+        };
+        if (src.fork()) page("This version", src.repository);
+        page(src.fork() ? "Based on" : "Project page", src.upstream);
     }
 
     // The update check (app/updates.h) and the Discord status (app/presence.h).

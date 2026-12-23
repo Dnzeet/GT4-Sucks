@@ -130,6 +130,7 @@ struct CarPickerOptions {
         std::string label;
         int paint = 0;
         std::string note;
+        int slot = -1; // its place in the save's garage: a favorite garage car is kept by slot, car and paint
     };
     std::vector<GarageCar> garage;
     std::function<void(int)> garage_chosen;

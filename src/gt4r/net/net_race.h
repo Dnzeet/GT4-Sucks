@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+
 // An online race on a session (docs/specs/net.md "Race"): from the race being loaded to the results, it owns the shared engine's
 // net::Session (polling, the start handshake, the cars' states, finishes, hits). The race's own step stays the caller's: every
 // frame, frame(); then as many steps as steps() says, each before_step() - the step - after_step().
@@ -41,7 +43,9 @@ public:
     void frame(double dt);
     // Steps to run now (none before the start; after a stall at most `most` a frame), by the clock all the machines share; and the
     // way into the step after them (0 .. 1), for the blend between steps, by the same clock.
-    int steps(double dt, int most = 30);
+    // The steps to run this frame: by the clock the machines share, at most `most` (ours: as many as it takes, so a slow frame
+    // or a stall is caught up at once, a jump, not the race played fast for seconds afterwards).
+    int steps(double dt, int most = 1200);
     float alpha() const { return pace_.alpha(); }
     // Seconds until the start's moment (the countdown's first step); 0 from it on.
     double start_in() const;
@@ -56,6 +60,12 @@ public:
     // What changed our car outside its state in the step that ends at `clock` (a pit stop: net/car_service.h; each step's hold
     // counter too), given before after_step: sent with our car-info block when there is something new.
     void service(const ServiceEvent& e) { service_.add(e); }
+    // Another player's car stood in its pit box since the last ask (its service's newest Box event, once): for "Pitting in...".
+    bool take_pitted(size_t car) {
+        if (car >= pitted_.size() || !pitted_[car]) return false;
+        pitted_[car] = 0;
+        return true;
+    }
     const ServiceLog& service_log() const { return service_; }
     // The pit stop's tire change on the other cars' predictions (NetField::set_tire_change), kept for a race set up anew.
     void set_tire_change(std::function<void(sim::Session& solo, RemoteCar& car)> make);
@@ -108,7 +118,9 @@ public:
 private:
     void handle(const gt3r::net::Event& e);
     int world_of(u8 id) const;
-    void take_service(size_t car);    // a car's section of its car-info block
+    void take_service(size_t car);
+    std::vector<u8> pitted_;       // per car: a new Box event not yet asked for (take_pitted)
+    std::vector<s32> last_box_;    // per car: the clock of the newest Box event seen    // a car's section of its car-info block
     void publish_service(s64 clock);  // ours
 
     gt3r::net::Session* net_;
@@ -122,6 +134,9 @@ private:
     double start_at_ = 0; // our clock (net::Session::now) at the countdown's first step
     long long steps_done_ = 0;
     gt3r::race::FixedStep pace_{60.0};
+    int catch_ups_ = 0;
+    long long catch_up_steps_ = 0;
+    std::chrono::steady_clock::time_point catch_up_logged_{};
     s64 clock_ = -1 << 30;
     std::vector<Finish> finishes_;
     std::vector<s64> hit_logged_; // (the log's: when a hit with each car was last)

@@ -32,29 +32,56 @@
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-GT4 SpecII Revisited is a Spec II edition built from this project's `ReSpecII` branch, based on the
-NTSC Gran Turismo 4 Online Public Beta. It requires your own compatible disc image, read at runtime;
-the repository contains no game data or assets.
+GT4 SpecII Revisited runs **Gran Turismo 4 Spec II** (the 1.10 disc image, with or without the
+PSP cars patch) natively on Windows, Linux, macOS, Android and VR headsets. Its engine is a clean-room one: not a
+decompilation and not a recompilation, written to match the original game's play step by step.
+You need your own disc image, read at runtime; the repository contains no game data or assets.
 
-**Status: the whole game runs, with gaps.** From power on to the title, Arcade, Gran Turismo mode
-with its licenses, events, championships, missions, the garage, shops and saves, 2 Player Battle,
-the Replay Theater, Photo Travel and Prologue's School Mode, on macOS. The race step, the
-computer drivers and the race rules are the game's own, checked step by step against its program
-and against the disc's demonstration runs recorded on a real console. What still differs from the
-original is listed in [docs/PLAYING.md](docs/PLAYING.md) "Known problems" and in each area's
-"What runs where" in the docs.
+It started as a fork of [GT4 Revisited](https://github.com/matt-pulsipher/GT4-revisited), to give
+players what the community was asking for: Spec II, a list of online lobbies to browse and join
+without an invite code, online leaderboards, lobby chat and more than 6 players online. Since then
+it has gained much more: the realistic clutch pedal and H-pattern shifter support also contributed
+to GT3 Revisited and GT4 Revisited, ray tracing and other graphics improvements, and car mods.
+
+[GT Mod Manager](https://github.com/sxdot/GT-Mod-Manager) is its mod app: browse and download
+hundreds of car mods and texture packs, and make hybrid cars (swap engines and drivetrains, turn a
+rear-wheel-drive car into a front- or all-wheel-drive one, and more). Its website,
+[gtmods.site](https://gtmods.site), also has an event calendar for upcoming online races that works
+in Discord too.
 
 ## What it adds
 
 All of it is optional.
 
-- Any resolution and aspect ratio, high refresh rates, anti-aliasing (Settings).
+**Online racing**
+- Online races on one network or through session codes, with a lobby list of public internet lobbies to browse and join. **Online play needs version 1.1.0**; older versions still play offline.
+- Lobbies of up to 16 players plus CPU cars (32 cars in all), with a 3D preview of every car, course photos and lobby chat.
+- Name your lobby, or make it private: hidden from the lobby list, joined with its code.
+- CPU drivers chosen car by car (mod cars too), with a CPU tires rule.
+- Car Rules for the host: power limit, garage cars, every car or favorites, nitrous, allowed tires.
+- Garage cars race online with their parts and settings, and every car's card shows its horsepower, top speed and weight as raced.
+- Mod cars online: players without a car get it from gtmods.site or from its owner.
+- Pit stops for every car in big fields, with "Pitting in..." on everyone's screen.
+- An online leaderboard of the fastest laps on every track, offline laps included, viewable in the game and on [gtmods.site](https://gtmods.site/gt4-re-specii/leaderboards).
+
+**Racing**
+- Suspend a race and finish it later, endurance races too.
+- Pit lane camera and touch buttons for pit stops.
+- Replay scrubbing and video export, extra views and replay effects.
+- Car picker tabs for Fastest, Rally, Garage and Favorites; garage cars can be favorites, kept as built.
+
+**Display and controls**
+- Any resolution and aspect ratio, high refresh rates, anti-aliasing, optional modern lighting with ray tracing, and a benchmark that picks the graphics settings for your device.
+- Controllers, wheels with force feedback, modern rumble, remappable controls, clutch pedals and H-pattern shifters; PlayStation or Xbox 360 button icons.
+- Touch controls on phones and tablets, and VR on PC and Quest.
+
+**Saves**
 - Saved games are files: several games side by side, saved by themselves, no memory card
-  questions; export to and import from PlayStation 2 memory card images; a save editor.
-- Controllers, wheels with force feedback, modern rumble, remappable controls, clutch pedals and H-pattern shifters.
-- Online races in Arcade's Multi-LAN Race, on one network or through session codes; public internet lobbies can be browsed and joined from Online Battle. **Online play needs version 1.0.0-rc1 or newer**; older versions still play offline.
+  questions; export to and import from PlayStation 2 memory card images (PCSX2 and ARMSX2); a save editor.
+
+**Mods**
 - Mods layered over the disc's files, and texture packs.
-- Replay effects and extra views as options.
+- Mod cars (with their own wheels, liveries and tuning) and mod courses (made in a 3D program, with their own weather and AI lines). See [MODDING.md](docs/MODDING.md).
 
 ## Discs
 

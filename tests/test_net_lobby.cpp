@@ -94,6 +94,28 @@ TEST(net_lobby_records) {
     CHECK(!net::decode_member(other));
 }
 
+// The host's CPU tires rule (ours) rides as its own section: read back, none at the default, none on a guest's record.
+TEST(net_lobby_records_cpu_tire_rule) {
+    for (const bool with_car : {false, true}) {
+        net::Member m;
+        m.account = "Host", m.limits.cpu_tire = 9;
+        if (with_car) m.choice = some_choice();
+        const Bytes b = net::encode_member(m, true);
+        const std::optional<net::Member> back = net::decode_member(b);
+        CHECK(back && back->limits.cpu_tire == 9 && *back == m);
+        net::Member own = m;
+        own.limits.cpu_tire = -1;
+        const Bytes plain = net::encode_member(own, true);
+        CHECK(plain.size() + 2 == b.size());
+        CHECK(net::decode_member(plain) && net::decode_member(plain)->limits.cpu_tire == -1);
+        CHECK(net::decode_member(net::encode_member(m, false))->limits.cpu_tire == -1);
+        // With the other host sections around it (tire rule, player limit).
+        m.limits.tires = 5, m.player_limit = 8;
+        const std::optional<net::Member> all = net::decode_member(net::encode_member(m, true));
+        CHECK(all && all->limits.cpu_tire == 9 && all->limits.tires == 5 && all->player_limit == 8);
+    }
+}
+
 // The host's tire rule travels after the rest of its record; a guest's record and an all-tires rule carry none, and a
 // reader that stops after the car (an older copy) still reads the record.
 TEST(net_lobby_records_tire_rule) {
@@ -139,6 +161,21 @@ TEST(net_lobby_records_tire_rule) {
 // Chat rides the record's end as a 'C' extension: every combination with the disc, tire rule and
 // player limit round-trips, an older reader (one that stops at an extension it does not know)
 // still reads the record, and two machines exchange messages both ways.
+// The host's lobby name ('L', after the chat) and the No nitrous rule reach the players; a guest's record carries no name.
+TEST(net_lobby_name_and_nitrous) {
+    net::Member m;
+    m.account = "Host", m.course = "tsukuba", m.limits.no_nitrous = true, m.lobby_name = "Friday Night Cup";
+    m.chat.push_back({5, "hello"});
+    const std::optional<net::Member> back = net::decode_member(net::encode_member(m, true));
+    CHECK(back && back->lobby_name == "Friday Night Cup" && back->limits.no_nitrous);
+    CHECK(back && back->chat.size() == 1 && back->chat[0].text == "hello"); // (the chat before it still read)
+    const std::optional<net::Member> guest = net::decode_member(net::encode_member(m, false));
+    CHECK(guest && guest->lobby_name.empty());
+    m.lobby_name = std::string(60, 'x'); // (cut to the lobby list's 32)
+    const std::optional<net::Member> cut = net::decode_member(net::encode_member(m, true));
+    CHECK(cut && cut->lobby_name.size() == 32);
+}
+
 TEST(net_lobby_chat) {
     CHECK(net::clean_chat_text("  hello \t world \n") == "hello world");
     CHECK(net::clean_chat_text(std::string("a\x01\x7f" "b")) == "ab");

@@ -14,6 +14,7 @@ namespace {
 
 constexpr u8 kRecordVersion = 1;
 constexpr size_t kMaxRecord = 1024; // (Session::set_car_info's limit)
+constexpr size_t kLobbyNameMax = 32; // (the lobby list's, relay_directory.cpp)
 const Member kNobody{};
 
 } // namespace
@@ -86,6 +87,8 @@ Bytes encode_member(const Member& m, bool host) {
     if (m.disc != SpecIIDisc::None) w.u8_('S'), w.u8_(u8(m.disc));
     // The host's tire rule after the rest (a reader that knows none stops before it): u8 'T', u16 the kinds allowed.
     if (host && m.limits.tires != kAllTires) w.u8_('T'), w.u16_(m.limits.tires);
+    // The host's CPU tires rule (ours), the same way: u8 'U', u8 the kind.
+    if (host && m.limits.cpu_tire >= 0 && m.limits.cpu_tire < kTireKinds) w.u8_('U'), w.u8_(u8(m.limits.cpu_tire));
     // Preserve the existing host record byte-for-byte at the default cap. Older builds read the
     // end of the record as-is; only a non-default cap needs the optional extension.
     const int player_limit = std::clamp(m.player_limit, 2, kMaxLobbyPlayers);
@@ -98,6 +101,9 @@ Bytes encode_member(const Member& m, bool host) {
     // Chat last of all (a reader that knows none stops before it): u8 'C', u8 the count, then
     // per message u16 its sequence, u8 its length, its bytes. Only the newest that fit the
     // record's 1 KB ride; a big garage-car record drops the oldest chat first.
+    // The lobby's name after everything (a reader that knows none stops before it, its chat read): u8 'L', str.
+    const std::string lobby_name = host ? m.lobby_name.substr(0, kLobbyNameMax) : std::string();
+    const size_t name_size = lobby_name.empty() ? 0 : 2 + lobby_name.size();
     if (!m.chat.empty()) {
         size_t first = m.chat.size() > kChatTail ? m.chat.size() - kChatTail : 0;
         auto ext_size = [&] {
@@ -105,7 +111,7 @@ Bytes encode_member(const Member& m, bool host) {
             for (size_t i = first; i < m.chat.size(); ++i) n += 3 + std::min(m.chat[i].text.size(), kChatMaxText);
             return n;
         };
-        while (first < m.chat.size() && w.data.size() + ext_size() > kMaxRecord) ++first;
+        while (first < m.chat.size() && w.data.size() + ext_size() + name_size > kMaxRecord) ++first;
         if (first < m.chat.size()) {
             w.u8_('C'), w.u8_(u8(m.chat.size() - first));
             for (size_t i = first; i < m.chat.size(); ++i) {
@@ -115,6 +121,7 @@ Bytes encode_member(const Member& m, bool host) {
             }
         }
     }
+    if (!lobby_name.empty() && w.data.size() + name_size <= kMaxRecord) w.u8_('L'), w.str(lobby_name);
     return w.data;
 }
 
@@ -157,6 +164,9 @@ std::optional<Member> decode_member(ByteSpan data) {
             m.disc = disc <= u8(SpecIIDisc::PspCars) ? SpecIIDisc(disc) : SpecIIDisc::None;
         } else if (next == 'T' && (flags & 1)) {
             m.limits.tires = u16(r.u16_() & kAllTires);
+        } else if (next == 'U' && (flags & 1)) {
+            const int kind = r.u8_();
+            m.limits.cpu_tire = kind < kTireKinds ? kind : -1;
         } else if (next == 'P' && (flags & 1)) {
             m.player_limit = std::clamp<int>(r.u8_(), 2, kMaxLobbyPlayers);
         } else if (next == 'C') {
@@ -172,6 +182,8 @@ std::optional<Member> decode_member(ByteSpan data) {
                 line.text = clean_chat_text(std::string(bytes.begin(), bytes.end()));
                 if (!line.text.empty() && m.chat.size() < kChatTail) m.chat.push_back(std::move(line));
             }
+        } else if (next == 'L' && (flags & 1)) {
+            m.lobby_name = clean_chat_text(r.str()).substr(0, kLobbyNameMax);
         } else break;
         next = r.ok() && r.remaining() ? r.u8_() : 0;
     }
@@ -235,6 +247,9 @@ void Lobby::set_cpu_cars(std::vector<CarChoice> cars) {
     if (!host()) return;
     if (cars.size() > size_t(gt3r::net::kMaxCpuCars)) cars.resize(size_t(gt3r::net::kMaxCpuCars));
     cpu_cars_ = std::move(cars);
+    // (ours: a CPU car that is a mod car travels as a player's does, its package offered by the host)
+    if (describe_car)
+        for (CarChoice& c : cpu_cars_) describe_car(c);
     gt3r::net::Settings settings = session_.settings();
     settings.cpu.clear();
     settings.cpu.reserve(cpu_cars_.size());
@@ -262,6 +277,56 @@ void Lobby::fetch_packages() {
         if (server.empty()) session_.request_package(m.choice->package, id);
         else from_server_[m.choice->package] = std::make_unique<ServerPackage>(server, m.choice->package, m.choice->package_size);
     }
+    // (ours) The host's CPU cars that are mod cars this disc lacks: the same way, their owner the host.
+    if (host() || count() < 1) return;
+    for (const CarChoice& c : remote_cpu_cars()) {
+        if (c.package.empty() || packages_.count(c.package) || !wants_package(c)) continue;
+        packages_[c.package] = "";
+        if (server.empty()) session_.request_package(c.package, id_of(0));
+        else from_server_[c.package] = std::make_unique<ServerPackage>(server, c.package, c.package_size);
+    }
+}
+
+std::vector<CarChoice> Lobby::remote_cpu_cars() const {
+    std::vector<CarChoice> cars;
+    const size_t n = session_.settings().cpu.size();
+    for (size_t i = 0; i < n; ++i) {
+        const Bytes* info = session_.car_info(u8(gt3r::net::kCpuId + int(i)));
+        const std::optional<Member> m = info ? decode_member(*info) : std::nullopt;
+        cars.push_back(m && m->choice ? *m->choice : CarChoice{});
+    }
+    return cars;
+}
+
+std::string Lobby::remote_cpu_problem() {
+    if (host()) return {};
+    const std::vector<CarChoice> cars = remote_cpu_cars();
+    for (size_t i = 0; i < cars.size(); ++i) {
+        const CarChoice& c = cars[i];
+        if (c.label.empty()) continue;
+        const std::string who = "CPU " + std::to_string(i + 1) + "'s car: ";
+        if (const auto p = packages_.find(c.package); !c.package.empty() && p != packages_.end()) {
+            if (!p->second.empty()) return who + p->second;
+            const auto coming = [&](u32 received, u32 total) {
+                return who + "its files are on their way (" + std::to_string(received / 1024) + " of " + std::to_string(std::max<u32>(total, 1) / 1024) + " KB)";
+            };
+            if (const auto s = from_server_.find(p->first); s != from_server_.end()) return coming(s->second->received(), c.package_size);
+            if (const gt3r::net::Session::Download* d = session_.download(p->first); d && !d->done) return coming(d->received, d->total);
+        }
+        // (built as it races, by no player's rules: only whether this machine has the car)
+        if (check_car) {
+            gt3r::net::Writer w;
+            write_choice(w, c);
+            w.u8_(0xC0); // (apart from the players' cars' checks under the host's rules)
+            auto it = problems_.find(w.data);
+            if (it == problems_.end()) {
+                if (problems_.size() > 64) problems_.clear();
+                it = problems_.emplace(w.data, check_car(c, LobbyLimits{})).first;
+            }
+            if (!it->second.empty()) return who + it->second;
+        }
+    }
+    return {};
 }
 
 void Lobby::take_from_server() {
@@ -282,7 +347,11 @@ void Lobby::take_from_server() {
         const auto owner = std::find_if(members_.begin(), members_.end(), [&](const auto& m) {
             return int(m.first) != session_.my_id() && m.second.choice && m.second.choice->package == hash;
         });
+        bool cpu = false;
+        if (owner == members_.end() && !host())
+            for (const CarChoice& c : remote_cpu_cars()) cpu = cpu || c.package == hash;
         if (owner != members_.end()) session_.request_package(hash, owner->first);
+        else if (cpu) session_.request_package(hash, id_of(0)); // (a CPU car's: the host has it)
         else packages_.erase(hash); // (nobody drives it any more: asked for anew when someone does)
     }
 }
@@ -299,6 +368,13 @@ void Lobby::package_came(const std::string& hash, Bytes blob) {
             packages_[hash] = on_package ? on_package(hash, std::move(blob), car, from) : "";
             return;
         }
+    if (!host())
+        for (const CarChoice& c : remote_cpu_cars())
+            if (c.package == hash) {
+                const CarChoice car = c;
+                packages_[hash] = on_package ? on_package(hash, std::move(blob), car, name(0)) : "";
+                return;
+            }
     packages_.erase(hash);
 }
 
@@ -621,11 +697,13 @@ std::string Lobby::waiting_for() {
 std::optional<OnlineRace> Lobby::take_race() {
     if (!race_) return std::nullopt;
     racing_ = true;
+    LOG_INFO("Online: lobby: the race taken (the race's screen services the session until it ends)");
     next_round_ = u16(round() + 1);
     return std::exchange(race_, std::nullopt);
 }
 
 void Lobby::end_race() {
+    LOG_INFO("Online: lobby: back from the race (session %s)", session_.active() ? "open" : "closed");
     racing_ = false, loading_ = false;
     wanted_.reset(), race_.reset();
     if (!session_.active()) {

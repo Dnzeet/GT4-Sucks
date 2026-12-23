@@ -1,3 +1,107 @@
+# GT4 SpecII Revisited 1.1.0
+
+## ⚠️ ONLINE PLAY NOW REQUIRES VERSION 1.1.0
+
+**EVERYONE YOU RACE ONLINE MUST UPDATE TO 1.1.0. THE ONLINE LOBBIES, THE NETWORK CODE AND THE WAY CARS AND MOD CARS ARE SENT HAVE ALL CHANGED, SO ALL PRIOR VERSIONS CAN NO LONGER CREATE OR JOIN ONLINE SESSIONS, AND YOU WILL NOT SEE THEIR LOBBIES IN THE LIST. OFFLINE PLAY IS NOT AFFECTED.**
+
+The game will tell you about this update when it starts.
+
+Everything that changed since 1.0.0-rc2: first the changes made for GT4 SpecII Revisited, then the ones that came from GT4 Revisited (upstream).
+
+## GT4 SpecII Revisited changes
+
+### Online lobbies
+- **Lobby Plus:** a 3D preview of each player's car, photos of the courses, lobby chat, up to **16 players** plus CPU cars (32 cars in all), and touch controls on Android. Thanks to omarbelhj (#60)
+- **Lobby chat:** a chat chip at the top centre (Chat + Select), works with a pad, and says why a message was refused
+- **Lobby names and private lobbies:** name your lobby, and the name reaches everyone in it. A private lobby stays off the lobby list, players join with its code, and it stays hidden while it races too
+- **Lobby layout:** a shorter scrolling grid with bigger cards, a grid panel that holds its rows, readable messages, and maker flags
+- **CPU cars:** choose each CPU's car on **Manage CPU cars**, mod cars included. Players who don't have a CPU's mod car get it from gtmods.site or from the host before they can ready up
+- **Car Rules:** a **No nitrous** rule, and a **CPU tires** rule that puts every CPU car on the tires you choose (Super Soft makes them stop as often as you do)
+- **Bigger mod cars online:** a mod car's model can be up to 64 MB, and the whole car up to 80 MB (was 16 MB and 32 MB)
+- **Garage cars' specs:** every player's car card shows its horsepower, estimated top speed and weight. For a garage car these are its tuned figures, worked out from its parts and settings, so you can see what your opponents are really bringing
+- Lobby messages ("left the session", "starting the race" and so on) go away after 5 seconds, and no race status is left over after a race
+- **Courses:** Valencia (Ricardo Tormo) is in the course list, after La Sarthe. Photo Travel places are no longer offered
+- A race that can't start gives the lobby back its session instead of leaving it stuck
+
+### Online and offline races
+- **Pit stops in big fields:** every car can pit, however many are racing. Cars past 6th share the pit boxes, as in GT3 Revisited
+- **"Pitting in..."** shows for every car, and on everyone's screen, not just on the screen of the player who pits
+- **Your position** shows past 6th (up to 99th), online and offline
+- **No more fast-forward online:** after the game window was hidden or the game stalled, the race used to play at high speed for several seconds while it caught up. It now catches up at once
+- Camera settings changed on the pre-race page are used in the race
+
+### Car picker and garage
+- **Rally** tab after Fastest, with every rally car
+- **Garage** tab, with a tab bar on every list
+- **Garage cars as favorites:** a favorite garage car keeps its parts and settings and is marked "(Garage)"
+- A special color's paint chip shows its own paint
+
+### Cars
+- PSP cars patch: the Ferrari F2007 has no extra built-in driver and no still front rims
+- PSP cars patch: the Corvette ZR1's tail lamps no longer show the rear tires through them (a car's wheels are drawn before its body, as the original does)
+- 20 PSP patch cars (Enzo, ZR1s, F2007 and others) keep their wheels when seen from far away
+- Mod cars: chase cameras sit where they used to and keep their distance, with the exhaust, wing and spark points kept
+- Mod cars: `[model] driver = no` leaves the driver out
+
+### Spec II fixes
+- Car descriptions, typical opponents and custom regulations load (#26, #37, #44)
+- The Last Lap word shows (#11)
+- The Position/Timing Display switch hides the position and times, in split screen too (#47)
+- The car database's Events tab works (#36)
+- Sorting lists works as on the disc (#27)
+
+### Settings and more
+- **Button icons:** Automatic, PlayStation or Xbox 360, also on touch controls
+- **Modding guide:** MODDING.md and a Modding section in the README
+- RecompLauncher support: the AppImage carries `recomplauncher.json`, with a "Get it on RecompLauncher" badge in the README. Thanks to Zacharias Xenakis
+- The log has a trace of the host's relay check-ins, to help with online problems
+- README: banner, badges and the GT4 SpecII Revisited Discord
+
+## Changes from GT4 Revisited
+
+Everything from GT4 Revisited 0.2.2 and the 53 changes made after it, up to the release preparation for its 0.3.0 (which this version doesn't have yet).
+
+### Racing and saves
+- **Suspend a race and finish it later:** quit a single-player race from the pause menu and pick it up again where you left it, endurance races too. Exit asks once. Thanks to aozerbe (#739)
+- **Pit stops:** a pit camera down the lane, in B-spec and on the way out; menu buttons on touch; START when leaving the pits; Cross ends refuelling (#651)
+- Championship resume keeps the same opponents and colors (#686)
+- Races after a license test's Next draw their own field and colors (#548)
+- Europe's demo replays and license demonstrations play as they were recorded (#697)
+- Replay Theater: saved replays open and sound as the replay after the race (#674)
+- Free run and time trial menus handle cars without a catalog drivetrain (#657)
+- Race menus run at 60 steps a second at any frame rate (#673)
+- Race music: online and Quick race take the next song, and Shuffle shuffles (#644)
+
+### Mod courses
+- Mod courses as .glb files: a course's road, layout (walls, places, checkpoints, drivers' lines) and scenery made in a 3D program, with textures
+- Mod course recipes (a base, parts of other courses, a wet or dry road), weather (rain, lightning with thunder, darkness), fuel and B-spec without a base, and a readable title for any name (#730)
+- Mod courses keep their numbers and priority, the rain stops with the pause, and walls can be drawn on a bare road
+- Mod courses can have their own AI driver lines and pit zones. Thanks to MrGarapablo (#687)
+- Quick race lists mods' own courses. Thanks to MrGarapablo
+
+### Mod cars and wheels
+- `[raw.*]` on shop upgrades, `engine_fits_donor`, `[model] exhaust/wing` and `donor_fit`; `[raw.LSD]`, `[raw.STEER]` and `[raw.BRAKECONTROLLER]`; `[raw.<TABLE>.all]` on every table; the donor's wing flag and stock parts kept (#678). Thanks to MrGarapablo
+- Mod cars can keep an integral spoiler; GT Auto wings are off for race cars. Thanks to MrGarapablo
+- Mod wheels can have race and blur textures, and every rim's highlights stay within range. Thanks to gtpdz
+
+### Graphics and performance
+- **Performance benchmark:** "Automatic" picks what the benchmark chooses, its settings can be used directly, and a default chosen after a benchmark is kept (#713)
+- Removing a large mod no longer freezes the game (#713)
+- Full lighting: motion blur in the replays and race cameras only. Thanks to Alexun78
+- Optional passes: farther cars and brake glow (#683), and placed right for an off-center lens (#648)
+- VR: tire spray and smoke in both eyes (#648)
+- A roof mount for custom cameras, a replay benchmark and a frame profiler. Thanks to aozerbe
+
+### Menus and settings
+- **Settings > About** with the project's page and who made it
+- Display settings on a launcher's page
+- The game's keyboard takes taps and clicks, and the system's stays closed (#663)
+- A page that starts its fade twice fades out once (#681)
+- Screens close from the top down when the game ends or the disc changes
+- `--version` and the top of the log show the build information
+- The Android app carries the license, third-party notices and font licenses
+- Engine: GT3 Revisited's latest before its 0.10.0 (0.9.7 with course editing, the benchmark's Automatic choices and the relay's session fixes)
+
 # GT4 SpecII Revisited 1.0.0-rc2
 
 This version calls itself 1.0.1 in the game, so that 1.0.0-rc1 (which calls itself 1.0.0) tells you about it when it starts.

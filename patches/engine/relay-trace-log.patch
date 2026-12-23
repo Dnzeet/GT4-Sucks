@@ -1,0 +1,88 @@
+diff --git a/src/net/session.cpp b/src/net/session.cpp
+index ae70da6..e1fb112 100644
+--- a/src/net/session.cpp
++++ b/src/net/session.cpp
+@@ -297,6 +297,7 @@ bool Session::join_code(const std::string& server, const std::string& code, cons
+ }
+ 
+ void Session::close() {
++    if (host_ && registered_) LOG_INFO("Online: relay: session %s closed by this game", code_.c_str()); // (ours)
+     if (sock_.is_open() && host_ && registered_) {
+         Writer w = rv_request(Rv::Unregister, cookie_, relay_version());
+         w.str(code_);
+@@ -865,6 +866,7 @@ void Session::connect_host(const Address& addr, u64 relay_key) {
+ 
+ void Session::handle_server(Rv type, Reader& r) {
+     const double t = now();
++    ++rv_answers_, rv_last_answer_ = t; // (ours: the relay trace)
+     switch (type) {
+     case Rv::Registered: {
+         std::string code = r.str();
+@@ -943,6 +945,7 @@ void Session::handle_server(Rv type, Reader& r) {
+         u64 cookie = get_u64(r);
+         if (!r.ok()) return;
+         cookie_ = cookie;
++        if (++rv_challenges_ <= 3) LOG_INFO("Online: relay: a new cookie (for request %d)", int(what)); // (ours)
+         if (what == Rv::Register || what == Rv::Keepalive || what == Rv::Lookup) server_sent_ = 0;
+         if (what == Rv::Reserve) reserve_sent_ = 0;
+         if (what == Rv::Bind)
+@@ -1001,7 +1004,24 @@ void Session::server_failed(const std::string& why) {
+     push(std::move(e));
+ }
+ 
++void Session::note_send_failure() {
++    if (++rv_send_failures_ <= 5) LOG_WARN("Online: relay: a request to %s could not be sent", server_.to_string().c_str());
++}
++
+ void Session::server_tick(double t) {
++    if (host_ && registered_) { // (ours) the relay trace
++        const double gap = rv_last_tick_ > 0 ? t - rv_last_tick_ : 0;
++        if (gap > 10000) LOG_WARN("Online: relay: %.1f s without a poll (code %s): no keepalive went in that time", gap / 1000, code_.c_str());
++        rv_longest_gap_ = std::max(rv_longest_gap_, gap);
++        rv_last_tick_ = t;
++        if (rv_trace_at_ == 0) rv_trace_at_ = t;
++        if (t - rv_trace_at_ >= 60000) {
++            LOG_INFO("Online: relay: code %s, last minute %d keepalives sent, %d answers, %d challenges, longest poll gap %.1f s, last answer %.0f s ago%s",
++                     code_.c_str(), rv_keepalives_, rv_answers_, rv_challenges_, rv_longest_gap_ / 1000,
++                     rv_last_answer_ > 0 ? (t - rv_last_answer_) / 1000 : -1.0, server_.valid() ? "" : " (no relay address!)");
++            rv_trace_at_ = t, rv_keepalives_ = rv_answers_ = rv_challenges_ = 0, rv_longest_gap_ = 0;
++        }
++    }
+     if (!server_.valid() || !sock_.is_open()) return;
+     auto fail = [&](const std::string& why) { server_failed(why); };
+     if (host_) {
+@@ -1022,6 +1042,7 @@ void Session::server_tick(double t) {
+             put_u64(w, token_);
+             send_server(w);
+             server_sent_ = t;
++            ++rv_keepalives_; // (ours)
+         }
+         if (registered_ && wait_.waiting) { // the race waits for its link slots
+             int need = relay_links_needed();
+diff --git a/src/net/session.h b/src/net/session.h
+index 2f89da2..e4da1ca 100644
+--- a/src/net/session.h
++++ b/src/net/session.h
+@@ -316,8 +316,10 @@ private:
+     void send_server(Writer w) { // a request: the game tag, padded (the server ignores short ones)
+         if (tag_) put_game_tag(w, *tag_);
+         rv_pad(w);
+-        sock_.send_to(server_, w.data);
++        if (!sock_.send_to(server_, w.data)) note_send_failure(); // (ours: the relay trace)
+     }
++    void note_send_failure();
++    int rv_send_failures_ = 0;
+     void server_failed(const std::string& why);
+     void bind(u64 key, u64 token, u8 a, u8 b);
+     void send_join_punch(const Address& to, u64 nonce, bool from_host, bool heard);
+@@ -369,6 +371,10 @@ private:
+     std::string code_, lookup_code_;
+     bool registered_ = false;
+     double server_started_ = 0, server_sent_ = 0;
++    // (ours) A trace of the host's check-ins with the relay, once a minute and on a gap: keepalives sent, the relay's
++    // answers, the longest wait between two polls.
++    double rv_trace_at_ = 0, rv_last_tick_ = 0, rv_longest_gap_ = 0, rv_last_answer_ = 0;
++    int rv_keepalives_ = 0, rv_challenges_ = 0, rv_answers_ = 0;
+     u64 cookie_ = 0; // the server's return-routability cookie for our address (from its last Challenge)
+     struct Join { // host: a join the server announced (client: our own join to the host)
+         std::vector<std::string> eps;
