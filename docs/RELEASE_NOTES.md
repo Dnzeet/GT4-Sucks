@@ -6,6 +6,8 @@
 
 The game will tell you about this update when it starts.
 
+**macOS:** the macOS version of 1.1.0 isn't ready yet. It will be added to this release soon.
+
 Everything that changed since 1.0.0-rc2: first the changes made for GT4 SpecII Revisited, then the ones that came from GT4 Revisited (upstream).
 
 ## GT4 SpecII Revisited changes
