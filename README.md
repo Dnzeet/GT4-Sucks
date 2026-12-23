@@ -32,9 +32,22 @@
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-GT4 SpecII Revisited is a Spec II edition built from this project's `ReSpecII` branch, based on the
-NTSC Gran Turismo 4 Online Public Beta. It requires your own compatible disc image, read at runtime;
-the repository contains no game data or assets.
+GT4 SpecII Revisited runs **Gran Turismo 4 Spec II** (the 1.10 disc image, with or without the
+PSP cars patch) natively on PC, Android and VR headsets. Its engine is a clean-room one: not a
+decompilation and not a recompilation, written to match the original game's play step by step.
+You need your own disc image, read at runtime; the repository contains no game data or assets.
+
+It started as a fork of [GT4 Revisited](https://github.com/matt-pulsipher/GT4-revisited), to give
+players what the community was asking for: Spec II, a list of online lobbies to browse and join
+without an invite code, online leaderboards, lobby chat and more than 6 players online. Since then
+it has gained much more: the realistic clutch pedal and H-pattern shifter support also contributed
+to GT3 Revisited and GT4 Revisited, ray tracing and other graphics improvements, and car mods.
+
+[GT Mod Manager](https://github.com/sxdot/GT-Mod-Manager) is its mod app: browse and download
+hundreds of car mods and texture packs, and make hybrid cars (swap engines and drivetrains, turn a
+rear-wheel-drive car into a front- or all-wheel-drive one, and more). Its website,
+[gtmods.site](https://gtmods.site), also has an event calendar for upcoming online races that works
+in Discord too.
 
 ## What it adds
 
