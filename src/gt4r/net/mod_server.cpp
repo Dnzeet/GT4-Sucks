@@ -31,7 +31,7 @@ namespace gt4r::net {
 
 namespace {
 
-constexpr u32 kMaxPackage = 32u << 20; // (the shared engine's kMaxPackageBytes)
+constexpr u32 kMaxPackage = 48u << 20; // (the shared engine's kMaxPackageBytes)
 constexpr size_t kMaxHead = 16384;
 
 std::string lower(std::string s) {
