@@ -116,7 +116,7 @@ TEST(mod_server_package) {
         CHECK(!bad.error().empty());
     }
     const int asked = server.asked;
-    for (const auto& [name, size] : {std::pair{std::string("../x"), u32(5)}, {hash, u32(0)}, {hash, u32(33u << 20)}}) {
+    for (const auto& [name, size] : {std::pair{std::string("../x"), u32(5)}, {hash, u32(0)}, {hash, u32(49u << 20)}}) {
         P never(server.address, name, size);
         CHECK(never.state() == P::State::Failed);
     }
