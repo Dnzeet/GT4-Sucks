@@ -711,7 +711,7 @@ private:
         for (int i = 0; i < l.count(); ++i)
             if (i != l.my_index())
                 if (const std::string why = l.car_problem(i); !why.empty()) return l.name(i) + "'s car: " + why;
-        return {};
+        return l.remote_cpu_problem();
     }
 
 

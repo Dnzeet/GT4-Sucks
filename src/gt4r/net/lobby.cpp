@@ -247,6 +247,9 @@ void Lobby::set_cpu_cars(std::vector<CarChoice> cars) {
     if (!host()) return;
     if (cars.size() > size_t(gt3r::net::kMaxCpuCars)) cars.resize(size_t(gt3r::net::kMaxCpuCars));
     cpu_cars_ = std::move(cars);
+    // (ours: a CPU car that is a mod car travels as a player's does, its package offered by the host)
+    if (describe_car)
+        for (CarChoice& c : cpu_cars_) describe_car(c);
     gt3r::net::Settings settings = session_.settings();
     settings.cpu.clear();
     settings.cpu.reserve(cpu_cars_.size());
@@ -274,6 +277,56 @@ void Lobby::fetch_packages() {
         if (server.empty()) session_.request_package(m.choice->package, id);
         else from_server_[m.choice->package] = std::make_unique<ServerPackage>(server, m.choice->package, m.choice->package_size);
     }
+    // (ours) The host's CPU cars that are mod cars this disc lacks: the same way, their owner the host.
+    if (host() || count() < 1) return;
+    for (const CarChoice& c : remote_cpu_cars()) {
+        if (c.package.empty() || packages_.count(c.package) || !wants_package(c)) continue;
+        packages_[c.package] = "";
+        if (server.empty()) session_.request_package(c.package, id_of(0));
+        else from_server_[c.package] = std::make_unique<ServerPackage>(server, c.package, c.package_size);
+    }
+}
+
+std::vector<CarChoice> Lobby::remote_cpu_cars() const {
+    std::vector<CarChoice> cars;
+    const size_t n = session_.settings().cpu.size();
+    for (size_t i = 0; i < n; ++i) {
+        const Bytes* info = session_.car_info(u8(gt3r::net::kCpuId + int(i)));
+        const std::optional<Member> m = info ? decode_member(*info) : std::nullopt;
+        cars.push_back(m && m->choice ? *m->choice : CarChoice{});
+    }
+    return cars;
+}
+
+std::string Lobby::remote_cpu_problem() {
+    if (host()) return {};
+    const std::vector<CarChoice> cars = remote_cpu_cars();
+    for (size_t i = 0; i < cars.size(); ++i) {
+        const CarChoice& c = cars[i];
+        if (c.label.empty()) continue;
+        const std::string who = "CPU " + std::to_string(i + 1) + "'s car: ";
+        if (const auto p = packages_.find(c.package); !c.package.empty() && p != packages_.end()) {
+            if (!p->second.empty()) return who + p->second;
+            const auto coming = [&](u32 received, u32 total) {
+                return who + "its files are on their way (" + std::to_string(received / 1024) + " of " + std::to_string(std::max<u32>(total, 1) / 1024) + " KB)";
+            };
+            if (const auto s = from_server_.find(p->first); s != from_server_.end()) return coming(s->second->received(), c.package_size);
+            if (const gt3r::net::Session::Download* d = session_.download(p->first); d && !d->done) return coming(d->received, d->total);
+        }
+        // (built as it races, by no player's rules: only whether this machine has the car)
+        if (check_car) {
+            gt3r::net::Writer w;
+            write_choice(w, c);
+            w.u8_(0xC0); // (apart from the players' cars' checks under the host's rules)
+            auto it = problems_.find(w.data);
+            if (it == problems_.end()) {
+                if (problems_.size() > 64) problems_.clear();
+                it = problems_.emplace(w.data, check_car(c, LobbyLimits{})).first;
+            }
+            if (!it->second.empty()) return who + it->second;
+        }
+    }
+    return {};
 }
 
 void Lobby::take_from_server() {
@@ -294,7 +347,11 @@ void Lobby::take_from_server() {
         const auto owner = std::find_if(members_.begin(), members_.end(), [&](const auto& m) {
             return int(m.first) != session_.my_id() && m.second.choice && m.second.choice->package == hash;
         });
+        bool cpu = false;
+        if (owner == members_.end() && !host())
+            for (const CarChoice& c : remote_cpu_cars()) cpu = cpu || c.package == hash;
         if (owner != members_.end()) session_.request_package(hash, owner->first);
+        else if (cpu) session_.request_package(hash, id_of(0)); // (a CPU car's: the host has it)
         else packages_.erase(hash); // (nobody drives it any more: asked for anew when someone does)
     }
 }
@@ -311,6 +368,13 @@ void Lobby::package_came(const std::string& hash, Bytes blob) {
             packages_[hash] = on_package ? on_package(hash, std::move(blob), car, from) : "";
             return;
         }
+    if (!host())
+        for (const CarChoice& c : remote_cpu_cars())
+            if (c.package == hash) {
+                const CarChoice car = c;
+                packages_[hash] = on_package ? on_package(hash, std::move(blob), car, name(0)) : "";
+                return;
+            }
     packages_.erase(hash);
 }
 
