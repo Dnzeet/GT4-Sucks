@@ -62,8 +62,8 @@ std::string missing_file_message(const std::string& path) {
                                         : "This file is not there: " + path + ". It may have been moved or renamed, or be on a drive that is not connected.";
 }
 #define GT4R_PLAYABLE_DISCS                                                                                                       \
-    "GT4 SpecII Revisited plays only Gran Turismo 4 Spec II, or Spec II with the PSP cars patch, made from the Gran Turismo 4 "    \
-    "Online Public Beta image: the USA one or the Japan / South Korea one."
+    "GT4 SpecII Revisited plays only Gran Turismo 4 Spec II v1.10, or Spec II v1.10 with the PSP cars patch, made from the USA " \
+    "Gran Turismo 4 Online Public Beta image (SCUS-97436)."
 const char* const kNotADiscImage = "This file is not a disc image (.iso or .chd). " GT4R_PLAYABLE_DISCS;
 const char* const kOtherGame = "This is not a Gran Turismo 4 Spec II disc image. " GT4R_PLAYABLE_DISCS;
 const char* const kGt3Disc = "This is a Gran Turismo 3 A-Spec or Gran Turismo Concept disc image (GT3 Revisited plays those). " GT4R_PLAYABLE_DISCS;
@@ -75,14 +75,17 @@ const char* const kUnreadable = "This Gran Turismo 4 disc image could not be rea
 const char* playable_discs() { return GT4R_PLAYABLE_DISCS; }
 
 std::string disc_refusal(const DiscInfo& info) {
-    // Spec II: only the releases tested (kKnownSpecII: v1.10, and it with the PSP cars patch v1.0.1). An older Spec II, a
-    // modified one or another patch's builds other cars from the same names, which online races cannot share. Made from
-    // the Japan / South Korea Online Beta (another serial) its files are not listed yet: such an image is let through.
-    if (info.specii && (info.verified || info.serial != "SCUS_974.36")) return {};
+    // Spec II: only the releases tested (kKnownSpecII: v1.10 made from the USA Online Beta, and it with the PSP cars patch
+    // v1.0.1). An older Spec II, a modified one, another patch's or one made from the Japan / South Korea Online Beta (which
+    // Spec II does not support) builds other cars from the same names, which online races cannot share.
+    if (info.specii && info.verified) return {};
+    if (info.specii && info.serial != "SCUS_974.36")
+        return "This Spec II image is made from the Japan / South Korea Online Public Beta, which Spec II does not support. " +
+               std::string(playable_discs());
     if (info.specii)
         return "This Spec II image (files " + info.digest + ") is not Spec II v1.10 or v1.10 with the PSP cars patch v1.0.1: an "
-               "older Spec II, a modified copy or another patch. Make it again from the Gran Turismo 4 Online Public Beta with "
-               "Spec II v1.10. " + playable_discs();
+               "older Spec II, a modified copy or another patch. Make it again from the USA Gran Turismo 4 Online Public Beta "
+               "with Spec II v1.10. " + playable_discs();
     return std::string("This is a ") + game_name(info.game) + " disc image" + (info.serial.empty() ? std::string() : " (" + info.key + ")") +
            ", not Spec II. GT4 Revisited plays those. " + playable_discs();
 }
