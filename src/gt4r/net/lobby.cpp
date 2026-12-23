@@ -87,6 +87,8 @@ Bytes encode_member(const Member& m, bool host) {
     if (m.disc != SpecIIDisc::None) w.u8_('S'), w.u8_(u8(m.disc));
     // The host's tire rule after the rest (a reader that knows none stops before it): u8 'T', u16 the kinds allowed.
     if (host && m.limits.tires != kAllTires) w.u8_('T'), w.u16_(m.limits.tires);
+    // The host's CPU tires rule (ours), the same way: u8 'U', u8 the kind.
+    if (host && m.limits.cpu_tire >= 0 && m.limits.cpu_tire < kTireKinds) w.u8_('U'), w.u8_(u8(m.limits.cpu_tire));
     // Preserve the existing host record byte-for-byte at the default cap. Older builds read the
     // end of the record as-is; only a non-default cap needs the optional extension.
     const int player_limit = std::clamp(m.player_limit, 2, kMaxLobbyPlayers);
@@ -162,6 +164,9 @@ std::optional<Member> decode_member(ByteSpan data) {
             m.disc = disc <= u8(SpecIIDisc::PspCars) ? SpecIIDisc(disc) : SpecIIDisc::None;
         } else if (next == 'T' && (flags & 1)) {
             m.limits.tires = u16(r.u16_() & kAllTires);
+        } else if (next == 'U' && (flags & 1)) {
+            const int kind = r.u8_();
+            m.limits.cpu_tire = kind < kTireKinds ? kind : -1;
         } else if (next == 'P' && (flags & 1)) {
             m.player_limit = std::clamp<int>(r.u8_(), 2, kMaxLobbyPlayers);
         } else if (next == 'C') {

@@ -40,6 +40,7 @@ struct LobbyLimits {
     bool any_car = true;      // every car of the car pages (false: the favorites alone, the original's)
     bool no_nitrous = false;  // nitrous kits off for the race (the setting 0: lobby.cpp's Load); older builds ignore it
     u16 tires = kAllTires;    // the tire kinds a car may race on, front and rear, on a paved course (bit k: kind k)
+    int cpu_tire = -1;        // the CPU cars' tire kind, where their car has it (-1: each car's own); older builds ignore it
     bool operator==(const LobbyLimits&) const = default;
 };
 

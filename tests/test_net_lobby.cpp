@@ -94,6 +94,28 @@ TEST(net_lobby_records) {
     CHECK(!net::decode_member(other));
 }
 
+// The host's CPU tires rule (ours) rides as its own section: read back, none at the default, none on a guest's record.
+TEST(net_lobby_records_cpu_tire_rule) {
+    for (const bool with_car : {false, true}) {
+        net::Member m;
+        m.account = "Host", m.limits.cpu_tire = 9;
+        if (with_car) m.choice = some_choice();
+        const Bytes b = net::encode_member(m, true);
+        const std::optional<net::Member> back = net::decode_member(b);
+        CHECK(back && back->limits.cpu_tire == 9 && *back == m);
+        net::Member own = m;
+        own.limits.cpu_tire = -1;
+        const Bytes plain = net::encode_member(own, true);
+        CHECK(plain.size() + 2 == b.size());
+        CHECK(net::decode_member(plain) && net::decode_member(plain)->limits.cpu_tire == -1);
+        CHECK(net::decode_member(net::encode_member(m, false))->limits.cpu_tire == -1);
+        // With the other host sections around it (tire rule, player limit).
+        m.limits.tires = 5, m.player_limit = 8;
+        const std::optional<net::Member> all = net::decode_member(net::encode_member(m, true));
+        CHECK(all && all->limits.cpu_tire == 9 && all->limits.tires == 5 && all->player_limit == 8);
+    }
+}
+
 // The host's tire rule travels after the rest of its record; a guest's record and an all-tires rule carry none, and a
 // reader that stops after the car (an older copy) still reads the record.
 TEST(net_lobby_records_tire_rule) {
