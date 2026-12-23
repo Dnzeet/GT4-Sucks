@@ -20,7 +20,7 @@ Everything that changed since 1.0.0-rc2: first the changes made for GT4 SpecII R
 - **CPU cars:** choose each CPU's car on **Manage CPU cars**, mod cars included. Players who don't have a CPU's mod car get it from gtmods.site or from the host before they can ready up
 - **Car Rules:** a **No nitrous** rule, and a **CPU tires** rule that puts every CPU car on the tires you choose (Super Soft makes them stop as often as you do)
 - **Bigger mod cars online:** a mod car's model can be up to 64 MB, and the whole car up to 80 MB (was 16 MB and 32 MB)
-- A garage car shows its tuned top speed
+- **Garage cars' specs:** every player's car card shows its horsepower, estimated top speed and weight. For a garage car these are its tuned figures, worked out from its parts and settings, so you can see what your opponents are really bringing
 - Lobby messages ("left the session", "starting the race" and so on) go away after 5 seconds, and no race status is left over after a race
 - **Courses:** Valencia (Ricardo Tormo) is in the course list, after La Sarthe. Photo Travel places are no longer offered
 - A race that can't start gives the lobby back its session instead of leaving it stuck
