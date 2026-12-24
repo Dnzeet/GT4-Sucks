@@ -19,6 +19,12 @@ From this version the game only starts with one of these two disc images, offlin
 
 Why: a different Spec II builds different cars under the same names, so in a lobby its players saw everyone else's race cars marked "the car is different on this disc" and could not race them.
 
+## New: iPhone and iPad (sideload, not tested yet)
+
+**gt4r-specii-ios-unsigned.ipa** is the first iOS / iPadOS version (iOS 16 or later). It is **unsigned**: install it yourself with **SideStore**, **AltStore** or **Sideloadly**, signed with your own Apple ID (no developer membership needed; a free Apple ID's apps must be refreshed every 7 days, and it allows 3 such apps at a time). TrollStore installs it without expiry on the iOS versions it supports.
+
+Copy your Spec II disc image into the app's folder with the Files app (On My iPhone / iPad › GT4 SpecII Revisited) or Finder's file sharing, then open it in the game. It has not been run on a real iPhone or iPad yet, so please report what works and what doesn't. Phones with little memory may struggle in big races.
+
 ## Changes
 
 ### Online lobbies
