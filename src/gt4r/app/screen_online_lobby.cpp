@@ -340,8 +340,12 @@ private:
             return;
         }
         if (std::optional<net::OnlineRace> online = l.take_race()) race(std::move(*online));
+        if (l.take_left_out()) status("The race started without you (you were not ready): wait here for the next one", true);
     }
     void side_frame() override {
+        // A session that ended (closed by its host or lost) leaves the list at once: the directory would otherwise
+        // keep sending its last listing, a lobby nobody can join ("no session with that code").
+        if (!net::lobby().host()) net::relay_directory().withdraw(), directory_published_ = false;
         net::relay_directory().poll();
         // The local network's lobbies are found while the host's is open.
         net::Lobby& l = net::lobby();
@@ -1665,6 +1669,9 @@ private:
         net::Lobby& l = net::lobby();
         int power = l.power_of ? l.power_of(c) : 0; // as raced (a garage car's tuned figure): kept as is
         int weight = l.weight_of ? l.weight_of(c) : 0;
+        if (c.garage && (!power || !weight)) // (once a car: the figures are kept)
+            LOG_WARN("Online: the garage car %s's figures as built could not be worked out (power %d, weight %d): the stock car's shown",
+                     c.label.c_str(), power, weight);
         if ((!power || !weight) && cars_) {
             // Stock fallback: the catalogued figure the picker shows (display_ps), not the showroom
             // peak, which can differ sharply (CLK-LM: ~608 PS catalogued, 797 PS showroom). The
@@ -1942,7 +1949,12 @@ private:
         };
         // The Garage tab: the garage's cars the host lets race, chosen as built.
         const std::vector<int> garage = usable_garage();
-        for (int k : garage) o.garage.push_back({garage_[size_t(k)].choice.label, garage_[size_t(k)].choice.paint, "", k});
+        for (int k : garage) {
+            const net::CarChoice& c = garage_[size_t(k)].choice;
+            const auto [power, weight] = figures_of(c); // (as built: its tuned parts)
+            const int kmh = net::lobby().top_speed_of ? net::lobby().top_speed_of(c) : 0;
+            o.garage.push_back({c.label, c.paint, "", k, power, weight, float(kmh)});
+        }
         o.garage_chosen = [this, garage](int i) {
             take_garage(garage[size_t(i)]);
             announce();

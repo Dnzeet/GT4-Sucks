@@ -487,6 +487,7 @@ void Lobby::on_event(const gt3r::net::Event& e) {
     case K::Load: {
         refresh();
         OnlineRace race;
+        bool ours = false; // our car is in the race's grid
         race.course = e.course;
         race.rules = host_member().rules;
         race.round = round();
@@ -535,8 +536,16 @@ void Lobby::on_event(const gt3r::net::Event& e) {
             car.automatic = c.automatic, car.asm_on = c.asm_on, car.tcs_on = c.tcs_on, car.wheel_aid = c.wheel_aid, car.driver = c.driver;
             car.digest = c.digest;
             rule(car);
-            if (int(id) == session_.my_id()) race.ours = int(race.cars.size());
+            if (int(id) == session_.my_id()) race.ours = int(race.cars.size()), ours = true;
             race.cars.push_back(std::move(car));
+        }
+        // A player the host's race left out (not ready when it started) waits in the lobby: taking the race anyway put
+        // them in car 0, the host's, driving it on their own screen.
+        if (!ours && !session_.is_host()) {
+            LOG_INFO("Online: lobby: a race started without us (%zu cars); waiting in the lobby for the next", race.cars.size());
+            left_out_ = true, loading_ = false;
+            ++version_;
+            break;
         }
         race_ = std::move(race);
         break;

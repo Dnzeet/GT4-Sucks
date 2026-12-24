@@ -1,0 +1,14 @@
+diff --git a/src/net/session.cpp b/src/net/session.cpp
+index 84eed94..28ad8fa 100644
+--- a/src/net/session.cpp
++++ b/src/net/session.cpp
+@@ -1309,6 +1309,9 @@ void Session::handle(Conn& c, ByteSpan msg, double arrived) {
+             else if (!server_.valid() && compare_core(theirs, version_) != 0) reject = version_mismatch(theirs, version_);
+             else if (disc.id != disc_.id) reject = disc_mismatch(disc_, disc);
+             else if (phase_ != Phase::Lobby) reject = "a race is running";
++            // A start waiting for the relay's link slots loads with every player here when they come: one who joined
++            // meanwhile was in the race without being ready (no car of their own). Join once it has begun or stopped.
++            else if (wait_.waiting) reject = "a race is starting";
+             else if (int(players_.size()) >= kMaxPlayers) reject = "the session is full";
+             if (!reject.empty()) {
+                 Writer w;

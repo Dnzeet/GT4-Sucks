@@ -113,6 +113,7 @@
 #include "gt4r/menu/runtime.h"
 #include "gt4r/net/net_race.h"
 #include "gt4r/net/online_race.h"
+#include "net/protocol.h"
 #include "race/controls.h"
 #include "race/race_audio.h"
 #include "race/interp.h"
@@ -298,7 +299,7 @@ Setup setup_from_env() {
         const std::string k(gt3r::trim(kv.substr(0, eq))), v(gt3r::trim(kv.substr(eq + 1)));
         if (k == "course") s.course = v;
         else if (k == "car") s.car = v;
-        else if (k == "cars") s.cars = std::clamp(std::atoi(v.c_str()), 1, 16);
+        else if (k == "cars") s.cars = std::clamp(std::atoi(v.c_str()), 1, gt3r::net::kMaxRaceCars);
         else if (k == "view") {
             s.view = v == "in" ? race::DriveCamera::kInCar : v == "roof" ? race::DriveCamera::kRoof : v == "specii-roof" ? race::DriveCamera::kSpecIIRoof : v == "interior" ? race::DriveCamera::kInterior : race::DriveCamera::kChase;
             if (v == "back") s.look_back = true;
@@ -679,7 +680,7 @@ void load_entries(App& app, Setup& setup) {
     if (!fp || !app.db()) return;
     u32 n = 0;
     if (std::fread(&n, 4, 1, fp) != 1) n = 0;
-    setup.cars = int(std::min<u32>(n, 16));
+    setup.cars = int(std::min<u32>(n, u32(gt3r::net::kMaxRaceCars)));
     setup.opponents.clear(), setup.opponent_equipment.clear(), setup.paints.clear(), setup.grid_slots.clear();
     const db::Labels* labels = app.db()->labels("GENERIC_CAR");
     for (u32 i = 0; i < u32(setup.cars); ++i) {
@@ -5009,7 +5010,7 @@ public:
         if (chosen) {
             setup_.course = chosen->course, setup_.car = chosen->car;
             setup_.paint = u32(std::max(0, chosen->paint));
-            setup_.cars = std::clamp(chosen->cars, 1, 32), setup_.laps = db::event_laps(chosen->laps);
+            setup_.cars = std::clamp(chosen->cars, 1, gt3r::net::kMaxRaceCars), setup_.laps = db::event_laps(chosen->laps);
             setup_.scripted = true;
             from_menus_ = true;
             // GT4R_AUTODRIVE=1: the computer drives the player's car in every race the menus start (scripted
@@ -5345,7 +5346,7 @@ public:
         setup_.car = v.car;
         setup_.paint = u32(std::max(0, v.paint));
         setup_.laps = v.laps;
-        setup_.cars = std::clamp(int(cp.snapshot.car_count), 1, 16);
+        setup_.cars = std::clamp(int(cp.snapshot.car_count), 1, gt3r::net::kMaxRaceCars);
         setup_.scripted = true;
         setup_.start = race::StartType::None;
         setup_.start_given = true;
@@ -5582,6 +5583,7 @@ public:
         // (a private lobby stays off the list while it races too: the lobby's setting, kept in the config)
         const bool listed_private = app.config().get("online", "lobby_private").value_or("0") != "0";
         if (listed_private && public_lobby.host()) net::relay_directory().withdraw();
+        if (!public_lobby.host()) net::relay_directory().withdraw(); // (its session ended: off the list, see the lobby page)
         if (public_lobby.host() && !listed_private && public_lobby.session().via_server() && app.disc()) {
             net::DirectoryLobby listing;
             listing.relay = public_lobby.session().server_text();

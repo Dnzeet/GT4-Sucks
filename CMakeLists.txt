@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(GT4SpecIIRevisited VERSION 1.1.0 LANGUAGES C CXX)
+project(GT4SpecIIRevisited VERSION 1.1.1 LANGUAGES C CXX)
 
 # GT4 SpecII Revisited: a reimplementation of the Gran Turismo 4 engine on GT3 Revisited's engine.
 # No game data is part of this project; everything is read at runtime from the user's own
@@ -195,7 +195,11 @@ else()
   add_executable(gt4r ${GT4R_APP_SOURCES} ${GT3R_UI_SOURCES})
 endif()
 target_link_libraries(gt4r PRIVATE gt4r_engine gt3r_ui_fonts gt4r_app_icon)
-gt3r_check_build_info(gt4r)
+# (Not with Xcode for iOS: the check's quoted program path keeps Xcode's ${EFFECTIVE_PLATFORM_NAME} unexpanded, so it cannot
+# find the app. The Ninja build of the same sources checks it.)
+if(NOT (IOS AND CMAKE_GENERATOR STREQUAL "Xcode"))
+  gt3r_check_build_info(gt4r)
+endif()
 target_include_directories(gt4r SYSTEM PRIVATE ${GT3R_DIR}/third_party/stb)
 # VR builds' OpenXR loader (the engine's Dependencies.cmake). Windows: next to gt4r.exe. Linux: in the
 # package's lib/ (cmake/Packaging.cmake), found by the run path; a build runs with the one it built.
