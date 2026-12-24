@@ -24,10 +24,10 @@ on:
         default: false
         type: boolean
       platforms:
-        description: "Which platforms' jobs run (all, or one: macos (with iOS), linux, windows (with PC VR), android (with Meta Quest))"
+        description: "Which platforms' jobs run (all, or one: macos (with iOS's build check), ios (only the iOS .ipa), linux, windows (with PC VR), android (with Meta Quest))"
         default: all
         type: choice
-        options: [all, macos, linux, windows, android]
+        options: [all, macos, ios, linux, windows, android]
       release_tag:
         description: "Make the draft release for this tag, as a v* tag push does (empty: no release; a test name like v0.1.0-citest)"
         default: ''
@@ -160,7 +160,7 @@ jobs:
 
   desktop:
     needs: changes
-    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || inputs.platforms != 'android') && needs.changes.outputs.code == 'true'
+    if: github.event_name != 'schedule' && !inputs.nightly && github.event.action != 'closed' && !(github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')) && (github.event_name != 'push' || !github.event.repository.private) && (github.event_name != 'workflow_dispatch' || (inputs.platforms != 'android' && inputs.platforms != 'ios')) && needs.changes.outputs.code == 'true'
     strategy:
       fail-fast: false
       matrix:
@@ -506,7 +506,7 @@ jobs:
     timeout-minutes: 60 # (a hung build fails instead of holding the nightly back)
     if: >-
       !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') && needs.nightly.result != 'failure' &&
-      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.nightly && inputs.platforms != 'android' &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.nightly && inputs.platforms != 'android' && inputs.platforms != 'ios' &&
        !(github.ref == 'refs/heads/ReSpecII' && inputs.release_tag == '' && inputs.platforms != 'windows')) || needs.nightly.outputs.build == 'true')
     strategy:
       fail-fast: false
@@ -1021,20 +1021,64 @@ jobs:
           path: ${{ env.PKG }}.apk
           if-no-files-found: error
 
+  # The iPhone / iPad app as an unsigned .ipa (docs/BUILDING.md "iOS"): players sign and install it themselves with their own
+  # Apple ID (SideStore, AltStore, Sideloadly) or TrollStore. The Xcode generator's Release build (it compiles the icon);
+  # Payload/gt4r.app zipped. Release runs upload it to the draft; other manual runs (platforms=all or ios) keep it as an
+  # artifact. Not in the nightly.
+  package-ios:
+    needs: [draft]
+    timeout-minutes: 90
+    if: >-
+      !cancelled() && (needs.draft.result == 'success' || needs.draft.result == 'skipped') &&
+      (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && !inputs.nightly && (inputs.platforms == 'all' || inputs.platforms == 'ios')))
+    runs-on: macos-15
+    permissions:
+      contents: write     # upload to the draft release
+    env:
+      RELEASE_TAG: ${{ needs.draft.outputs.tag }} # (empty: not a release run)
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Configure (Xcode)
+        run: cmake -S . -B build-xcode -G Xcode -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_DEPLOYMENT_TARGET=16.0
+      - name: Build app with Xcode (unsigned)
+        run: cmake --build build-xcode --config Release --target gt4r -- -quiet
+      - name: Unsigned IPA
+        run: |
+          app=$(find build-xcode -path '*Release-iphoneos/gt4r.app' -type d | head -n 1)
+          [ -n "$app" ] || { echo "::error::no Release-iphoneos/gt4r.app"; exit 1; }
+          echo "version $(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"
+          mkdir -p ipa/Payload && cp -R "$app" ipa/Payload/
+          (cd ipa && zip -qry ../gt4r-specii-ios-unsigned.ipa Payload)
+          ls -l gt4r-specii-ios-unsigned.ipa; shasum -a 256 gt4r-specii-ios-unsigned.ipa
+      - name: Upload to the draft release
+        if: env.RELEASE_TAG != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "$RELEASE_TAG" gt4r-specii-ios-unsigned.ipa --clobber --repo "$GITHUB_REPOSITORY"
+      - uses: actions/upload-artifact@v4
+        if: env.RELEASE_TAG == ''
+        with:
+          name: gt4r-specii-ios-unsigned
+          path: gt4r-specii-ios-unsigned.ipa
+          if-no-files-found: error
+
   # SHA256SUMS of the files the package jobs uploaded, and (public repository only) their
   # attestations. Re-run this job alone after the repository is made public to attest a release
   # made before: it checks the repository's visibility when it runs. A job that was not asked for
   # (a manual run for one platform) is skipped; any that failed stops it, and so does a failed `checked`
   # (the commit's checks).
   release:
-    needs: [draft, checked, package, package-android, package-quest]
+    needs: [draft, checked, package, package-android, package-quest, package-ios]
     if: >-
       !cancelled() && needs.draft.result == 'success' &&
       (needs.checked.result == 'success' || needs.checked.result == 'skipped') &&
       (needs.package.result == 'success' || needs.package.result == 'skipped') &&
       (needs.package-android.result == 'success' || needs.package-android.result == 'skipped') &&
       (needs.package-quest.result == 'success' || needs.package-quest.result == 'skipped') &&
-      (needs.package.result == 'success' || needs.package-android.result == 'success' || needs.package-quest.result == 'success')
+      (needs.package-ios.result == 'success' || needs.package-ios.result == 'skipped') &&
+      (needs.package.result == 'success' || needs.package-android.result == 'success' || needs.package-quest.result == 'success' || needs.package-ios.result == 'success')
     runs-on: ubuntu-24.04
     permissions:
       contents: write     # upload to the release

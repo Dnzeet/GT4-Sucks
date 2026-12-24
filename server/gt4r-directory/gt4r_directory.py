@@ -31,6 +31,23 @@ ALLOW_ORIGIN = os.environ.get("GT4R_API_ORIGIN", "https://gtmods.site")
 TTL = 20.0
 PAGE_SIZE = 8
 MAX_LOBBIES = 2000
+# The games whose lobbies are listed: the id a game sends (after a lobby's racing byte in PUBLISH, after the offset in BROWSE),
+# its name on the website and its join links' scheme. GT4 SpecII Revisited's builds before 1.0.1 send none: theirs.
+GAMES = {
+    "gt3r": ("GT3-Revisited", "gt3r"),
+    "gt4r": ("GT4-Revisited", "gt4r"),
+    "gt4r-specii": ("GT4 SpecII Revisited", "gt4specii"),
+}
+DEFAULT_GAME = "gt4r-specii"
+
+
+def optional_game(r: "Reader") -> str:
+    """The game id at the end of a request ("" past its end or in its zero padding: SpecII); ValueError for one not listed."""
+    game = r.string(24).strip().lower() if r.pos < len(r.body) else ""
+    game = game or DEFAULT_GAME
+    if game not in GAMES:
+        raise ValueError("unknown game")
+    return game
 # The website's server on this machine, which keeps the best laps; without the key none are taken.
 SCORES_URL = os.environ.get("GT4R_SCORES_URL", "http://127.0.0.1:8090/api/v1/specii/times")
 SCORES_KEY = os.environ.get("GT4R_SCORES_KEY", "")
@@ -43,6 +60,94 @@ BOARD_URL = os.environ.get("GT4R_BOARD_URL", SCORES_URL)
 BOARD_TTL = 30.0
 BOARD_TUNES = ("", "stock", "tuned")
 BOARD_REPLY_LIMIT = 1300  # (below the game's 1400-byte receive buffer, as LISTINGS)
+
+
+RELAY_PORT = 47631
+# Lobbies whose relay session closed are hidden: a host's game could go on listing its lobby after its session ended,
+# and players who picked it were told "no session with that code". Every CHECK_EVERY seconds the directory asks each
+# listed lobby's relay (SessionQuery); a relay that does not answer (one without SessionQuery) hides nothing.
+CHECK_EVERY = 10.0
+CHECK_WAIT = 2.0
+RV_MAGIC, RV_VERSION, RV_SESSION_QUERY, RV_SESSION_INFO, RV_MIN_REQUEST = b"GT3S", 3, 17, 18, 64
+
+
+def relay_address(relay: str) -> tuple[str, int] | None:
+    """The host and port of a relay as relay_name writes it."""
+    if relay.startswith("["):
+        host, _, port = relay[1:].partition("]")
+        port = port.lstrip(":")
+    elif relay.count(":") == 1:
+        host, _, port = relay.partition(":")
+    else:
+        host, port = relay, ""
+    try:
+        return host, int(port) if port else RELAY_PORT
+    except ValueError:
+        return None
+
+
+def session_query(code: str) -> bytes:
+    body = RV_MAGIC + struct.pack("<HB", RV_VERSION, RV_SESSION_QUERY) + struct.pack("<QHHH", 0, 0, 0, 0) + _string(code)
+    return body + bytes(max(0, RV_MIN_REQUEST - len(body)))
+
+
+def check_sessions(rows: list[tuple[str, str]], wait: float = CHECK_WAIT) -> dict[tuple[str, str], bool]:
+    """(relay, code) -> whether the relay says its session is open; lobbies whose relay did not answer are left out."""
+    targets: dict[tuple, str] = {}
+    for relay, code in rows:
+        where = relay_address(relay)
+        if not where:
+            continue
+        try:
+            for info in socket.getaddrinfo(where[0], where[1], type=socket.SOCK_DGRAM):
+                if info[0] == socket.AF_INET:  # (the relays answer on IPv4)
+                    targets[info[4][:2]] = relay
+                    break
+        except OSError:
+            continue
+    answers: dict[tuple[str, str], bool] = {}
+    if not targets:
+        return answers
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        by_relay = {relay: addr for addr, relay in targets.items()}
+        asked = 0
+        for relay, code in rows:
+            if relay in by_relay:
+                sock.sendto(session_query(code), by_relay[relay])
+                asked += 1
+                if asked % 5 == 0:
+                    time.sleep(0.6)  # (within the relay's 10 requests a second per address)
+        sock.settimeout(0.2)
+        until = time.monotonic() + wait
+        while time.monotonic() < until and len(answers) < asked:
+            try:
+                data, addr = sock.recvfrom(512)
+            except socket.timeout:
+                continue
+            relay = targets.get(addr[:2])
+            if relay is None or len(data) < 9 or data[:4] != RV_MAGIC or data[6] != RV_SESSION_INFO:
+                continue
+            try:
+                r = Reader(data[7:])
+                code = r.string(16)
+                answers[(relay, code)] = bool(r.u8())
+            except ValueError:
+                continue
+    finally:
+        sock.close()
+    return answers
+
+
+def relay_name(text: str) -> str:
+    """A relay as the directory knows it: lower case, without the default port. Players write one relay several ways
+    ("relay.gtmods.site:47631", "Relay.GTMods.site"; builds from 1.0.1 drop the default port themselves) and each
+    browses with its own text: written one way here, a lobby is found by all of them. An [IPv6]:port keeps its port."""
+    name = text.strip().lower()
+    suffix = ":%d" % RELAY_PORT
+    if name.endswith(suffix) and name.count(":") == 1:
+        name = name[: -len(suffix)]
+    return name
 
 
 def make_ticket(player: str, course: str, car: str, now: float) -> str:
@@ -148,6 +253,29 @@ class Directory:
         self.boards_rate: dict[str, tuple[float, int]] = {}
         self.boards: dict[tuple[str, str], tuple[float, list[dict]]] = {}  # (course, tune): (when, rows)
         self.fetching = threading.Lock()  # one leaderboard asked of the website at a time
+
+    def check_sessions(self):
+        """Hides the lobbies whose relay says their session closed (and shows one again when it says open)."""
+        with self.lock:
+            now = time.time()
+            rows = [k for k, v in self.rows.items() if now - v["updated"] < TTL]
+        answers = check_sessions(rows)
+        with self.lock:
+            for key, open_ in answers.items():
+                row = self.rows.get(key)
+                if row is None:
+                    continue
+                if not open_ and not row.get("closed"):
+                    print(f"lobby {key[1]} on {key[0]}: its relay session is closed, hidden", flush=True)
+                row["closed"] = not open_
+
+    def checking(self):
+        while True:
+            time.sleep(CHECK_EVERY)
+            try:
+                self.check_sessions()
+            except Exception as e:  # (never stops listing lobbies)
+                print(f"session check failed: {e!r}", flush=True)
 
     def board(self, course: str, tune: str) -> list[dict] | None:
         """A leaderboard from the cache, or the website's when the cache has none newer than BOARD_TTL."""
@@ -255,7 +383,7 @@ class Directory:
         try:
             r = Reader(data[14:])
             if kind == PUBLISH:
-                relay = r.string(96).strip().lower()
+                relay = relay_name(r.string(96))
                 code = r.string(16).strip().upper()
                 name = r.string(32).strip()
                 disc = r.string(80).strip()
@@ -269,6 +397,7 @@ class Directory:
                     players.append({"name": r.string(32).strip(), "position": r.u8(), "lap": r.u8()})
                 limit = r.u8()
                 racing = bool(r.u8())
+                game = optional_game(r)
                 if not relay or len(code) < 4 or len(code) > 16 or not disc or not 2 <= limit <= 16:
                     raise ValueError("invalid lobby")
                 key = (relay, code)
@@ -279,9 +408,10 @@ class Directory:
                         self._reply(sock, addr, ERROR, cookie, _string("Lobby code is already listed"))
                         return
                     self.rows[key] = {
+                        "closed": bool(old and old.get("closed")),  # (until its relay says otherwise)
                         "relay": relay, "code": code, "name": name or "Lobby", "disc": disc,
                         "track": track, "track_name": track_name, "players": players,
-                        "player_limit": limit, "racing": racing, "owner": self._host(addr), "updated": now,
+                        "player_limit": limit, "racing": racing, "game": game, "owner": self._host(addr), "updated": now,
                     }
                     if len(self.rows) > MAX_LOBBIES:
                         oldest = min(self.rows, key=lambda k: self.rows[k]["updated"])
@@ -307,19 +437,20 @@ class Directory:
                 status, rank, text = self._submit_time(r, addr)
                 self._reply(sock, addr, TIME_RESULT, cookie, struct.pack("<BH", status, rank) + _string(text[:120]))
             elif kind == WITHDRAW:
-                relay, code = r.string(96).strip().lower(), r.string(16).strip().upper()
+                relay, code = relay_name(r.string(96)), r.string(16).strip().upper()
                 with self.lock:
                     old = self.rows.get((relay, code))
                     if old and old["owner"] == self._host(addr):
                         self.rows.pop((relay, code), None)
                 self._reply(sock, addr, ACK, cookie)
             else:
-                relay, disc, offset = r.string(96).strip().lower(), r.string(80).strip(), r.u16()
+                relay, disc, offset = relay_name(r.string(96)), r.string(80).strip(), r.u16()
+                game = optional_game(r)
                 with self.lock:
                     now = time.time()
                     self.rows = {k: v for k, v in self.rows.items() if now - v["updated"] < TTL}
                     rows = [v for v in self.rows.values() if (not relay or v["relay"] == relay) and
-                            (not disc or v["disc"] == disc)]
+                            (not disc or v["disc"] == disc) and v["game"] == game and not v.get("closed")]
                 rows.sort(key=lambda x: (x["racing"], x["name"].casefold(), x["code"]))
                 total = len(rows)
                 page = rows[offset:offset + PAGE_SIZE]
@@ -340,8 +471,11 @@ class Directory:
             self._reply(sock, addr, ERROR, cookie, _string("Invalid directory request"))
 
     def snapshot(self, query: dict) -> dict:
-        relay = query.get("relay", [""])[0].strip().lower()
+        relay = relay_name(query.get("relay", [""])[0])
         disc = query.get("disc", [""])[0].strip()
+        game = query.get("game", [""])[0].strip().lower()  # "" or "all": every game's
+        if game == "all":
+            game = ""
         try:
             offset = max(0, int(query.get("offset", ["0"])[0]))
             limit = min(PAGE_SIZE, max(1, int(query.get("limit", [str(PAGE_SIZE)])[0])))
@@ -351,16 +485,16 @@ class Directory:
             now = time.time()
             self.rows = {k: v for k, v in self.rows.items() if now - v["updated"] < TTL}
             rows = [dict(v) for v in self.rows.values() if (not relay or v["relay"] == relay) and
-                    (not disc or v["disc"] == disc)]
+                    (not disc or v["disc"] == disc) and (not game or v["game"] == game) and not v.get("closed")]
         rows.sort(key=lambda x: (x["racing"], x["name"].casefold(), x["code"]))
         total = len(rows)
-        public = [{k: v for k, v in row.items() if k not in ("owner", "updated", "players")} | {
+        public = [{k: v for k, v in row.items() if k not in ("owner", "updated", "players", "game", "closed")} | {
             "players": [{"name": p["name"], "position": p["position"] or None, "lap": p["lap"] or None}
                         for p in row["players"]],
-            "player_count": len(row["players"]), "game": "GT4 SpecII Revisited",
-            "join_link": "gt4specii://join/" + row["code"] + "?server=" + quote(row["relay"], safe="")}
+            "player_count": len(row["players"]), "game": GAMES[row["game"]][0], "game_id": row["game"],
+            "join_link": GAMES[row["game"]][1] + "://join/" + row["code"] + "?server=" + quote(row["relay"], safe="")}
                   for row in rows[offset:offset+limit]]
-        return {"game": "GT4 SpecII Revisited", "lobby_count": total,
+        return {"game": GAMES.get(game, ("Unknown game",))[0] if game else "All games", "lobby_count": total,
                 "player_count": sum(len(row["players"]) for row in rows),
                 "offset": offset, "limit": limit, "lobbies": public}
 
@@ -407,7 +541,10 @@ class HttpHandler(http.server.BaseHTTPRequestHandler):
         if parsed.path == "/healthz":
             payload = {"ok": True, "service": "gt4r-directory"}
         elif parsed.path in ("/api/v1/lobbies", "/api/v1/stats"):
-            payload = directory.snapshot(parse_qs(parsed.query))
+            query = parse_qs(parsed.query)
+            if parsed.path.endswith("/stats"):
+                query.setdefault("game", [DEFAULT_GAME])  # (SpecII's page and bot read it: SpecII's alone unless asked)
+            payload = directory.snapshot(query)
             if parsed.path.endswith("/stats"):
                 payload = {k: payload[k] for k in ("game", "lobby_count", "player_count")}
         else:
@@ -430,6 +567,7 @@ def main():
         UdpServer.address_family = socket.AF_INET
         udp = UdpServer(("0.0.0.0", PORT), UdpHandler)
     threading.Thread(target=udp.serve_forever, daemon=True).start()
+    threading.Thread(target=directory.checking, daemon=True).start()
     server = http.server.ThreadingHTTPServer((HTTP_HOST, HTTP_PORT), HttpHandler)
     print(f"directory UDP :{PORT}; website API http://{HTTP_HOST}:{HTTP_PORT}/api/v1/stats", flush=True)
     try:

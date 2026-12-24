@@ -1,3 +1,42 @@
+# GT4 SpecII Revisited 1.1.1
+
+## ⚠️ ONLINE PLAY NOW REQUIRES VERSION 1.1.1
+
+**EVERYONE YOU RACE ONLINE MUST UPDATE TO 1.1.1. VERSION 1.1.0 AND ALL OLDER VERSIONS CAN NO LONGER CREATE OR JOIN ONLINE SESSIONS, AND YOU WILL NOT SEE THEIR LOBBIES IN THE LIST. OFFLINE PLAY IS NOT AFFECTED.**
+
+The game will tell you about this update when it starts.
+
+## ⚠️ ONLY SPEC II v1.10 MADE FROM THE USA ONLINE PUBLIC BETA CAN PLAY
+
+From this version the game only starts with one of these two disc images, offline and online:
+
+1. **Gran Turismo 4 Spec II v1.10** made from the **USA Gran Turismo 4 Online Public Beta** (SCUS-97436)
+2. **Number 1 with the PSP cars patch v1.0.1** added on top
+
+**Every other image is refused when the game starts**: older Spec II versions, modified copies, other patches, and Spec II made from any other disc (the Japan / South Korea Online Beta and prototypes included, which Spec II does not support). The game says why and which images work.
+
+**If your image is refused, you have to switch to the right one.** Make it again: patch your own copy of the USA Online Public Beta (MD5 `3306538778dda2ded87ceaf52c944a98`) with Spec II v1.10, and add the PSP cars patch v1.0.1 on top if you want its cars. Your saves and settings stay where they are.
+
+Why: a different Spec II builds different cars under the same names, so in a lobby its players saw everyone else's race cars marked "the car is different on this disc" and could not race them.
+
+## New: iPhone and iPad (sideload, not tested yet)
+
+**gt4r-specii-ios-unsigned.ipa** is the first iOS / iPadOS version (iOS 16 or later). It is **unsigned**: install it yourself with **SideStore**, **AltStore** or **Sideloadly**, signed with your own Apple ID (no developer membership needed; a free Apple ID's apps must be refreshed every 7 days, and it allows 3 such apps at a time). TrollStore installs it without expiry on the iOS versions it supports.
+
+Copy your Spec II disc image into the app's folder with the Files app (On My iPhone / iPad › GT4 SpecII Revisited) or Finder's file sharing, then open it in the game. It has not been run on a real iPhone or iPad yet, so please report what works and what doesn't. Phones with little memory may struggle in big races.
+
+## Changes
+
+### Online lobbies
+- **No more dead lobbies in the list:** a lobby whose session has ended leaves the internet lobby list at once, and the lobby list hides any lobby whose relay session is closed. Joining one used to fail with "no session with that code"
+- **No more driving someone else's car:** a player who was left out of a race (for example by joining just as it started) stays in the lobby with a message to wait for the next one. Before, they could end up controlling the host's car
+- **No joining while a race is starting:** a player who tries to join while the host's race is starting is told "a race is starting" and can join once the race is over, as during a race
+- **Garage cars' real figures in the car picker:** the Garage tab shows each car's own horsepower, and its side panel its power, weight and top speed as built, not the stock car's
+- **Garage cars' figures include the engine's condition:** power on the car cards and in the picker now matches the garage screen (a fresh oil change adds up to about 5%)
+
+### Races
+- A suspended race of more than 16 cars (a Custom Quick Race of up to 32) resumes with all of its cars
+
 # GT4 SpecII Revisited 1.1.0
 
 ## ⚠️ ONLINE PLAY NOW REQUIRES VERSION 1.1.0

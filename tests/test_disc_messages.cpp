@@ -127,10 +127,16 @@ TEST(disc_refusal_names_the_playable_discs) {
         info.game = game;
         const std::string m = disc_refusal(info);
         CHECK(contains(m, game_name(game)) && contains(m, "SCUS-97328") && contains(m, playable_discs()));
-        CHECK(contains(m, "Spec II with the PSP cars patch") && contains(m, "USA") && contains(m, "Japan / South Korea"));
+        CHECK(contains(m, "Spec II v1.10 with the PSP cars patch") && contains(m, "USA") && contains(m, "SCUS-97436"));
         CHECK(plain(m));
     }
-    info.specii = true;
+    info.specii = true, info.digest = "0123456789abcdef";
+    const std::string other = disc_refusal(info); // (made from another disc than the USA Online Beta)
+    CHECK(contains(other, "another disc (SCUS-97328), not from the USA") && contains(other, "SCUS-97328") && contains(other, playable_discs()) && plain(other));
+    info.serial = "SCUS_974.36";
+    const std::string old = disc_refusal(info); // (a Spec II image not tested: another version, a modified copy)
+    CHECK(contains(old, "Spec II v1.10") && contains(old, "0123456789abcdef") && contains(old, playable_discs()) && plain(old));
+    info.verified = true;
     CHECK(disc_refusal(info).empty());
     for (const std::unique_ptr<Disc>& d : test::discs()) CHECK(disc_refusal(d->info()).empty() == (d->info().serial == "SCUS_974.36"));
 }

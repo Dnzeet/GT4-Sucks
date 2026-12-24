@@ -1110,11 +1110,17 @@ private:
         if (shown->race_car()) sub += (sub.empty() ? "" : "  ") + std::string("Race car");
         if (is_favorite(shown->label)) sub += (sub.empty() ? "" : "  ") + std::string("Favorite");
         if (!sub.empty()) ui.text(panel_x + 8, y + 1, Ui::clip(sub, panel_w - 16), colors::kDim), y += 14;
-        const CarCatalog::Stats stats = cars_->stats(shown->label);
+        CarCatalog::Stats stats = cars_->stats(shown->label);
         // The catalogued figure, as in the list (display_ps); the showroom peak only when the disc
         // catalogues none (the 1886 cars), so the panel still shows a figure for those.
         const int catalog_ps = cars_->display_ps(*shown);
-        const float power_ps = catalog_ps > 0 ? float(catalog_ps) : stats.power_ps;
+        float power_ps = catalog_ps > 0 ? float(catalog_ps) : stats.power_ps;
+        // A garage car: its own figures as built (tuned parts), not the stock car's.
+        if (const CarPickerOptions::GarageCar* g = garage_shown(shown)) {
+            if (g->power_ps > 0) power_ps = float(g->power_ps);
+            if (g->weight_kg > 0) stats.weight_kg = float(g->weight_kg);
+            if (g->top_speed_kmh > 0) stats.top_speed_kmh = g->top_speed_kmh;
+        }
         char line[96];
         if (power_ps > 0) {
             std::snprintf(line, sizeof line, "Power: %d HP (%d PS)", int(std::lround(power_ps * 0.98619f)),
@@ -1126,7 +1132,7 @@ private:
                           int(std::lround(stats.top_speed_kmh * 0.621371f)));
             ui.text(panel_x + 8, y + 2, Ui::clip(line, panel_w - 16), colors::kText), y += 14;
         }
-        draw_bars(ui, shown, stats, panel_x + 8, y + 4, panel_w - 16);
+        draw_bars(ui, shown, stats, panel_x + 8, y + 4, panel_w - 16, power_ps);
         if (car_ && rows_.selected >= 0) {
             const std::vector<CarCatalog::Paint>& p = cars_->paints(car_->label);
             if (rows_.selected < int(p.size()) && (p[size_t(rows_.selected)].rgb != std::array<u8, 3>{} || p[size_t(rows_.selected)].name.rfind("Color ", 0) != 0)) {
@@ -1143,12 +1149,12 @@ private:
     //  Handling: chassis grip (per mille, 900..1080), lightness (1700..600 kg), front-weight
     //    balance (50% best) and default downforce (0..150), weighted 45/30/15/10.
     //  Braking: stock brake torque per wheel front+rear, per tonne of weight, 25..95.
-    void draw_bars(Ui& ui, const CarCatalog::Car* car, const CarCatalog::Stats& stats, float x, float y, float w) {
+    void draw_bars(Ui& ui, const CarCatalog::Car* car, const CarCatalog::Stats& stats, float x, float y, float w, float shown_ps = -1) {
         const float weight = stats.weight_kg > 0 ? stats.weight_kg : float(car->weight_kg);
         auto clamp01 = [](float v) { return std::clamp(v, 0.0f, 1.0f); };
         float speed = stats.top_speed_kmh > 0 ? clamp01((stats.top_speed_kmh - 140.0f) / 220.0f) : -1;
         const int catalog_ps = cars_->display_ps(*car);
-        const float power_ps = catalog_ps > 0 ? float(catalog_ps) : stats.power_ps;
+        const float power_ps = shown_ps > 0 ? shown_ps : catalog_ps > 0 ? float(catalog_ps) : stats.power_ps;
         float accel = -1;
         if (power_ps > 0 && weight > 0) {
             const float per_tonne = power_ps / (weight / 1000.0f);
@@ -1203,6 +1209,13 @@ private:
         if (car_ || mode_ == Mode::Makers) return nullptr;
         const int i = mode_ == Mode::Find ? row - kFindRows : row;
         return i >= 0 && i < int(list_.size()) ? list_[size_t(i)] : nullptr;
+    }
+    // The highlighted garage car, when the Garage list shows `c` there: its figures as built.
+    const CarPickerOptions::GarageCar* garage_shown(const CarCatalog::Car* c) const {
+        if (list_title_ != kGarage || car_ || mode_ != Mode::List) return nullptr;
+        const int i = rows_.selected;
+        if (i < 0 || i >= int(list_.size()) || i >= int(garage_at_.size()) || list_[size_t(i)] != c) return nullptr;
+        return &o_.garage[size_t(garage_at_[size_t(i)])];
     }
     const CarCatalog::Car* highlighted() const {
         if (const CarCatalog::Car* c = car_at(rows_.selected)) return c;
@@ -1462,7 +1475,9 @@ private:
             for (size_t i = 0; i < list_.size() && i < garage_at_.size(); ++i) {
                 const CarPickerOptions::GarageCar& g = o_.garage[size_t(garage_at_[i])];
                 const int at = garage_at_[i];
-                std::string value = g.note.empty() ? car_value(list_[i], false) : g.note;
+                std::string value = !g.note.empty() ? g.note
+                                    : g.power_ps > 0 ? std::to_string(int(std::lround(float(g.power_ps) * 0.98619f))) + " HP"
+                                                     : car_value(list_[i], false); // (as built: its tuned power)
                 if (is_garage_favorite(at)) value += "  *";
                 PageRow& row = rows_.action(list_[i]->name, value, "race it as built",
                                             [this, at] { go_ = [this, at] { o_.garage_chosen(at), done_ = true; }; });
