@@ -3,6 +3,7 @@
 #include "gt4r/app/car_preview3d.h"
 
 #include "gt4r/app/app.h"
+#include "gt4r/app/game_area.h"
 #include "gt4r/app/menu_cars.h"
 #include "gt4r/menu/faces_car.h"
 #include "gt4r/menu/runtime.h"
@@ -70,6 +71,10 @@ void CarPreview3D::point(Slot& s, const std::string& label, int paint) {
             if (auto model = cell->value.as<menu::CarModelObject>()) model->m.placed_car = label;
 }
 
+// How far a page of the app goes past 640 units on a screen wider than 16:9 (its left edge is 0): a car's face lies there
+// too, and MenuCars draws nothing outside its page.
+static float page_beside() { return std::max(game_area::width() - 640.0f, 0.0f); }
+
 bool CarPreview3D::draw(App& app, const std::string& label, int paint, const SDL_FRect& dst,
                         const std::vector<std::pair<std::string, int>>& neighbors) {
     std::vector<Card> cards{{label, paint, dst, false}};
@@ -78,6 +83,7 @@ bool CarPreview3D::draw(App& app, const std::string& label, int paint, const SDL
     Slot& s = slot(0);
     point(s, label, paint);
     ++frame_;
+    cars_->set_beside(page_beside());
     cars_->begin_frame(frame_, frame_);
     const bool ready = cars_->preload(label, paint);
     for (const auto& [n_label, n_paint] : neighbors)
@@ -96,6 +102,7 @@ void CarPreview3D::draw_grid(App& app, std::vector<Card>& cards) {
     if (cards.empty() || !app.gpu() || !app.db()) return;
     if (!cars_) cars_ = std::make_unique<MenuCars>(app);
     ++frame_;
+    cars_->set_beside(page_beside());
     cars_->begin_frame(frame_, frame_);
     for (size_t i = 0; i < cards.size(); ++i) {
         Card& c = cards[i];

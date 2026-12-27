@@ -98,6 +98,11 @@ bool resumed_championship_field(Runtime& rt, RaceRequest& request);
 // The race menus' work as a sequence makes it anew (0x127E60, then its own fill): what its pages show before a run.
 void start_quick_work(Runtime& rt, const RaceRequest& request);
 
+// Arcade's draw of the opponents on a course (ArcadeProject::GameRoot.set_enemy_cars, into the game's race request), "arcade"
+// the project running. On a course with a rolling start the script asks its own list of the courses (CourseData.getCourseInfo)
+// for the course's length: a mod's course, not in it, is given its entry first, its road's length. Throws ScriptError.
+void draw_arcade_opponents(Runtime& rt, const std::string& course);
+
 // Every license held (Quick race's game, which unlocks nothing: an event that asks for a license offers A-spec): each test of
 // B, A, IB, IA and S passed with gold in the race units (no rankings written).
 void hold_every_license(Runtime& rt);

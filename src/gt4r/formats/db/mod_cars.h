@@ -17,6 +17,7 @@
 #include <array>
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -81,6 +82,13 @@ struct ModCarDef {
     std::string model_file, model_menu, model_race;
     std::array<std::string, 3> model_time; // day, eve, night
     std::string wheel;
+    // [model] wheel_front, wheel_rear: one axle's own default rim, in place of `wheel` there (race/mod_car_body.h mod_car_wheels).
+    std::string wheel_front, wheel_rear;
+    // [model] tire / tire_blur: the tires' pictures (PNG, relative to the mod folder) in place of the body car's, still and
+    // turning (the turning one: the still one when left out). tire_front, tire_rear, tire_blur_front, tire_blur_rear: one
+    // axle's own, in place of `tire` and `tire_blur` there (race/mod_car_body.h ModCarBody::tire_pictures).
+    std::string tire, tire_blur;
+    std::string tire_front, tire_rear, tire_blur_front, tire_blur_rear;
     float model_lower_mm = 0;
     struct ExhaustSpec {
         std::array<float, 3> pos{0, 0, 0};  // glTF frame (m, origin on ground, front +z)
@@ -93,6 +101,10 @@ struct ModCarDef {
     std::vector<ExhaustSpec> exhausts; // [model] exhaust: exhaust ends in glTF frame
     std::optional<WingSpec> wing;      // [model] wing: fitted wing mount and width in glTF frame
     bool driver = true;                // [model] driver = no: no driver figure (a donor's sits wrong in some bodies)
+    // The side the driver borrowed from the body car sits on in a body of the mod's own (true left): [model] driver, else
+    // [car] driver_side (the other game's key, which this game reads the same way); unset: the body car's side.
+    std::optional<bool> model_driver_left, car_driver_left;
+    std::optional<bool> driver_left() const { return model_driver_left ? model_driver_left : car_driver_left; }
     gt3r::race::ModLamps lamps; // [lamps]: a body of its own's lamp glows (the engine's race/car_lamp_list.h)
     // [material.<name>]: a body of its own's lighting and reflections per material by name (the engine's formats/model/gltf.h)
     std::vector<gt3r::GlbMaterialSettings> materials;
@@ -101,9 +113,12 @@ struct ModCarDef {
     std::string folder() const;
     // The body of its own for the menus (`menu`) or a race at a time of day (0 day, 1 evening, 2 night): its host path, "" none.
     std::string model_path(bool menu, int time_of_day) const;
+    // A file the car names (relative to the mod folder): its host path, "" for none or one outside the mod.
+    std::string file_path(const std::string& relative) const;
 
     // [dealer]
     std::string description, picture, thumb, logo;
+    std::string kit_of, kit; // the car it is a body kit of ("none": of none, whatever its name), the kit's name (mod_car_kits.h)
 
     // [opponent] races: Gran Turismo mode's races whose pools of opponents it joins, as sold (labels of RACE; "am_sunday_*" any
     // that starts so)
@@ -138,10 +153,16 @@ struct ModCarStatus {
     bool loaded() const { return error.empty(); }
 };
 
+// The largest tire picture a mod car may give (each side).
+constexpr u32 kMaxTirePicture = 2048;
+// A tire picture from a PNG file's bytes; throws FormatError when it is no PNG or larger than kMaxTirePicture.
+gt3r::scene::Texture decode_tire_picture(ByteSpan png);
+
 // The rows the mods' cars add to a database, worked out once from the disc's tables (ModCars::build) and added to each table,
 // label list and string pool as the database reads it (SpecDb).
 class ModCars {
 public:
+    ModCars();
     // The cars of the files `list` names ("<mod id>\t<host path>" lines, gt3r::Vfs::kModCarsList; makers' and events' files
     // are passed over), in that order: a later file's car replaces an earlier one of the same label. `makers` are the program's
     // names by number (menu::ProgramTables::makers: "toyota"); without them a car keeps its donor's maker.
@@ -190,6 +211,11 @@ public:
         std::string disc, png;
     };
     std::optional<Picture> picture(std::string_view path) const;
+    // A still or turning tire picture, shared by host path until the next scan. Null for a failed read. Safe on any thread.
+    std::shared_ptr<const gt3r::scene::Texture> tire_picture(const std::string& path) const;
+    // tire_picture for a model built on another thread: it keeps this database's pictures alive after the database is gone.
+    using TireReader = std::function<std::shared_ptr<const gt3r::scene::Texture>(const std::string& path)>;
+    TireReader tire_reader() const;
 
 private:
     static ModCars build_defs(SpecDb& db, std::vector<ModCarDef> defs, const std::map<int, std::string>& makers, const ModCars* before);
@@ -205,6 +231,8 @@ private:
         u32 car_id = 0;
         std::string name;
     };
+    struct TirePictures;
+    std::shared_ptr<TirePictures> tires_;
     std::vector<ModCarStatus> statuses_;
     std::map<std::string, ModCarDef> defs_;
     std::map<std::string, std::vector<std::pair<u32, Bytes>>> rows_;               // by table

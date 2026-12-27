@@ -6,7 +6,7 @@
   "inputs": [
     {
       "id": "game",
-      "label": "Your disc image (.iso or .chd) of Gran Turismo 4 Spec II, or of Spec II with the PSP cars patch (SCUS-97436).",
+      "label": "Your disc image (.iso or .chd) of Gran Turismo 4 Spec II v1.10, plain or with the PSP cars, LM Restoration or combined music patch (SCUS-97436).",
       "formats": [
         {
           "type": "file",
@@ -32,7 +32,8 @@
     ],
     "args": [
       "{input:game}"
-    ]
+    ],
+    "opens": "game"
   },
   "config": [
     {
@@ -491,5 +492,20 @@
       "help": "Pictures saved with F12.",
       "open": "screenshots"
     }
-  ]
+  ],
+  "system": {
+    "windows": {
+      "minimum": {
+        "os": "Windows x64",
+        "gpu": "Vulkan, or on GPUs without it OpenGL ES through ANGLE (Direct3D 11), which the package includes"
+      }
+    },
+    "linux": {
+      "minimum": { "os": "Linux x86-64", "gpu": "Vulkan or OpenGL ES 3.0" }
+    },
+    "macos": {
+      "version": "12",
+      "minimum": { "os": "macOS 12 or later", "cpu": "Apple Silicon" }
+    }
+  }
 }

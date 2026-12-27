@@ -189,6 +189,9 @@ struct GarageEntry {
     bool used = false;
     std::string car;     // its label
     int paint = 0;       // 7 bits
+    // The livery of a mod it wears (race::livery_id), "": none. Its record and `paint` hold the paint the livery is over, so the
+    // game's save stays the game's; the livery is kept beside it (save/memory_card.h) and is worn while its mod is here.
+    std::string livery;
     u32 power = 0;       // PS x 100, 18 bits: the list's column, from the record
     u32 weight = 0;      // kg, 13 bits
     u32 day = 0;         // the day number it was got on
@@ -250,6 +253,9 @@ struct GameState {
         u16 seed = 0;
         u32 kept = 0; // the header's last word
         std::array<Row, 128> row{};
+        // The list made to hold `pieces` rows, for a saved game of a disc with another number of songs (Spec II with its
+        // music patch has 104, without it 65): more are added off, and those the disc lacks leave the order without a gap.
+        void fit(u32 pieces);
     };
     PlayList bgm_playlist, slide_playlist;
 

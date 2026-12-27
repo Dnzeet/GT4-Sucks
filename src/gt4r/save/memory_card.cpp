@@ -138,6 +138,55 @@ void GameSave::read_mod_records(GameState& s) const {
     while (in >> code >> value) s.mod_race_units[code] = u32(std::strtoul(value.c_str(), nullptr, 16));
 }
 
+std::string GameSave::mod_liveries_file() const { return card_.empty() ? std::string() : (fs::path(card_) / (name_ + ".modliveries")).string(); }
+
+namespace {
+constexpr const char* kLiveriesHeader = "GT4R garage liveries";
+u64 garage_code(const menu::GarageEntry& e, const Codes& codes) { return e.missing() ? e.missing_code : codes.code(0, e.car); }
+int garage_paint(const menu::GarageEntry& e) { return e.missing() ? int((e.kept_flags >> 2) & 0x7F) : e.record ? int(e.record->sheet(0)[0x18]) : e.paint; }
+} // namespace
+
+void GameSave::write_mod_liveries(const GameState& s) const {
+    const std::string path = mod_liveries_file();
+    if (path.empty()) return;
+    std::string lines;
+    for (size_t i = 0; i < s.garage.size(); ++i) {
+        const menu::GarageEntry& e = s.garage[i];
+        if (e.livery.empty() || !(e.used || e.missing()) || e.livery.find_first_of("\r\n") != std::string::npos) continue;
+        char line[64];
+        std::snprintf(line, sizeof line, "%zu %016llX %d ", i, static_cast<unsigned long long>(garage_code(e, codes_)), garage_paint(e));
+        lines += line + e.livery + "\n";
+    }
+    if (lines.empty()) return void(host::remove_all(path));
+    char key[32];
+    std::snprintf(key, sizeof key, "key %08X\n", s.garage_key);
+    host::write_text(path, std::string(kLiveriesHeader) + "\n" + key + lines);
+}
+
+void GameSave::read_mod_liveries(GameState& s) const {
+    for (menu::GarageEntry& e : s.garage) e.livery.clear();
+    const std::string path = mod_liveries_file();
+    if (path.empty()) return;
+    std::istringstream in(host::read_text(path).value_or(""));
+    std::string line;
+    const auto next = [&] {
+        if (!std::getline(in, line)) return false;
+        if (!line.empty() && line.back() == '\r') line.pop_back();
+        return true;
+    };
+    if (!next() || line != kLiveriesHeader || !next() || line.rfind("key ", 0) != 0) return;
+    if (std::strtoul(line.c_str() + 4, nullptr, 16) != s.garage_key) return; // (another game's)
+    while (next()) {
+        unsigned long long place = 0, code = 0;
+        int paint = 0, at = 0;
+        if (std::sscanf(line.c_str(), "%llu %llx %d %n", &place, &code, &paint, &at) != 3 || at <= 0 || size_t(at) >= line.size()) continue;
+        if (place >= s.garage.size()) continue;
+        menu::GarageEntry& e = s.garage[size_t(place)];
+        if (!(e.used || e.missing()) || garage_code(e, codes_) != u64(code) || garage_paint(e) != paint) continue;
+        e.livery = line.substr(size_t(at));
+    }
+}
+
 std::optional<Bytes> GameSave::read(const std::string& file) const {
     if (folder_.empty()) return std::nullopt;
     return host::read(folder_ + file);
@@ -324,7 +373,7 @@ Result GameSave::save(GameState& s) {
     s.garage_serial = serial;
     if (layout_ == Layout::Online) s.release_image = std::move(release);
     s.saved_image = payload;
-    write_mod_records(s);
+    write_mod_records(s), write_mod_liveries(s);
     return Result::Ok;
 }
 
@@ -342,7 +391,7 @@ Result GameSave::load_instance(GameState& into) const {
     const std::optional<FilePayload> read_in = read_file_payload(*file, layout_);
     if (!read_in || !read_game(read_in->payload, into, codes_)) return Result::InvalidFile;
     read_release_options(*read_in, into);
-    read_mod_records(into);
+    read_mod_records(into), read_mod_liveries(into);
     return Result::Ok;
 }
 
@@ -400,7 +449,7 @@ Result GameSave::load(GameState& s) {
     loaded.last_sequence = s.last_sequence, loaded.next_sequence = s.next_sequence, loaded.last_menu_project = s.last_menu_project;
     loaded.next_menu_project = s.next_menu_project, loaded.last_menu_arg = s.last_menu_arg, loaded.next_menu_arg = s.next_menu_arg;
     loaded.menu_result = s.menu_result;
-    read_mod_records(loaded);
+    read_mod_records(loaded), read_mod_liveries(loaded);
     s = std::move(loaded);
     return Result::Ok;
 }
@@ -411,10 +460,9 @@ std::optional<Bytes> GameSave::read_normalized_game() const {
     if (!connected() || prologue_ || earlier_japan()) return std::nullopt;
     const std::optional<Bytes> file = read(name_);
     if (!file) return std::nullopt;
-    const std::optional<Bytes> file_payload = unscramble(*file, 0);
-    std::optional<Bytes> normalized = file_payload ? from_layout(*file_payload, layout_) : std::nullopt;
-    if (!normalized || !valid_game(*normalized)) return std::nullopt;
-    return normalized;
+    std::optional<FilePayload> read_in = read_file_payload(*file, layout_);
+    if (!read_in || !valid_game(read_in->payload)) return std::nullopt;
+    return std::move(read_in->payload);
 }
 
 std::optional<s64> GameSave::read_garage_money(u32 garage_key) const {
@@ -422,7 +470,7 @@ std::optional<s64> GameSave::read_garage_money(u32 garage_key) const {
     std::optional<Bytes> garage = read("garage");
     if (!garage || garage->size() < kHeader) return std::nullopt;
     u8* h = garage->data();
-    decode_header(h, garage_key);
+    decode_header(h, garage_key, cipher_of(garage_layout(garage->size(), layout_)));
     if (get32(h + 0x38) != garage_key) return std::nullopt;
     return s64(u64(get32(h)) << 32 | get32(h + 4));
 }
@@ -430,14 +478,18 @@ std::optional<s64> GameSave::read_garage_money(u32 garage_key) const {
 std::optional<menu::CarRecord> GameSave::read_garage_record(int slot, u32 garage_key) const {
     if (!connected() || prologue_ || earlier_japan() || slot < 0 || size_t(slot) >= GameState::kGarageSize) return std::nullopt;
     std::optional<Bytes> garage = read("garage");
-    if (!garage || garage->size() < kHeader + (size_t(slot) + 1) * kSlotSize) return std::nullopt;
+    if (!garage) return std::nullopt;
+    const Layout garage_in = garage_layout(garage->size(), layout_);
+    const SlotFormat format = slot_format(garage_in);
+    const size_t at = kHeader + size_t(slot) * format.size;
+    if (garage->size() < at + format.size) return std::nullopt;
     u8* h = garage->data();
-    decode_header(h, garage_key);
+    decode_header(h, garage_key, cipher_of(garage_in));
     if (get32(h + 0x38) != garage_key) return std::nullopt;
-    const std::optional<Bytes> rec = decode_slot(ByteSpan(garage->data() + kHeader + size_t(slot) * kSlotSize, kSlotSize), garage_key, u32(slot));
+    const std::optional<Bytes> rec = decode_slot(ByteSpan(garage->data() + at, format.size), garage_key, u32(slot), format);
     if (!rec || rec->size() < CarRecord::kSize) return std::nullopt;
     menu::CarRecord out;
-    std::memcpy(out.bytes.data(), rec->data(), CarRecord::kSize);
+    std::memcpy(out.bytes.data(), record_from_layout(*rec, garage_in).data(), CarRecord::kSize);
     return out;
 }
 
@@ -458,7 +510,7 @@ std::optional<u32> GameSave::read_mod_race_unit(u32 garage_key, const std::strin
 Result GameSave::remove() {
     if (!connected()) return Result::NoCard;
     if (!host::remove_all(folder_)) return Result::DeviceError;
-    host::remove_all(mod_records_file());
+    host::remove_all(mod_records_file()), host::remove_all(mod_liveries_file());
     return Result::Ok;
 }
 

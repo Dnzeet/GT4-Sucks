@@ -2,6 +2,7 @@
 #include "gt4r/menu/faces_car.h"
 #include "gt4r/menu/stand_ins.h"
 #include "gt4r/photo/film.h"
+#include "gt4r/race/car_liveries.h"
 
 #include "gt4r/menu/game_network.h"
 #include "gt4r/menu/game_internal.h"
@@ -10,6 +11,10 @@
 #include "gt4r/menu/game_settings.h"
 #include "gt4r/menu/photo_natives.h"
 #include "gt4r/menu/logger.h"
+#include "gt4r/menu/arcade_online.h"
+#include "gt4r/menu/map_leaderboard.h"
+#include "gt4r/menu/title_page.h"
+#include "gt4r/menu/wide_page.h"
 
 #include "gt4r/menu/no_card.h"
 #include "gt4r/menu/runtime_internal.h"
@@ -17,6 +22,7 @@
 
 #include "base/flight_recorder.h"
 #include "base/log.h"
+#include "game/data/mod_events.h"
 
 #include <algorithm>
 #include <cctype>
@@ -162,10 +168,22 @@ void Runtime::sound(const std::string& object, const std::string& method, Args a
     // (The boot's check of the card plays its sound with the question, which is not asked.)
     if (!config_.console_card && object == "sound" && method == "play" && project_name_ == "boot" && current_page() && current_page()->name == "CheckRoot") return;
     SoundCall call{object, method, std::vector<Value>(args.begin(), args.end())};
+    if (!stream_hold_.expired() && object == "sound" && method.starts_with("startStream")) {
+        held_stream_ = std::move(call);
+        return;
+    }
     note(call.text());
     if (on_sound) on_sound(call);
     sounds_.push_back(std::move(call));
     if (sounds_.size() > 4096) sounds_.erase(sounds_.begin(), sounds_.begin() + 2048);
+}
+
+void Runtime::release_stream() {
+    stream_hold_.reset();
+    if (!held_stream_) return;
+    const SoundCall call = std::move(*held_stream_);
+    held_stream_.reset();
+    sound(call.object, call.method, call.args);
 }
 
 void Runtime::install_natives() {
@@ -266,14 +284,16 @@ void Runtime::install_natives() {
         leave_event_loop();
         return Value{};
     });
-    // loadFile(path): a disc file as text up to its first NUL, nil when there is none. Spec II reads its events' extra rules
+    // loadFile(path): a disc file as text up to its first NUL, an empty string when there is none (the scripts test the
+    // result's size: BuyCarRoot reads current_car_desc.size for cars whose description file the disc lacks, the Benz Patent
+    // Motor Wagen at the Mercedes-Benz classics dealer). Spec II reads its events' extra rules
     // this way (EventInfoDialog: textdata/raw/CustomRegulations/<event>, "EngineType;InList;Boxer2,Boxer4,Boxer6"); without
     // it no such rule held (issue #37: any car in Boxer Spirit). Its car descriptions (CarDescriptions/<id>.txt, #44), the
     // events' Typical Opponents (TypicalOpponents/, #26) and the mod credits (textdata/c1.txt) come the same way.
     update->method("loadFile", [this](Vm&, const Value&, Args a) {
-        if (a.empty() || a[0].kind != script::Kind::String) return Value{};
+        if (a.empty() || a[0].kind != script::Kind::String) return Value::string({});
         const std::optional<Bytes> file = read_(a[0].as_string());
-        if (!file) return Value{};
+        if (!file) return Value::string({});
         std::string t(file->begin(), file->end());
         if (const size_t nul = t.find('\0'); nul != std::string::npos) t.resize(nul);
         return Value::string(std::move(t));
@@ -353,6 +373,13 @@ void Runtime::install_natives() {
     render->method("sync", [this](Vm& v, const Value&, Args a) {
         const int frames = a.empty() ? 1 : std::max(int(arg_number(a, 0) * 60.0f), 1);
         const u64 until = frame_ + u64(frames);
+        if (sync_hold_) {
+            v.wait([this, until, over = std::exchange(sync_hold_, {})] {
+                const bool held = !over(); // (asked every picture: what is waited for goes on from the start)
+                return frame_ >= until && !held;
+            });
+            return Value{};
+        }
         v.wait([this, until] { return frame_ >= until; });
         return Value{};
     });
@@ -532,10 +559,22 @@ bool Runtime::cursor_visible() const { return vm_->attribute(render_context_, "c
 
 float Runtime::fade_cover() const { return transition_cover(vm_->attribute(render_context_, "transition")); }
 
+void Runtime::add_localized_text(const std::string& page, const std::string& key, const std::string& lang, const std::string& text) {
+    const std::string code = gt3r::data::mod_event_language(lang);
+    if (page.empty() || code.empty()) return;
+    added_localized_text_[page][key][code] = text;
+}
+
 std::string Runtime::translate(const Value& module, const std::string& page, const std::string& key) {
-    if (!page.empty())
+    if (!page.empty()) {
+        if (const auto p = added_localized_text_.find(page); p != added_localized_text_.end())
+            if (const auto k = p->second.find(key); k != p->second.end()) {
+                static const std::string none;
+                if (const std::string& t = gt3r::data::mod_event_text(k->second, none, config_.language); &t != &none) return t;
+            }
         if (const auto p = added_text_.find(page); p != added_text_.end())
             if (const auto t = p->second.find(key); t != p->second.end()) return t->second;
+    }
     const auto m = module.as<script::Module>();
     const auto live = module.as<LiveWidget>();
     Project* project = live && live->page() ? project_of(*live->page()) : live && live.get() == common_widget_.get() ? common_.get() : project_.get();
@@ -609,6 +648,9 @@ void Runtime::start_project(const std::string& asked, const std::string& languag
         }
     }
     answer_photo_destination(*root_widget_);
+    if (config_.map_leaderboard && name == "gtmode") add_map_leaderboard(*this, *root_widget_);
+    if (name == "arcade") dress_title(*this, *root_widget_, config_.map_leaderboard);
+    if (network_adaptor && name == "arcade") reword_arcade_online(*project_, config_.language);
     // A new transition and cursor for each project: the scripts set theirs in onLoad.
     if (auto render = render_context_.as<Object>()) render->set("transition", Value{}), render->set("cursor_visible", Value::integer(1));
     // onLoad on every widget that has one, the children before their parent, the project
@@ -742,7 +784,7 @@ void Runtime::finish() {
         !game_->develop_film.empty())
         if (const std::optional<photo::film::Film> f = photo::film::Film::decode(game_->develop_film); f && !f->cars.empty()) {
             game_->next_sequence = "photo_develop";
-            game_->race.course = f->course, game_->race.car = f->cars.front().label, game_->race.paint = f->cars.front().b;
+            game_->race.course = f->course, game_->race.car = f->cars.front().label, game_->race.paint = race::worn_pick(f->cars.front().label, f->cars.front().b, f->cars.front().livery);
             game_->race.max_entry = int(f->cars.size()), game_->race.laps = 0, game_->race.race.clear();
         }
     // The Photo Lab's project ended: the project print when its result is "print", else the lab again, until its result
@@ -1168,12 +1210,16 @@ void Runtime::open_page(const std::shared_ptr<LiveWidget>& page, bool replace, s
     auto after = [this, weak, then = std::move(then)](Vm&, const Value&) {
         if (auto p = weak.lock())
             if (std::find(pages_.begin(), pages_.end(), p) != pages_.end()) {
+                if (network_adaptor) show_arcade_online(*p);
+                after_title_opened(*this, *p);
                 focus_first(*p);
                 transition_page_opened(vm_->attribute(render_context_, "transition"));
             }
         if (then) then();
         return Value{};
     };
+    fit_wide(*page, beside);
+    before_title_opens(*this, *page);
     const auto it = page->members.find("onInitialize");
     if (it != page->members.end() && it->second->value.kind == Kind::Function) {
         try {

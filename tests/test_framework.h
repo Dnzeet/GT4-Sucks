@@ -33,6 +33,16 @@ const std::vector<std::unique_ptr<Disc>>& discs();
 // use discs().
 const std::vector<Disc*>& reference_discs();
 
+// The online public test's disc (SCUS-97436): true for Gran Turismo 4 Spec II too, which is made from it.
+inline bool online_test(const Disc& d) { return d.info().serial == "SCUS_974.36"; }
+inline bool spec_ii(const Disc& d) { return d.info().specii; }
+// The first disc of Gran Turismo 4 Spec II, wherever it stands in GT4R_DISC; none without it.
+inline Disc* spec_ii_disc() {
+    for (const auto& d : discs())
+        if (spec_ii(*d)) return d.get();
+    return nullptr;
+}
+
 struct Registrar {
     Registrar(const char* name, std::function<void()> fn) { registry().push_back({name, std::move(fn)}); }
 };

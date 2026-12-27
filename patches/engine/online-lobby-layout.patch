@@ -1,5 +1,5 @@
 diff --git a/src/app/online_lobby.cpp b/src/app/online_lobby.cpp
-index e2fe063..ba1562c 100644
+index cb7cb98..c253e1c 100644
 --- a/src/app/online_lobby.cpp
 +++ b/src/app/online_lobby.cpp
 @@ -18,7 +18,7 @@ namespace gt3r {
@@ -11,7 +11,7 @@ index e2fe063..ba1562c 100644
  constexpr float kRosterRowH = 14;
  constexpr UiRect kRosterView{30, 60, 289, kRosterVisible * kRosterRowH};
  
-@@ -237,8 +237,7 @@ void OnlineLobby::lobby_render(Ui& ui) {
+@@ -238,8 +238,7 @@ void OnlineLobby::lobby_render(Ui& ui) {
      if (page_ != kPageStart && modal_open()) modal_render(ui);
      if (discord_) render_discord_prompt(ui);
      render_overlay(ui);
@@ -21,7 +21,7 @@ index e2fe063..ba1562c 100644
  }
  
  bool OnlineLobby::lobby_clickable(float x, float y) const {
-@@ -994,6 +993,15 @@ void OnlineLobby::render_roster(Ui& ui, const net::Session& ns) {
+@@ -1052,6 +1051,15 @@ void OnlineLobby::render_roster(Ui& ui, const net::Session& ns) {
      }
  }
  
@@ -37,7 +37,7 @@ index e2fe063..ba1562c 100644
  void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
      std::string head = ns.via_server() ? (ns.is_host() ? "Hosting" : "Joined")
                         : ns.is_host() ? "Hosting - port " + std::to_string(ns.port())
-@@ -1059,11 +1067,11 @@ void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
+@@ -1117,11 +1125,11 @@ void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
          return SDL_FRect{rect.x + 4, rect.y + 17, rect.w - 8, rect.h - 32};
      };
      if (!course.empty()) {
@@ -51,7 +51,7 @@ index e2fe063..ba1562c 100644
          draw_car_card(ui, view);
      }
  
-@@ -1079,7 +1087,7 @@ void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
+@@ -1137,7 +1145,7 @@ void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
          LobbyRowLook look{&kBlue};
          switch (slot) {
          case Slot::Grid:
@@ -60,7 +60,7 @@ index e2fe063..ba1562c 100644
              look.button = &kBlue, look.stepper = true;
              break;
          case Slot::Car: y = personal_y + row_height * float(car_k++), look.tint = &kRed; break;
-@@ -1147,9 +1155,12 @@ void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
+@@ -1205,9 +1213,12 @@ void OnlineLobby::render_lobby(Ui& ui, const net::Session& ns) {
      else if (!warning.empty() && detail.empty()) detail = warning, detail_color = colors::kBad;
      if (sel_ == 0 && roster_rows(*this) > kRosterVisible && detail.empty())
          detail = "{Left/Right}: scroll grid   {L1}/{R1}: jump ten rows";
@@ -77,14 +77,14 @@ index e2fe063..ba1562c 100644
  }
  
 diff --git a/src/app/online_lobby.h b/src/app/online_lobby.h
-index 38ce277..ff15c05 100644
+index bee8f8b..dbd67d6 100644
 --- a/src/app/online_lobby.h
 +++ b/src/app/online_lobby.h
-@@ -323,6 +323,7 @@ private:
+@@ -402,6 +402,7 @@ private:
      void lobby_action(int row, int h, bool cross);
      void render_roster(Ui& ui, const net::Session& ns);
      void render_lobby(Ui& ui, const net::Session& ns);
 +    void message_box(Ui& ui, const std::string& text, Color color);
  
-     int sel_ = 0;
-     int start_row_ = kCreate; // the row the session was started from
+     std::unique_ptr<net::Discovery> lan_search_, lan_answer_;
+     std::vector<net::FoundLobby> lan_found_; // the lobbies listed

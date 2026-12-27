@@ -1,6 +1,8 @@
+diff --git a/src/app/button_prompts.cpp b/src/app/button_prompts.cpp
+index 3901782..139b424 100644
 --- a/src/app/button_prompts.cpp
 +++ b/src/app/button_prompts.cpp
-@@ -33,10 +33,27 @@
+@@ -33,10 +33,27 @@ constexpr u32 kKeyAsciiBase = 0xFF00; // ASCII '!'..'~' as keycaps at 0xFF01..,
  
  std::string g(u32 cp) { return ui_font::prompt_glyph(cp); }
  
@@ -28,7 +30,7 @@
  PadFamily pad_family(SDL_GamepadType type) {
      switch (type) {
      case SDL_GAMEPAD_TYPE_PS3:
-@@ -159,6 +176,27 @@
+@@ -159,6 +176,27 @@ std::string ps2_glyph(PadButton b) {
      }
  }
  
@@ -56,7 +58,7 @@
  PromptTable button_prompts(const InputManager& in, bool touch_controls, bool touch_ui) {
      enum class Mode { Ps2, Keys, Pad };
      const bool key = in.keyboard_active(0) && in.last_input_was_key();
-@@ -168,19 +206,25 @@
+@@ -168,19 +206,25 @@ PromptTable button_prompts(const InputManager& in, bool touch_controls, bool tou
                        : touch_ui                                       ? Mode::Ps2 // a phone with no controller
                                                                         : Mode::Keys;
      SDL_Gamepad* pad = mode == Mode::Pad ? in.gamepad(0) : nullptr;
@@ -85,7 +87,7 @@
          std::string s;
          switch (src->kind) {
          case InputSource::Kind::Key:
-@@ -190,7 +234,7 @@
+@@ -190,7 +234,7 @@ PromptTable button_prompts(const InputManager& in, bool touch_controls, bool tou
          case InputSource::Kind::PadButton:
              if (pad) {
                  const auto sb = SDL_GamepadButton(src->code);
@@ -94,7 +96,7 @@
              }
              break;
          case InputSource::Kind::PadAxis:
-@@ -218,7 +262,7 @@
+@@ -218,7 +262,7 @@ PromptTable button_prompts(const InputManager& in, bool touch_controls, bool tou
      const std::string& left = t.text[size_t(Prompt::Left)];
      const std::string& right = t.text[size_t(Prompt::Right)];
      // A d-pad's pair or all four as one glyph, the arrow keys as one; other inputs side by side.
@@ -103,9 +105,11 @@
      const bool dpad_ud = up == g(dpad[kU]) && down == g(dpad[kD]), dpad_lr = left == g(dpad[kL]) && right == g(dpad[kR]);
      const bool keys = up == g(pf::kKeyUp) && down == g(pf::kKeyDown) && left == g(pf::kKeyLeft) && right == g(pf::kKeyRight);
      t.text[size_t(Prompt::UpDown)] = dpad_ud ? g(dpad[kUD]) : up + down;
+diff --git a/src/app/button_prompts.h b/src/app/button_prompts.h
+index 3ce7a48..27ee441 100644
 --- a/src/app/button_prompts.h
 +++ b/src/app/button_prompts.h
-@@ -24,6 +24,13 @@
+@@ -24,6 +24,13 @@ class InputManager;
  enum class PadFamily : u8 { PlayStation, Xbox, Nintendo, Generic };
  PadFamily pad_family(SDL_GamepadType type);
  
