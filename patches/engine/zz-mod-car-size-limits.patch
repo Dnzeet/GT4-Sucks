@@ -1,5 +1,5 @@
 diff --git a/src/game/mod_package.cpp b/src/game/mod_package.cpp
-index 6bfad64..86582f7 100644
+index 03a554d..e217ede 100644
 --- a/src/game/mod_package.cpp
 +++ b/src/game/mod_package.cpp
 @@ -22,7 +22,7 @@ namespace {
@@ -11,7 +11,7 @@ index 6bfad64..86582f7 100644
  constexpr size_t kMaxPng = 4u << 20;
  constexpr u32 kMaxImageDim = 2048;
  constexpr size_t kMaxVertices = 500000;
-@@ -160,7 +160,7 @@ std::optional<ModPackage> parse_mod_package(ByteSpan blob, std::string* error) {
+@@ -198,7 +198,7 @@ std::optional<ModPackage> parse_mod_package(ByteSpan blob, std::string* error) {
              if (size > kMaxIni) return bad("definition too large");
              ++inis;
          } else if (e == "glb") {
@@ -21,15 +21,15 @@ index 6bfad64..86582f7 100644
              if (size > kMaxPng) return bad(f.path + " is larger than 4 MB");
          } else {
 diff --git a/src/game/mod_package.h b/src/game/mod_package.h
-index 956099f..2e2d1bd 100644
+index d895556..1bd3778 100644
 --- a/src/game/mod_package.h
 +++ b/src/game/mod_package.h
 @@ -12,7 +12,7 @@
  //
  // Packages come from other players, so everything is checked before it is written or
  // loaded (validate_mod_package):
--// - structure: magic, at most 8 files, 32 MB total, per-type size caps; plain relative
-+// - structure: magic, at most 8 files, 80 MB total, per-type size caps; plain relative
+-// - structure: magic, at most 11 files, 32 MB total, per-type size caps; plain relative
++// - structure: magic, at most 11 files, 80 MB total, per-type size caps; plain relative
  //   paths (letters, digits, '.', '_', '-', at most 3 levels, no "..", no absolute or
  //   hidden names);
  // - only cars/<label>.ini (exactly one), .glb and .png files: a package can only add a
@@ -39,27 +39,27 @@ index 956099f..2e2d1bd 100644
  
 -constexpr size_t kMaxPackageBytes = 32u << 20;
 +constexpr size_t kMaxPackageBytes = 80u << 20;
- constexpr size_t kMaxPackageFiles = 8;
+ constexpr size_t kMaxPackageFiles = 11; // the definition, 4 bodies (one per scene), 3 dealer pictures, 3 tire pictures
  
  // The package of an installed mod car (nullopt with *error when the car is no mod car or a
 diff --git a/src/game/wheel_package.h b/src/game/wheel_package.h
-index ee3e9ef..f5b4733 100644
+index aa44e1c..83ca6cc 100644
 --- a/src/game/wheel_package.h
 +++ b/src/game/wheel_package.h
 @@ -10,7 +10,7 @@
  //
  // Packages come from other players, so everything is checked before it is written or loaded
  // (validate_wheel_package):
--// - structure: magic, at most 5 files, 32 MB in all, per-type caps, plain relative paths
-+// - structure: magic, at most 5 files, 80 MB in all, per-type caps, plain relative paths
+-// - structure: magic, at most 6 files, 32 MB in all, per-type caps, plain relative paths
++// - structure: magic, at most 6 files, 80 MB in all, per-type caps, plain relative paths
  //   (safe_package_path); only wheels/<label>.ini (exactly one), .glb and .png;
  // - the definition parses (its shape within range), names the advertised label, a label that is
  //   no wheel of this disc, its disc rims are on this disc, and the files it references are exactly
 diff --git a/src/net/session.cpp b/src/net/session.cpp
-index e1fb112..84eed94 100644
+index ed621d8..f9cb625 100644
 --- a/src/net/session.cpp
 +++ b/src/net/session.cpp
-@@ -2090,7 +2090,7 @@ void Session::retire() {
+@@ -2102,7 +2102,7 @@ void Session::retire() {
  namespace {
  constexpr size_t kChunk = 1000;
  constexpr size_t kChunksInFlight = 24;

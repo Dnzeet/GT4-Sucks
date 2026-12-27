@@ -1,8 +1,8 @@
 diff --git a/src/net/session.cpp b/src/net/session.cpp
-index 84eed94..28ad8fa 100644
+index f9cb625..7bd1d06 100644
 --- a/src/net/session.cpp
 +++ b/src/net/session.cpp
-@@ -1309,6 +1309,9 @@ void Session::handle(Conn& c, ByteSpan msg, double arrived) {
+@@ -1312,6 +1312,9 @@ void Session::handle(Conn& c, ByteSpan msg, double arrived) {
              else if (!server_.valid() && compare_core(theirs, version_) != 0) reject = version_mismatch(theirs, version_);
              else if (disc.id != disc_.id) reject = disc_mismatch(disc_, disc);
              else if (phase_ != Phase::Lobby) reject = "a race is running";

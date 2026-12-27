@@ -63,6 +63,9 @@ list(FILTER GT3R_ENGINE_SOURCES EXCLUDE REGEX "/src/app/")
 add_library(gt3r_engine STATIC ${GT3R_ENGINE_SOURCES})
 target_include_directories(gt3r_engine PUBLIC ${GT3R_DIR}/src)
 target_link_libraries(gt3r_engine PUBLIC SDL3::SDL3 ZLIB::ZLIB libzstd_static chdr-static)
+if(TARGET gt3r_shader_mods)
+  target_link_libraries(gt3r_engine PUBLIC gt3r_shader_mods) # shader mods (the engine's cmake/Dependencies.cmake)
+endif()
 if(APPLE)
   target_link_libraries(gt3r_engine PUBLIC objc)
 endif()
@@ -151,7 +154,8 @@ add_library(gt4r_app_icon STATIC ${GT4R_APP_ICON_SRC})
 # game-independent part), and the online lobby without a game (its side is app/screen_online.cpp).
 set(GT3R_UI_SOURCES ${GT3R_DIR}/src/app/ui.cpp ${GT3R_DIR}/src/app/ui_font.cpp ${GT3R_DIR}/src/app/button_prompts.cpp ${GT3R_DIR}/src/app/text_keyboard.cpp
     ${GT3R_DIR}/src/app/screen_touch_overlay.cpp # (and the on-screen controls of phones and tablets)
-    ${GT3R_DIR}/src/app/menu_widgets.cpp ${GT3R_DIR}/src/app/online_lobby.cpp
+    ${GT3R_DIR}/src/app/menu_widgets.cpp ${GT3R_DIR}/src/app/online_lobby.cpp ${GT3R_DIR}/src/app/online_lobby_pages.cpp
+    ${GT3R_DIR}/src/app/lobby_pickers.cpp ${GT3R_DIR}/src/app/opponent_grid.cpp # (its car, course and CPU car pages)
     ${GT3R_DIR}/src/app/camera_editor.cpp # (and the camera editor, Settings -> Cameras)
     ${GT3R_DIR}/src/app/replay_timeline.cpp ${GT3R_DIR}/src/app/replay_scrubber.cpp # (and the replays' timeline and scrubbing)
     ${GT3R_DIR}/src/app/video_export.cpp) # (and a replay's video export: its setup panel, renders and output)
@@ -181,7 +185,24 @@ file(GLOB_RECURSE GT4R_ENGINE_SOURCES CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/src/
 list(FILTER GT4R_ENGINE_SOURCES EXCLUDE REGEX "/src/gt4r/app/")
 add_library(gt4r_engine STATIC ${GT4R_ENGINE_SOURCES})
 target_include_directories(gt4r_engine PUBLIC src)
-target_link_libraries(gt4r_engine PUBLIC gt3r_engine PRIVATE speexdec)
+# Our own menu projects (src/gt4r/menu/projects, compiled by tools/build-menu-projects.sh), embedded: menu/leaderboard_page.cpp,
+# menu/lobby_page.cpp, menu/dialog_page.cpp.
+set(GT4R_BOARD_PROJECT ${CMAKE_SOURCE_DIR}/src/gt4r/menu/projects/leaderboard/leaderboard)
+set(GT4R_LOBBY_PROJECT ${CMAKE_SOURCE_DIR}/src/gt4r/menu/projects/lobby/lobby)
+set(GT4R_DIALOG_PROJECT ${CMAKE_SOURCE_DIR}/src/gt4r/menu/projects/dialog/dialog)
+set(GT4R_MENU_PROJECTS_SRC ${CMAKE_BINARY_DIR}/generated/menu_projects_data.cpp)
+add_custom_command(OUTPUT ${GT4R_MENU_PROJECTS_SRC}
+  COMMAND ${CMAKE_COMMAND} -DOUT=${GT4R_MENU_PROJECTS_SRC} -DNAMESPACE=gt4r::menu_projects
+          -DNAMES=kLeaderboardLayout|kLeaderboardScript|kLobbyLayout|kLobbyScript|kDialogLayout|kDialogScript
+          -DFILES=${GT4R_BOARD_PROJECT}.mproject|${GT4R_BOARD_PROJECT}.adc|${GT4R_LOBBY_PROJECT}.mproject|${GT4R_LOBBY_PROJECT}.adc|${GT4R_DIALOG_PROJECT}.mproject|${GT4R_DIALOG_PROJECT}.adc
+          -P ${GT3R_DIR}/cmake/EmbedFiles.cmake
+  DEPENDS ${GT4R_BOARD_PROJECT}.mproject ${GT4R_BOARD_PROJECT}.adc ${GT4R_LOBBY_PROJECT}.mproject ${GT4R_LOBBY_PROJECT}.adc
+          ${GT4R_DIALOG_PROJECT}.mproject ${GT4R_DIALOG_PROJECT}.adc
+          ${GT3R_DIR}/cmake/EmbedFiles.cmake
+  COMMENT "Embedding the menu projects"
+  VERBATIM)
+add_library(gt4r_menu_projects STATIC ${GT4R_MENU_PROJECTS_SRC})
+target_link_libraries(gt4r_engine PUBLIC gt3r_engine PRIVATE speexdec gt4r_menu_projects)
 if(IOS)
   set_target_properties(gt4r_engine PROPERTIES STATIC_LIBRARY_OPTIONS "${GT3R_LIBTOOL_QUIET}")
 endif()

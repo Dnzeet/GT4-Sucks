@@ -24,9 +24,11 @@
 #include "gt4r/menu/project.h"
 #include "gt4r/menu/picture_place.h"
 #include "gt4r/menu/pointer.h"
+#include "gt4r/menu/prize_roulette.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/menu/text_layout.h"
 #include "gt4r/menu/transform.h"
+#include "gt4r/menu/wide_page.h"
 
 #include "disc/core_image.h"
 #include "gt4r/disc/disc.h"
@@ -40,6 +42,7 @@
 #include <map>
 #include <unordered_map>
 #include <set>
+#include <utility>
 
 namespace gt4r {
 
@@ -102,6 +105,10 @@ public:
     // How far the picture behind the pages reaches past them on each side (page units): a colour as wide as the page goes on
     // to the screen's edges (the race's menus' shades and strips over a wide picture).
     float beside = 0;
+    // The pages reach those edges ([video] wide_menus): a picture that ends at the page's edge goes on mirrored beside it, a
+    // movie over the whole page is drawn larger, a 3D face's view is as wide as the screen. Off: whole pictures have black
+    // beside them.
+    bool wide = false;
     int widgets_drawn = 0;
     // Where each widget was drawn (the page's 640 x 480, through its transforms, cut to its clip), in drawing order, when
     // set: what the mouse and fingers are over (menu/pointer.h). The caller empties it.
@@ -204,10 +211,13 @@ public:
             for (auto it = measured_.begin(); it != measured_.end();)
                 if (menu_frame > it->second.seen + 600) it = measured_.erase(it);
                 else ++it;
-        const Rect whole{0, 0, 640, 480};
+        // (A page laid out wide, menu/wide_page.h, shows what it has beside the 640; another's widgets waiting there stay hidden.)
+        page_side_ = menu::wide_side(page), base_ = base, extends_ = true;
+        const Rect whole{-page_side_, 0, 640 + 2 * page_side_, 480};
         set_clip(whole);
         over_.clear();
         forced_ = state;
+        root_ = &page;
         widget(page, {0, 0, 640, 480}, opacity, whole, 0);
         // An option menu's open list lies over everything else of the page.
         const std::vector<Over> over = std::move(over_);
@@ -217,6 +227,7 @@ public:
             m_ = o.m;
             widget(*o.live, o.parent, o.opacity, whole, o.state);
         }
+        root_ = nullptr, extends_ = false;
         SDL_SetRenderClipRect(r_, nullptr);
     }
 
@@ -224,9 +235,10 @@ public:
     void draw_one(menu::Project& project, const std::string& page, const LiveWidget& w, float x, float y, float scale, const Affine& m = {}) {
         use(project);
         ox_ = x, oy_ = y, scale_ = scale, page_ = page, m_ = m;
-        const Rect whole{0, 0, 640, 480};
-        set_clip(whole);
-        widget(w, whole, 1.0f, whole, 0);
+        const float side = wide ? beside : 0;
+        const Rect whole{0, 0, 640, 480}, seen{-side, 0, 640 + 2 * side, 480};
+        set_clip(seen);
+        widget(w, whole, 1.0f, seen, 0);
         SDL_SetRenderClipRect(r_, nullptr);
     }
 
@@ -243,6 +255,69 @@ public:
     }
 
 private:
+    // ---- Beside the page (`wide`) ----
+
+    // Whether what is drawn now moves only as the whole page does (no widget's own transform).
+    bool page_level() const {
+        return extends_ && m_.a == base_.a && m_.b == base_.b && m_.c == base_.c && m_.d == base_.d && m_.e == base_.e && m_.f == base_.f;
+    }
+    // A clip that ends at the page's edges, on to the screen's.
+    Rect open_clip(const Rect& c) const {
+        const float left = -page_side_, right = 640 + page_side_;
+        const float x0 = c.x <= left + 0.5f ? std::min(c.x, -beside) : c.x, x1 = c.x + c.w >= right - 0.5f ? std::max(c.x + c.w, 640 + beside) : c.x + c.w;
+        return {x0, c.y, x1 - x0, c.h};
+    }
+    // How far a face over `at` goes on past the page's left and right edges: one that ends there and is no small thing.
+    struct Beyond {
+        float left = 0, right = 0;
+        explicit operator bool() const { return left > 0 || right > 0; }
+    };
+    Beyond beyond(const Rect& at, const Rect& clip) const {
+        Beyond b;
+        if (!wide || beside <= 0 || row_open_ || !page_level()) return b;
+        // (On a page that reaches the sides itself, what is over its 640 or ends at them goes on too: the lobby's backgrounds. The
+        // map's pieces scroll past those: only what covers it all.)
+        const float end = at.x + at.w;
+        const bool across = at.x <= 0.5f - page_side_ && end >= 639.5f + page_side_, over = std::fabs(at.x) <= 0.5f && std::fabs(end - 640) <= 0.5f;
+        const bool whole = across || over, inner = over || page_ != "TopRoot";
+        const float left = inner && at.x > -page_side_ + 0.5f ? 0 : -page_side_, right = inner && end < 640 + page_side_ - 0.5f ? 640 : 640 + page_side_;
+        if (!whole && at.h < 100 && at.w < 200) return b;
+        // (One that covers part of the page only where it ends just at the edge: not one that is scrolled past it.)
+        if (clip.x <= left + 0.5f && at.x <= left + 0.5f && end > left + 0.5f && (whole || at.x >= left - 2)) b.left = std::max(at.x + beside, 0.0f);
+        if (clip.x + clip.w >= right - 0.5f && end >= right - 0.5f && at.x < right - 0.5f && (whole || end <= right + 2)) b.right = std::max(640 + beside - end, 0.0f);
+        if (b.left < 0.01f) b.left = 0;
+        if (b.right < 0.01f) b.right = 0;
+        return b;
+    }
+    // How much of a picture's side goes on to the screen's edge, in the page's units: as much as there is (nothing would be drawn
+    // twice that is easily seen), but of one with writing or an object painted near its side only the bare strip before that,
+    // drawn as wide as the place is.
+    struct Strip {
+        float left, right;
+    };
+    static Strip bare_strip(const std::string& path) {
+        static constexpr float kAll = 10000;
+        static constexpr struct {
+            const char* name;
+            Strip strip;
+        } kPainted[] = {
+            {"image/online/home/home_bg.png", {14, kAll}},     {"image/gtmode/home/statusbg.png", {14, 12}},
+            {"image/labo/folder_bg.png", {14, kAll}},          {"image/gtmode/home/garage_bg.png", {12, kAll}},
+            {"image/arcade/maker/car_leftbar.png", {40, kAll}}, {"image/arcade/game/plate_a.png", {8, kAll}},
+            {"image/arcade/game/plate_c.png", {kAll, 8}},      {"image/arcade/game/plate_d4.png", {kAll, 8}},
+        };
+        for (const auto& p : kPainted)
+            if (path == p.name) return p.strip;
+        if ((path.starts_with("image/memcard/") && path.ends_with("_title.png")) || (path.starts_with("image/labo/") && path.find("/title_") != std::string::npos)) return {14, 14};
+        return {kAll, kAll};
+    }
+    // The page's whole rectangle grown to the screen's width in its shape (a movie behind a page).
+    std::optional<Rect> grown_whole(const Rect& at) const {
+        if (!wide || beside <= page_side_ || !page_level() || at.x > 0.5f || at.x + at.w < 639.5f || at.y > 0.5f || at.y + at.h < 447.5f) return std::nullopt;
+        const float k = (640 + 2 * beside) / 640 * 1.01f; // (a little more: the films end in a black line)
+        return Rect{320 + (at.x - 320) * k, 240 + (at.y - 240) * k, at.w * k, at.h * k};
+    }
+
     static bool same(const Rgba& a, const Rgba& b) { return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a; }
     SDL_FRect to_screen(const Rect& r) const { return {ox_ + r.x * scale_, oy_ + r.y * scale_, r.w * scale_, r.h * scale_}; }
     // A point of the page through the widgets' transforms, on the screen.
@@ -435,18 +510,18 @@ private:
     // from one to the next), the gloss picture added to them: the first for a metallic paint, the
     // second for a solid one. With no colour nothing is drawn.
     void chip(const Widget& w, const Rect& at, float opacity, const std::vector<Rgba>& tint) {
-        u32 word[4] = {};
+        const std::array<u32, 4> word = menu::chip_words(w);
         int n = 0;
-        for (int i = 0; i < 4; ++i) {
-            word[i] = u32(s32(w.number("chip_" + std::to_string(i))));
-            n += (word[i] >> 24) & 1;
-        }
+        for (const u32 v : word) n += (v >> 24) & 1;
         if (n <= 0) return;
         const bool metallic = (word[0] >> 25) & 1, shaded = (word[0] >> 26) & 1, reversed = (word[0] >> 27) & 1;
         // The bands' ends, as parts of the height from the first color on.
         static const float ends[4][4] = {{1, 1, 1, 1}, {0.5f, 1, 1, 1}, {0.5f, 0.75f, 1, 1}, {0.5f, 0.75f, 0.875f, 1}};
         static const float shades[4][4] = {{1, 1, 1, 1}, {1, 1, 1, 1}, {0.5f, 1, 1, 1}, {0.5f, 0.75f, 1, 1}};
-        auto color = [&](int i) { return Rgba{u8(word[i]), u8(word[i] >> 8), u8(word[i] >> 16), 255}; };
+        auto color = [&](int i) {
+            const u32 v = word[size_t(i)];
+            return Rgba{u8(v), u8(v >> 8), u8(v >> 16), 255};
+        };
         const int bands = shaded && n > 1 ? n - 1 : n;
         float from = 0;
         for (int i = 0; i < bands; ++i) {
@@ -497,7 +572,7 @@ private:
     // A flash face (mFlashFace, 0x292D70 / 0x292E70): its movie's frame at the face's time (1/60 s
     // a picture from its start or its reset(t); round with `repeat`, else nothing past the end),
     // fitted inside the rectangle and centred.
-    void flash(const LiveWidget& live, const Rect& at, float opacity) {
+    void flash(const LiveWidget& live, const Rect& at, float opacity, bool cover = false) { // (`cover`: fills `at`, cut by the clip)
         const Widget& w = live.data;
         const std::string path = w.text("flash_path");
         if (path.empty()) return;
@@ -546,7 +621,7 @@ private:
         float time = c.from + float(menu_frame - c.start) / 60.0f;
         const float length = f.movie.frames > 0 && f.movie.rate > 0 ? float(f.movie.frames) / f.movie.rate : 0;
         if (length > 0 && time >= length) time = (!w.has("repeat") || w.number("repeat") != 0) ? std::fmod(time, length) : length;
-        const float k = std::min(at.w / f.movie.width, at.h / f.movie.height);
+        const float k = cover ? std::max(at.w / f.movie.width, at.h / f.movie.height) : std::min(at.w / f.movie.width, at.h / f.movie.height);
         const float ox = at.x + (at.w - f.movie.width * k) / 2, oy = at.y + (at.h - f.movie.height * k) / 2;
         for (const menu::FlashQuad& q : f.movie.at(time)) {
             if (q.image < 0 || size_t(q.image) >= f.textures.size() || !f.textures[size_t(q.image)]) continue;
@@ -636,7 +711,7 @@ private:
         project_ = &project;
         auto [it, fresh] = kanji_fonts_.try_emplace(project.language());
         if (fresh && vfs_)
-            for (const std::string& path : menu::kanji_font_paths(project.language())) {
+            for (const std::string& path : menu::kanji_font_paths(project.language(), app_ && app_->disc() && app_->disc()->info().specii)) {
                 const std::optional<Bytes> file = vfs_->read(path);
                 if (!file) continue;
                 try {
@@ -935,11 +1010,34 @@ private:
         if (tip_clip) set_clip(clip);
     }
 
+    // A tool tip face: the line it was given, or the focused widget's own.
+    void help_line(const LiveWidget& live, const Widget& w, const Rect& at, float face, const Rect& clip) {
+        if (w.number("detached") != 0 || !w.text("value").empty() || !w.text("text").empty() || w.has("key")) return text(w, at, face, clip, &live);
+        // An attached tip: the focused widget's own tool tip (0x235CF8 on focus entry: the root's focus
+        // +0xC8, its `tooltip` flag +0x98 bit 25 and `tooltip_key` +0x8C; no parent's), none without.
+        Widget tip = w;
+        auto put = [&tip](const char* name, const std::string& value) {
+            for (menu::Property& p : tip.properties)
+                if (p.name == name) return void(p.values = {value});
+            menu::Property p;
+            p.name = name, p.type = "string", p.values = {value};
+            tip.properties.push_back(p);
+        };
+        LiveWidget* page = const_cast<LiveWidget&>(live).page();
+        std::shared_ptr<LiveWidget> focus = page ? page->focus.lock() : nullptr;
+        if (const LiveWidget* f = focus.get(); f && f->data.number("tooltip") != 0 && !f->data.text("tooltip_key").empty()) {
+            put("key", f->data.text("tooltip_key"));
+            if (LiveWidget* fp = const_cast<LiveWidget*>(f)->page()) put("key_page", fp->name);
+        }
+        text(tip, at, face, clip, &live);
+    }
+
     // A face is drawn in its parent's state, any other widget in its own (0x231508), shown by its condition (0x265DC8).
     void widget(const LiveWidget& live, const Rect& parent, float opacity, const Rect& clip, int parent_state, bool on_plate = false) {
         const Widget& w = live.data;
         const int state = menu::drawn_state(live, parent_state) | forced_;
-        if (w.has("visible") && w.number("visible") == 0) return;
+        // (The present page hides its car face while its roulette runs in the face's place.)
+        if (w.has("visible") && w.number("visible") == 0 && !(w.type == "CarFace" && menu::prize_roulette_of(live))) return;
         if (!menu::state_shows(state, int(w.number("visible_condition")), int(w.number("visible_compare")))) return;
         Rect at = parent;
         if (const std::optional<Rect> g = w.rect("geometry")) at = {parent.x + g->x, parent.y + g->y, g->w, g->h};
@@ -966,7 +1064,7 @@ private:
         const bool map_notice_label = map_notice && live.name == "label" && notice_parent && notice_parent->name == "Notice";
         if (map_notice_box) {
             constexpr float notice_w = 256, notice_h = 120;
-            at.x = std::clamp(at.x, 4.0f, 640.0f - notice_w - 4.0f);
+            at.x = std::clamp(at.x, 4.0f - page_side_, 640.0f + page_side_ - notice_w - 4.0f);
             at.y = std::clamp(at.y, 4.0f, 480.0f - notice_h - 4.0f);
             at.w = notice_w;
             at.h = notice_h;
@@ -1006,8 +1104,29 @@ private:
             for (Rgba& c : colors) c.a = u8(std::lround(own_alpha * 255));
         }
         const bool add = w.number("blend") != 0;
+        // The line of help under a page goes on to the screen's edges, so more of a long one shows at once.
+        if (t == "ToolTipFace" && wide && at.x > 0.5f - beside && page_level() && at.x <= 0.5f && at.x + at.w >= 639.5f && clip.x <= 0.5f && clip.x + clip.w >= 639.5f) {
+            const float to = std::max(std::min(beside, 240.0f), -at.x);
+            Rect full = at;
+            full.x = -to, full.w = 640 + 2 * to;
+            const Rect open{std::min(clip.x, -beside), clip.y, 640 + 2 * beside, clip.h};
+            set_clip(open);
+            help_line(live, w, full, face, open);
+            set_clip(clip);
+            return;
+        }
+        const Beyond more = w.number("round") == 0 && (t == "ColorFace" || t == "ImageFace") ? beyond(at, clip) : Beyond{};
         if (t == "ColorFace") {
-            if (beside > 0 && m_.identity() && w.number("round") == 0 && at.x <= 0.5f && at.x + at.w >= 639.5f && clip.x <= 0 && clip.x + clip.w >= 640) {
+            if (more) {
+                set_clip(open_clip(clip));
+                if (colors.size() < 4) fill({at.x - more.left, at.y, at.w + more.left + more.right, at.h}, colors, face, add);
+                else {
+                    fill(at, colors, face, add);
+                    if (more.left > 0) fill({at.x - more.left, at.y, more.left, at.h}, {colors[0], colors[0], colors[3], colors[3]}, face, add);
+                    if (more.right > 0) fill({at.x + at.w, at.y, more.right, at.h}, {colors[1], colors[1], colors[2], colors[2]}, face, add);
+                }
+                set_clip(clip);
+            } else if (!wide && beside > 0 && m_.identity() && w.number("round") == 0 && at.x <= 0.5f && at.x + at.w >= 639.5f && clip.x <= 0 && clip.x + clip.w >= 640) {
                 // (Over a picture wider than the page: on to the screen's edges in the colors it has at its own.)
                 set_clip({-beside, clip.y, 640 + 2 * beside, clip.h});
                 if (colors.size() < 4) fill({-beside, at.y, 640 + 2 * beside, at.h}, colors, face, add);
@@ -1034,7 +1153,7 @@ private:
                 const auto& held = live.runtime->game().chunk_pictures;
                 if (const auto it = held.find(w.text("image_chunk")); it != held.end()) chunk = &it->second;
             }
-            if (beside > 0 && t == "ImageFace" && m_.identity() && !add && at.x <= 0.5f && at.x + at.w >= 639.5f && at.y <= 0.5f && at.y + at.h >= 447.5f &&
+            if (!wide && beside > 0 && t == "ImageFace" && m_.identity() && !add && at.x <= 0.5f && at.x + at.w >= 639.5f && at.y <= 0.5f && at.y + at.h >= 447.5f &&
                 clip.x <= 0 && clip.x + clip.w >= 640) {
                 // (A picture over the whole page, a whole-screen page's (the prize page's `bg`): over a picture wider than the
                 // page the sides are black, as beside the menus' own pages, not what is under the page.)
@@ -1045,49 +1164,81 @@ private:
                 set_clip(clip);
             }
             image(w.text("image_path"), at, colors, face, add, has_uv ? uv : nullptr, w.number("from_disk") != 0, chunk, base_at.w, !on_plate);
+            if (more) {
+                // On to the screen's edges mirrored, so it meets itself at the page's.
+                static const SDL_FPoint own[4] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
+                const SDL_FPoint* c = has_uv ? uv : own;
+                const auto between = [](const SDL_FPoint& a, const SDL_FPoint& b, float k) { return SDL_FPoint{a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k}; };
+                const auto side = [&](const Rect& to, const SDL_FPoint (&part)[4], size_t top, size_t bottom) {
+                    std::vector<Rgba> tint = colors;
+                    if (colors.size() >= 4) tint = {colors[top], colors[top], colors[bottom], colors[bottom]};
+                    image(w.text("image_path"), to, tint, face, add, part, w.number("from_disk") != 0, chunk, base_at.w, false);
+                };
+                set_clip(open_clip(clip));
+                const Strip strip = bare_strip(w.text("image_path"));
+                if (more.left > 0) {
+                    const float k = std::min(std::min(more.left, strip.left) / at.w, 1.0f);
+                    const SDL_FPoint part[4] = {between(c[0], c[1], k), c[0], c[3], between(c[3], c[2], k)};
+                    side({at.x - more.left, at.y, more.left, at.h}, part, 0, 3);
+                }
+                if (more.right > 0) {
+                    const float k = std::min(std::min(more.right, strip.right) / at.w, 1.0f);
+                    const SDL_FPoint part[4] = {c[1], between(c[1], c[0], k), between(c[2], c[3], k), c[2]};
+                    side({at.x + at.w, at.y, more.right, at.h}, part, 1, 2);
+                }
+                set_clip(clip);
+            }
         }
         else if (t == "FrameImageFace") frame(w, at, colors, face, add);
-        else if (t == "ToolTipFace" && w.number("detached") == 0 && w.text("value").empty() && w.text("text").empty() && !w.has("key")) {
-            // An attached tip: the focused widget's own tool tip (0x235CF8 on focus entry: the root's focus
-            // +0xC8, its `tooltip` flag +0x98 bit 25 and `tooltip_key` +0x8C; no parent's), none without.
-            Widget tip = w;
-            auto put = [&tip](const char* name, const std::string& value) {
-                for (menu::Property& p : tip.properties)
-                    if (p.name == name) return void(p.values = {value});
-                menu::Property p;
-                p.name = name, p.type = "string", p.values = {value};
-                tip.properties.push_back(p);
-            };
-            LiveWidget* page = const_cast<LiveWidget&>(live).page();
-            std::shared_ptr<LiveWidget> focus = page ? page->focus.lock() : nullptr;
-            if (const LiveWidget* f = focus.get(); f && f->data.number("tooltip") != 0 && !f->data.text("tooltip_key").empty()) {
-                put("key", f->data.text("tooltip_key"));
-                if (LiveWidget* fp = const_cast<LiveWidget*>(f)->page()) put("key_page", fp->name);
-            }
-            text(tip, at, face, clip, &live);
-        } else if (t == "TextFace" || t == "InputTextFace" || t == "InputNumberFace" || t == "ToolTipFace" || t == "TextBoxFace")
+        else if (t == "ToolTipFace") help_line(live, w, at, face, clip);
+        else if (t == "TextFace" || t == "InputTextFace" || t == "InputNumberFace" || t == "TextBoxFace")
             text(w, at, face, clip, &live, t == "InputTextFace" && (state & menu::kFocus));
         else if (t == "ColorChipFace") {
             chip(w, at, face, colors);
         } else if (t == "GraphFace") graph(w, at, face);
         else if (t == "FlashFace") {
             // (Cut to the face's rectangle: 0x272C60's clip.)
-            const Rect own = menu::cut(clip, bounds(at));
+            Rect to = at, own = menu::cut(clip, bounds(at));
+            if (const std::optional<Rect> larger = grown_whole(at)) to = *larger, own = open_clip(clip); // (the license center's)
+            else if (const Beyond past = beyond(at, clip); past.left > 0 && past.right > 0) {
+                // (The light behind Arcade's years, a band across the page: as wide as the screen, as high as it is.)
+                to = {at.x - past.left, at.y, at.w + past.left + past.right, at.h};
+                own = menu::cut(open_clip(clip), bounds(to));
+            }
             if (own.w > 0 && own.h > 0) {
                 set_clip(own);
-                flash(live, at, face);
+                flash(live, to, face, to.w > at.w);
                 set_clip(clip);
             }
         }
-        else if (draw_live) draw_live(live, project_, page_, at, to_screen(bounds(at)), face);
+        else if (draw_live) {
+            // A 3D face's view covers the whole picture, a movie behind the whole page is drawn larger (the opening's as it is).
+            const bool scene = wide && beside > 0 && (t == "CarFace" || t == "ModelFace");
+            const std::optional<Rect> movie = t == "MovieFace" && page_ != "MovieRoot" ? grown_whole(at) : std::nullopt;
+            if (scene || movie) set_clip(open_clip(clip));
+            const Rect& to = movie ? *movie : at;
+            draw_live(live, project_, page_, to, to_screen(bounds(to)), face);
+            if (scene || movie) set_clip(clip);
+        }
 
         Rect inner = clip;
+        bool opened = false;
         const bool clips = w.has("clip") ? w.number("clip") != 0 : menu::clips_by_default(t);
-        if (clips) {
-            inner = menu::cut(clip, bounds(at));
+        if (clips && !(&live == root_ && page_side_ > 0)) { // (a wide page's own clip is `clip` already)
+            Rect box = bounds(at);
+            // Arcade's rows of makers, years and cars go on past the 640 on a wide screen.
+            const bool row = wide && beside > 0 && &live != root_ && page_level() && box.w >= 560 && box.x + box.w >= 639.5f && box.x + box.w <= 640.5f && clip.x + clip.w >= 639.5f &&
+                             (page_ == "MakerRoot" || page_ == "HistoryRoot" || page_ == "CarRoot");
+            if (row) {
+                const float x0 = box.x <= 0.5f ? -beside : box.x;
+                box.w = 640 + beside - x0, box.x = x0;
+                inner = menu::cut(open_clip(clip), box);
+                opened = page_ != "CarRoot";
+            } else inner = menu::cut(clip, box);
             if (inner.w <= 0 || inner.h <= 0) return;
             set_clip(inner);
         }
+        const bool was_open = std::exchange(row_open_, row_open_ || opened);
         const bool open_menu = t == "OptionMenu" && w.number("is_popuped") != 0;
         // A texture pack's plate (a picture that fills its box, not drawn wider): the pictures over it are drawn to match it, the
         // A-spec and B-spec over an event ticket's. Not the whole page's background.
@@ -1107,6 +1258,7 @@ private:
             }
             widget(*c, at, opacity, inner, state, over);
         }
+        row_open_ = was_open;
         if (clips) set_clip(clip);
     }
 
@@ -1148,6 +1300,11 @@ private:
     std::map<std::string, std::optional<menu::KanjiFont>> kanji_fonts_; // by language
     const menu::KanjiFont* kanji_ = nullptr;                           // the drawn project's
     float ox_ = 0, oy_ = 0, scale_ = 1;
+    float page_side_ = 0;              // how far the drawn page itself reaches past the 640 (menu/wide_page.h)
+    bool row_open_ = false;            // in a row that goes on past the 640 by itself
+    bool extends_ = false;             // a page is being drawn, not a widget by itself
+    Affine base_;                      // the page's own transform (a transition's)
+    const LiveWidget* root_ = nullptr; // the drawn page
     Affine m_; // the transforms of the widgets being drawn
     gt3r::Vfs* vfs_ = nullptr;
     App* app_ = nullptr;

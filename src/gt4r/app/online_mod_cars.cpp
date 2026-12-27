@@ -52,7 +52,7 @@ void online_mod_cars(App& app, net::Lobby& l) {
             db::SpecDb* sdb = a->db();
             if (!sdb) return "no car database";
             std::string why;
-            const std::optional<gt3r::game::ModPackage> p = gt3r::game::parse_mod_package(blob, &why);
+            const std::optional<gt3r::game::ModPackage> p = net::parse_package(blob, &why);
             if (!p || !net::validate_package(*p, *sdb, c.label, &why)) {
                 LOG_WARN("Online: %s's package for %s refused: %s", from.c_str(), c.label.c_str(), why.c_str());
                 return "its files were refused: " + why;

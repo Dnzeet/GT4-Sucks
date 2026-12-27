@@ -19,6 +19,7 @@
 #include "platform/document_tree.h"
 #include "platform/music_folder.h"
 #include "platform/render_scale.h"
+#include "render/mod_shader_source.h"
 #include "vfs/vfs.h"
 
 #include <SDL3/SDL_error.h>
@@ -27,6 +28,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 namespace gt4r {
 
@@ -155,7 +157,9 @@ void App::set_video(const settings::Video& v) {
     save_config();
     if (v.fullscreen != was.fullscreen && !scripted_ && !gt3r::platform::is_mobile() && fullscreen() != v.fullscreen) SDL_SetWindowFullscreen(window_, v.fullscreen);
     if (v.vsync != was.vsync && !run_.windowless) SDL_SetRenderVSync(renderer_, v.vsync ? 1 : 0);
-    if (v.limit_60fps != was.limit_60fps) apply_frame_limit();
+    const bool restart = v.limit_60fps != was.limit_60fps || v.thermal != was.thermal;
+    if (restart) thermal_start();
+    if (restart || v.vsync != was.vsync) apply_frame_limit();
     if (v.msaa != was.msaa) apply_msaa(msaa());
     if (gpu_ && v.anisotropy != was.anisotropy) gpu_->set_anisotropy(v.anisotropy);
     if (gpu_ && v.texture_compression != was.texture_compression) gpu_->set_texture_compression(v.texture_compression);
@@ -193,8 +197,11 @@ void App::apply_frame_limit() {
     if (xr_) return; // (a headset paces the frames: a rate under its refresh would make it miss frames)
 #endif
     if (unpaced_) return; // (a video export's frames: set_unpaced puts the limit back after)
-    detail_.reset(float(refresh_rate()));
-    const double rate = settings::limited_rate(refresh_rate(), video_.limit_60fps);
+    const double hz = refresh_rate();
+    const double rate = thermal_on_ ? thermal_apply(float(hz)) : settings::limited_rate(hz, video_.limit_60fps && !device_testing());
+    // A refresh change can leave SDL's limit unchanged. Keep the learned detail and scale, and update both targets.
+    detail_.set_refresh(float(hz), float(rate));
+    if (dynamic_on_) dynamic_.set_refresh(float(hz), float(rate));
     if (rate == frame_limit_) return;
     frame_limit_ = rate;
     if (rate > 0) SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, std::to_string(rate).c_str());
@@ -214,9 +221,7 @@ void App::set_unpaced(bool on) {
         // No multisampling: the export's own jittered renders smooth every edge, and each render's targets are a quarter
         // the size (the sample count is part of every pipeline: they are built again, as the setting's change does).
         if (gpu_ && gpu_->msaa() > 1) {
-            gt4_pipelines_.stop();
             gpu_->set_msaa(1);
-            gt4_pipelines_.start(*gpu_);
         }
         LOG_INFO("Video export: vsync, the frame limit and multisampling off");
     } else {
@@ -249,15 +254,11 @@ void App::reset_dynamic_scale() {
     if (!video_.dynamic_resolution || (scripted_ && !SDL_getenv("GT4R_DYNAMIC"))) return;
     dynamic_on_ = true;
     const float top = video_.render_scale ? scale : std::max(scale, gt3r::platform::dynamic_ceiling(pw, ph));
-    dynamic_.reset(top, float(refresh_rate()), scale, lowest);
+    const float hz = float(refresh_rate());
+    dynamic_.reset(top, hz, scale, lowest);
+    if (frame_limit_ > 0) dynamic_.set_refresh(hz, float(frame_limit_));
     gpu_->set_render_scale(dynamic_.scale());
     gpu_->set_render_ceiling(top); // (the targets sized once)
-}
-
-SDL_Point App::menu_model_size(const SDL_FRect& dst) const {
-    if (video_.sharp_menu_models || dst.w <= 0 || dst.h <= 0) return {0, 0};
-    // (the page is 480 x 360 UI units, the console's picture of it 640 x 448)
-    return {std::max(1, int(std::lround(dst.w * 640.0f / 480.0f))), std::max(1, int(std::lround(dst.h * 448.0f / 360.0f)))};
 }
 
 // The picture of the frame being drawn: the game's (Screen::follows_aspect) as wide as the aspect ratio makes it (a race's picture,
@@ -277,6 +278,7 @@ void App::layout_ui(bool game, bool view) {
     if (ui_) ui_->set_layout(float(w), float(Ui::kHeight), {0, 0, float(w), float(Ui::kHeight)}, false);
     if (touch_ui_) touch_.controls().set_game_area(float(w), float(Ui::kHeight)); // (the on-screen controls lay out beside it)
     game_area::set_width(float(w));
+    game_area::g_wide_menus = video_.wide_menus;
     shape::g_widen = stretches_16_9(); // (mods' pictures drawn narrow for a 16:9 TV drawn wider)
 }
 
@@ -363,8 +365,16 @@ void App::draw_fps(bool own_page) {
 
 // --- the mouse ---
 
-// The cursor goes 2 s after the mouse was last used, and comes back with it.
+// The cursor goes 2 s after the mouse was last used, and comes back with it. Mouse steering (ours, as GT3 Revisited's), a
+// player driving last frame: the arrow shows where the mouse steers and cannot leave the window (a pause lets it go).
 void App::idle_cursor(Uint64 now) {
+    const bool steering = std::exchange(driving_, false) && !scripted_ && !gt3r::platform::is_mobile() && input_ && input_->any_mouse_steering();
+    if (steering != mouse_grabbed_ && window_) SDL_SetWindowMouseGrab(window_, steering), mouse_grabbed_ = steering;
+    if (steering) {
+        if (cursor_hidden_) SDL_ShowCursor(), cursor_hidden_ = false;
+        mouse_used_ns_ = now;
+        return;
+    }
     if (cursor_hidden_ || scripted_) return;
     if (!mouse_used_ns_) mouse_used_ns_ = now;
     if (now - mouse_used_ns_ < 2'000'000'000) return;
@@ -389,7 +399,7 @@ bool App::pointer_token(const std::string& token) {
     const auto num = [&part](size_t i) { return i < part.size() ? float(std::atof(std::string(part[i]).c_str())) : 0.0f; };
     const std::string_view what = part.empty() ? std::string_view() : part[0];
     Action a;
-    if (what == "move" && part.size() == 3) a = {Action::Kind::Hover, num(1), num(2)};
+    if (what == "move" && part.size() == 3) a = {Action::Kind::Hover, num(1), num(2)}, scripted_mouse_ = SDL_FPoint{num(1), num(2)};
     else if (what == "click" && part.size() == 3) a = {Action::Kind::Click, num(1), num(2)};
     else if (what == "back" && part.size() == 3) a = {Action::Kind::Back, num(1), num(2)};
     else if (what == "wheel" && part.size() == 4) a = {Action::Kind::Wheel, num(2), num(3)}, a.wheel = num(1);
@@ -530,11 +540,15 @@ void App::use_texture_packs() {
     mods_squeezed_ = false;
     if (vfs_ && video_.texture_packs)
         for (const auto& m : vfs_->mods())
-            if (m.active() && settings::squeezed_for_16_9(m.pcsx2_pictures)) {
+            if (m.active() && settings::mod_squeezed_for_16_9(m)) {
                 mods_squeezed_ = true;
                 LOG_INFO("Mod %s: pictures drawn for a 16:9 TV (Stretch images to 16:9, automatic: on)", m.id.c_str());
                 break;
             }
+}
+
+void App::apply_mod_shaders() {
+    if (gpu_) gpu_->set_mod_shaders(vfs_ ? vfs_->shader_passes() : std::vector<gt3r::render::ModShaderPass>{});
 }
 
 void App::rescan_mods() {
@@ -542,6 +556,8 @@ void App::rescan_mods() {
     forget_disc_music(); // (mods may replace the pieces)
     course_ahead_.forget();
     vfs_->scan_mods(mods_dir(), &config_);
+    apply_mod_shaders();
+    pcsx2_relister_.start(*vfs_);
     use_texture_packs();
     sound_.reset(); // (its banks are read again, as the database is)
     db_.reset(), db_tried_ = false;
@@ -555,6 +571,8 @@ void App::set_mod_enabled(const std::string& id, bool on) {
     config_.set(vfs_->mods_section(), id, on ? "on" : "off");
     save_config();
     vfs_->set_mod_enabled(id, on);
+    if (on) pcsx2_relister_.start(*vfs_); // Refresh a newly enabled pack loaded from its saved listing.
+    apply_mod_shaders();
     use_texture_packs();
     sound_.reset(); // (its banks are read again, as the database is)
     db_.reset(), db_tried_ = false;

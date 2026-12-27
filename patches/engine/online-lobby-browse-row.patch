@@ -1,8 +1,8 @@
 diff --git a/src/app/online_lobby.cpp b/src/app/online_lobby.cpp
-index 5974418..e2fe063 100644
+index ca0baf0..cb7cb98 100644
 --- a/src/app/online_lobby.cpp
 +++ b/src/app/online_lobby.cpp
-@@ -151,7 +151,7 @@ void OnlineLobby::lobby_update(MenuInput& m) {
+@@ -152,7 +152,7 @@ void OnlineLobby::lobby_update(MenuInput& m) {
          ns.cancel_start();
          status("Start cancelled: not everyone is ready", true);
      }
@@ -11,7 +11,7 @@ index 5974418..e2fe063 100644
      open_launch_session();
      announce_session();
      run_script();
-@@ -368,7 +368,7 @@ void OnlineLobby::edit_pointer(MenuInput& m) {
+@@ -369,7 +369,7 @@ void OnlineLobby::edit_pointer(MenuInput& m) {
      for (const PointerInput::Action& a : pointer_.take()) {
          if (a.kind != PointerInput::Action::Kind::Click) continue;
          const HitArea* h = hits_.at(a.x, a.y);
@@ -20,7 +20,7 @@ index 5974418..e2fe063 100644
          end_edit(m, true);
          return;
      }
-@@ -382,7 +382,7 @@ void OnlineLobby::open_launch_session() {
+@@ -383,7 +383,7 @@ void OnlineLobby::open_launch_session() {
      // Too old for the relay: the update dialog, as the start page's rows (direct IP stays open).
      if (update_required() && !server_.empty()) {
          open_update_dialog();
@@ -29,7 +29,7 @@ index 5974418..e2fe063 100644
          return;
      }
      if (s.link && other_server(s.server)) { // (a join link through somebody else's relay server)
-@@ -395,13 +395,13 @@ void OnlineLobby::open_launch_session() {
+@@ -396,13 +396,13 @@ void OnlineLobby::open_launch_session() {
      }
      if (s.kind == LaunchSession::Kind::Join) {
          code_ = s.code;
@@ -45,16 +45,16 @@ index 5974418..e2fe063 100644
          host();
      } else {
          sel_ = kCreate;
-@@ -454,7 +454,7 @@ void OnlineLobby::update_start(MenuInput& m) {
+@@ -510,7 +510,7 @@ void OnlineLobby::update_start(MenuInput& m) {
          leave_screen();
          return;
      }
 -    const int k = sel_ - (kServer + 1);
 +    const int k = start_row_base(sel_) - (kServer + 1);
      if (int h = m.horizontal(); h && k >= 0 && k < int(extra.size()) && extra[size_t(k)].arrows) {
-         start_row_action(extra[size_t(k)].id, h);
+         extra_action(extra[size_t(k)].id, h);
          remember();
-@@ -467,15 +467,20 @@ void OnlineLobby::update_start(MenuInput& m) {
+@@ -523,15 +523,20 @@ void OnlineLobby::update_start(MenuInput& m) {
  // Cross (or a click) on a start row; Circle only edits a join row's text.
  void OnlineLobby::start_action(int row, bool circle) {
      sel_ = row;
@@ -71,22 +71,22 @@ index 5974418..e2fe063 100644
          open_update_dialog();
          return;
      }
-     const std::vector<LobbyRow> extra = start_rows();
+     const std::vector<LobbyRow> extra = extra_rows();
 -    switch (sel_) {
 +    switch (base_row) {
      case kCreate:
          if (server_.empty()) begin_edit(Edit::Server);
          else create();
-@@ -488,7 +493,7 @@ void OnlineLobby::start_action(int row, bool circle) {
+@@ -544,7 +549,7 @@ void OnlineLobby::start_action(int row, bool circle) {
      case kServer: begin_edit(Edit::Server); return;
      default: break;
      }
 -    const int k = sel_ - (kServer + 1);
 +    const int k = base_row - (kServer + 1);
      if (k >= 0 && k < int(extra.size())) {
-         start_row_action(extra[size_t(k)].id, 0);
-         remember();
-@@ -650,7 +655,7 @@ void OnlineLobby::leave() {
+         const int id = extra[size_t(k)].id;
+         extra_action(id, 0);
+@@ -707,7 +712,7 @@ void OnlineLobby::leave() {
  }
  
  void OnlineLobby::to_lobby(int from, bool host) {
@@ -95,12 +95,12 @@ index 5974418..e2fe063 100644
      const Layout l = lobby_layout();
      sel_ = host || l.car.empty() ? row_of(Slot::Course) : row_of(Slot::Car, l.car.front());
      roster_scroll_ = 0;
-@@ -663,13 +668,16 @@ void OnlineLobby::render_start(Ui& ui) {
-     const std::vector<LobbyRow> extra = start_rows();
+@@ -721,13 +726,16 @@ void OnlineLobby::render_start(Ui& ui) {
      const int rows = start_row_count(extra);
+     const float step = std::min(24.0f, 230.0f / float(rows - 1)); // (closer together when the page is full)
      for (int i = 0; i < rows; ++i) {
--        float y = 46 + i * 24.0f + (i >= kName ? 10 : 0);
-+        float y = 46 + i * 24.0f + (i >= start_index(kName) ? 10 : 0);
+-        float y = 46 + i * step + (i >= kName ? 10 : 0);
++        float y = 46 + i * step + (i >= start_index(kName) ? 10 : 0);
          bool f = i == sel_;
          if (f) ui.fill_round(40, y - 6, 560, 21, 4, colors::kHighlight);
          else if (hovering(pointer_, {40, y - 6, 560, 21})) ui.frame_round(40, y - 6, 560, 21, 4, 1, colors::kOutline);
@@ -114,7 +114,7 @@ index 5974418..e2fe063 100644
          case kCreate: label = "Create a session", v = server_.empty() ? "Needs a relay server" : "Get a code to share"; break;
          case kJoinCode:
              label = "Join with a code", v = code_.empty() ? "Enter a code" : net::format_code(net::normalize_code(code_));
-@@ -679,12 +687,12 @@ void OnlineLobby::render_start(Ui& ui) {
+@@ -737,12 +745,12 @@ void OnlineLobby::render_start(Ui& ui) {
          case kName: label = "Name", v = name_; break;
          case kServer: label = "Relay server", v = server_.empty() ? "None" : server_; break;
          default:
@@ -130,10 +130,10 @@ index 5974418..e2fe063 100644
          if (!v.empty()) ui.text(330, y, Ui::clip(v, 260), edit ? colors::kAccent : colors::kDim);
      }
 diff --git a/src/app/online_lobby.h b/src/app/online_lobby.h
-index b5f4140..38ce277 100644
+index fe6c86a..bee8f8b 100644
 --- a/src/app/online_lobby.h
 +++ b/src/app/online_lobby.h
-@@ -132,6 +132,13 @@ protected:
+@@ -136,6 +136,13 @@ protected:
      virtual std::string start_hint() const { return ""; }
      virtual std::vector<LobbyRow> start_rows() { return {}; }
      virtual void start_row_action(int id, int h) {}
@@ -144,10 +144,10 @@ index b5f4140..38ce277 100644
 +    virtual void open_lobby_browser() {}
 +    // The open side page is used before a session is (the lobby browser): it stays open without one.
 +    virtual bool page_without_session() const { return false; }
-     virtual u16 default_port() const { return net::kDefaultPort; }
-     virtual std::string default_server() const { return ""; } // none until the player chooses one
-     // Offered in the relay server's text when none is set (used only once the player confirms it).
-@@ -297,7 +304,9 @@ private:
+     // The lobbies of the local network (net/discovery.h): the start page lists the open ones of `disc` after the relay server,
+     // and a session hosted by address answers for itself. nullopt: none listed, none answered.
+     struct Lan {
+@@ -376,7 +383,9 @@ private:
  
      void update_start(MenuInput& m);
      void start_action(int row, bool circle);

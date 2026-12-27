@@ -12,6 +12,7 @@
 #include "gt4r/menu/project.h"
 #include "gt4r/script/vm.h"
 
+#include <array>
 #include <deque>
 #include <map>
 #include <memory>
@@ -118,6 +119,9 @@ struct LiveWidget : script::Module {
     float opacity() const { return data.has("opacity") ? data.number("opacity") : 1.0f; }
 };
 
+// A color chip's four words as its setData() and setColor() keep them, 0 for none: 0x01BBGGRR and the flags above
+// (widget_classes.cpp).
+std::array<u32, 4> chip_words(const Widget& w);
 // A face (`is_face`: the ...Face classes, unless the layout says; the bit 13 of the program's flags word).
 bool is_face(const LiveWidget& w);
 // Whether a widget shows in `state` by its `visible_condition` and `visible_compare` (0x265DC8): the compared bits equal the
@@ -162,6 +166,7 @@ struct RuntimeConfig {
     bool console_card = false;   // a console's memory card and its dialogs (the original's pages), instead of saves of their own (no_card.h)
     std::string new_card;        // the folder of a new game to make instead of the current one's (save/save_library.h)
     std::string gt3r_dir;        // GT3 Revisited's data folder, where the Status page's transfer looks for its saves ("": none; earlier_saves.h)
+    bool map_leaderboard = false;     // the online leaderboard has a place on Gran Turismo mode's map and the title (map_leaderboard.h, title_page.h)
     bool choose_earlier_save = false; // the app offers the transfer's choice of a save (earlier_saves.h); else the first found is taken
 };
 
@@ -243,6 +248,7 @@ public:
     // of it runs. `files`: the project's pictures and text. Read once; nullptr when the disc has no such page.
     std::shared_ptr<LiveWidget> borrowed_page(const std::string& project, const std::string& page, Project*& files);
     LiveWidget* current_page() { return pages_.empty() ? nullptr : pages_.back().get(); }
+    const std::string& project_name() const { return project_name_; } // the project whose pages run ("gtmode")
     LiveWidget* focused();
     // A championship's points for a place (0 first; the program's table 0x6A6EF0), for the race's points pages.
     s32 points_for_place(int place);
@@ -253,6 +259,9 @@ public:
     // The Replay Theater asked for as the menus' next project: labomode at ReplayTheaterRoot (0x10CA50); Prologue's the project
     // memcard with MODE_LOAD_REPLAY (its 0x10A388).
     void ask_replay_theater();
+    // How far the picture reaches past the pages on each side (page units; 0: 4:3): a wide page is laid out for it as it opens,
+    // before its scripts run (wide_page.h). The app sets it; it lays the open pages out again when it changes.
+    float beside = 0;
     // The pages shown, the lowest first.
     const std::vector<std::shared_ptr<LiveWidget>>& open_pages() const { return pages_; }
     // The page of the common project that draws the cursor, when the scripts show it.
@@ -294,6 +303,18 @@ public:
     // For the program's functions the scripts call (the natives):
     void sound(const std::string& object, const std::string& method, script::Args args);
     void note(std::string line);
+    // The next sync(seconds) a script asks for lasts until `over` gives true too (asked once a picture once its time is up,
+    // and before).
+    void hold_next_sync(std::function<bool()> over) { sync_hold_ = std::move(over); }
+    // The streams the scripts start wait while `token` lives (the last one asked for is kept); release_stream() starts it.
+    void hold_streams(const std::shared_ptr<void>& token) { stream_hold_ = token, held_stream_.reset(); }
+    void release_stream();
+    // True while `token` is the one holding the streams (a later hold_streams or release_stream takes its place).
+    bool streams_held_by(const std::shared_ptr<void>& token) const { return token && stream_hold_.lock() == token; }
+    bool streams_held() const { return !stream_hold_.expired(); }
+    bool sync_held() const { return bool(sync_hold_); } // a hold_next_sync no sync has taken yet
+    // Lets go of both: a hold_next_sync no sync has taken, and the streams (the held one starts).
+    void end_holds() { sync_hold_ = {}, release_stream(); }
     // then: called once the page's onInitialize has returned (a page opened after it runs its own then).
     void open_page(const std::shared_ptr<LiveWidget>& page, bool replace, std::function<void()> then = {});
     void open_pages(std::vector<std::weak_ptr<LiveWidget>> pages, size_t at, bool replace);
@@ -330,12 +351,22 @@ public:
     script::Value project_value() const { return widget_value(root_widget_); }
     // The player asked for the saved games' page (the title's Save Game, Prologue's save and load items): taken once.
     bool take_saves_asked() { return std::exchange(saves_asked_, false); }
+    // The online leaderboard's place on Gran Turismo mode's map (map_leaderboard.h) or on the title chosen: taken once.
+    void ask_leaderboard() { leaderboard_asked_ = true; }
+    bool take_leaderboard_asked() { return std::exchange(leaderboard_asked_, false); }
+    // The title's Resume race (title_page.h): offered from its next opening on, and chosen: taken once.
+    bool title_resume = false;
+    void ask_resume() { resume_asked_ = true; }
+    bool take_resume_asked() { return std::exchange(resume_asked_, false); }
     // A race exited via manual suspend: close the enclosing menus back to Home without autosaving dirty state over disk.
     void request_suspend_exit() { suspend_exit_ = true; }
     bool take_suspend_exit() { return std::exchange(suspend_exit_, false); }
     std::string translate(const script::Value& module, const std::string& page, const std::string& key);
     // A text of ours for a key of a page of the text (a mod maker's name under "TunerName"), over every project's.
     void add_text(const std::string& page, const std::string& key, const std::string& text) { added_text_[page][key] = text; }
+    // A text of ours for a key of a page in one language (either game's code, gt3r::data::mod_event_language), over
+    // add_text's in that language and, for English, the other English; another code is not kept.
+    void add_localized_text(const std::string& page, const std::string& key, const std::string& lang, const std::string& text);
     std::shared_ptr<LiveWidget> common_page(const std::string& name);
     // Calls a widget's script function now, to its end (a wait in it is passed over).
     script::Value call_now(LiveWidget& w, const std::string& name, std::vector<script::Value> args);
@@ -400,7 +431,8 @@ private:
 
     FileReader read_;
     Config config_;
-    bool saves_asked_ = false, autosave_due_ = false, suspend_exit_ = false;
+    std::function<bool()> sync_hold_; // hold_next_sync
+    bool saves_asked_ = false, leaderboard_asked_ = false, resume_asked_ = false, autosave_due_ = false, suspend_exit_ = false;
     std::string options_kept_; // (the options as last written or read: save_options)
     bool warmed_ = false; // warm_while_idle has nothing more to do
     std::unique_ptr<GameState> game_;
@@ -408,6 +440,7 @@ private:
     bool booted_ = false;
     std::shared_ptr<Project> project_, common_;
     std::map<std::string, std::map<std::string, std::string>> added_text_; // add_text's
+    std::map<std::string, std::map<std::string, std::map<std::string, std::string>>> added_localized_text_; // add_localized_text's: [page][key][LANG]
     std::shared_ptr<LiveWidget> root_widget_, common_widget_; // the projects'
     struct Borrowed {
         bool tried = false;
@@ -428,6 +461,8 @@ private:
     std::vector<std::string> page_music_; // the opened pages' music, not asked for yet (step_page_music)
     u64 watchers_turn_ = ~u64(0); // the frame whose loop turn has stepped the watchers
     std::deque<std::string> log_;
+    std::weak_ptr<void> stream_hold_;
+    std::optional<SoundCall> held_stream_;
     std::vector<SoundCall> sounds_;
     u64 frame_ = 0, last_input_frame_ = 0, motion_frame_ = 0;
     bool key_repeated_ = false;

@@ -1175,6 +1175,16 @@ void set_chip_words(LiveWidget& w, const Value& words) {
         w.set_property("chip_" + std::to_string(i), Value::integer(i < list->size() && (*list)[i].kind == Kind::Int ? s32((*list)[i].i) : 0));
 }
 
+} // namespace
+
+std::array<u32, 4> chip_words(const Widget& w) {
+    std::array<u32, 4> words{};
+    for (size_t i = 0; i < 4; ++i) words[i] = u32(w.integer("chip_" + std::to_string(i)));
+    return words;
+}
+
+namespace {
+
 // How a scrolling list stands in its box, as fractions of its whole length: where the shown part
 // starts (mScrollable's slot 104: 0x2DB9E8 a select box's, 0x2B45E0 a list box's) and how long it
 // is (slot 105: 0x2DBAD0, 0x2B4668).
@@ -1968,10 +1978,10 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w, 
         // setData(car, index): a paint chip takes the car's paint of that index; setData(garage
         // car): that car's own paint (the header's car, the used cars' rows).
         if (type == "ColorChipFace" && n == "setData")
-            return fn([w](Vm& vm, const Value&, Args a) {
+            return fn([r, w](Vm& vm, const Value&, Args a) {
                 if (a.empty()) return Value{};
                 s32 i = 0;
-                if (a.size() >= 2) i = arg_int(a, 1);
+                if (a.size() >= 2) i = car_paint_choice(*r, vm.attribute(a[0], "car_code").to_string(), arg_int(a, 1));
                 else {
                     const Value own = vm.attribute(a[0], "getColorIndex");
                     if (own.is_nil()) return Value{};
@@ -2122,8 +2132,8 @@ std::shared_ptr<script::Reference> widget_class_member(Runtime& rt, const W& w, 
             return w->extras["car_model"];
         }
         if (n == "setColorIndex")
-            return fn([w](Vm&, const Value&, Args a) {
-                w->set_property("car_color", Value::integer(arg_int(a, 0)));
+            return fn([r, w](Vm&, const Value&, Args a) {
+                w->set_property("car_color", Value::integer(car_paint_choice(*r, w->data.text("car_code"), arg_int(a, 0))));
                 return Value{};
             });
     }

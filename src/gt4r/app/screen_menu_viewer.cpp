@@ -3,6 +3,7 @@
 // pages, from the boot project on. How the properties are drawn is in docs/formats/menu.md.
 
 #include "gt4r/app/app.h"
+#include "gt4r/app/game_area.h"
 #include "gt4r/app/game_options.h"
 #include "gt4r/app/page.h"
 #include "gt4r/app/sixtieths.h"
@@ -18,6 +19,7 @@
 #include "gt4r/race/suspend_checkpoint.h"
 #include "gt4r/race/suspend_ux.h"
 #include "gt4r/menu/app_button.h"
+#include "gt4r/menu/dealer_kits.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/keyboard_typing.h"
 #include "gt4r/menu/game_network.h"
@@ -34,6 +36,8 @@
 #include "gt4r/app/presence.h"
 #include "gt4r/net/lobby.h"
 
+#include "app/button_prompts.h"
+#include "app/ui_font.h"
 #include "base/log.h"
 #include "formats/text/charset.h"
 #include "formats/text/text_layout.h"
@@ -43,6 +47,7 @@
 #include "gt4r/menu/game_settings.h"
 #include "gt4r/menu/project.h"
 #include "gt4r/menu/race_natives.h"
+#include "gt4r/menu/title_page.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/photo/photo_camera.h"
 #include "gt4r/menu/native.h"
@@ -141,6 +146,7 @@ public:
     bool follows_aspect() const override { return runtime_ || player_; }
     bool holds_dynamic_resolution() const override { return true; }
     void on_event(App&, const SDL_Event& e) override {
+        if (car_zoom_) car_zoom_->event(e, *runtime_, boxes_, page_x_, page_scale_);
         if (!typing_on_) return;
         if (e.type == SDL_EVENT_TEXT_INPUT && e.text.text) typing_.type(e.text.text);
         if (e.type == SDL_EVENT_KEY_DOWN || e.type == SDL_EVENT_KEY_UP) {
@@ -203,7 +209,7 @@ public:
         }
         if (runtime_) {
             sync_wide_mode();
-            return update_running(app, m);
+            return update_running(app, m, dt);
         }
         if (player_) { // the menus left (or failed to start: the error shown until a key)
             if (error_.empty() || m.pressed(PadButton::Cross) || m.pressed(PadButton::Triangle)) app.pop();
@@ -246,8 +252,10 @@ public:
         }
         const char* states = state_ == kFocusBits ? "focused" : state_ == kActive ? "active" : state_ == kInsensitive ? "unavailable" : "at rest";
         if (project_ && full_ && page_sel_ < int(pages_.size())) {
-            // The page over the whole height (4:3).
-            const float scale = float(Ui::kHeight) / 480.0f;
+            // The page over the whole height, as wide as the running menus show it.
+            const float scale = float(Ui::kHeight) / 480.0f, side = game_area::menu_side();
+            drawer_->beside = side, drawer_->wide = side > 0;
+            menu::fit_wide(*pages_[size_t(page_sel_)], side);
             ui.fill(0, 0, ui.width(), Ui::kHeight, {0, 0, 0});
             drawer_->draw(*project_, *pages_[size_t(page_sel_)], (ui.width() - 640 * scale) / 2, 0, scale, state_);
             return;
@@ -322,16 +330,18 @@ private:
             config.data_dir = app.save_dir();
             config.console_card = !card_.empty(); // (GT4R_MENU card=: the original's card pages)
             config.new_card = new_card_;
-            config.gt3r_dir = gt3r_data_dir(), config.choose_earlier_save = true; // (the Status page's transfer: screen_earlier_saves.cpp)
+            config.gt3r_dir = gt3r_data_dir(), config.choose_earlier_save = true, config.map_leaderboard = leaderboard_page_shown(app); // (the Status page's transfer: screen_earlier_saves.cpp)
             while (!config.data_dir.empty() && (config.data_dir.back() == '/' || config.data_dir.back() == '\\')) config.data_dir.pop_back();
             if (!projects_.empty()) config.language = projects_[size_t(std::clamp(project_sel_, 0, int(projects_.size()) - 1))].language;
             runtime_ = std::make_unique<menu::Runtime>([vfs](const std::string& path) { return vfs->read(path); }, config);
+            car_zoom_ = MenuCarZoom::for_disc(disc);
             if (card_ == "none") runtime_->game().card.connected = false;
             else if (card_ == "saved") runtime_->game().card.has_game_data = true, runtime_->game().username = "Player"; // a stand-in for a saved game
             if (credits_ >= 0) runtime_->game().money = credits_;
             if (!arg_.empty()) runtime_->game().next_menu_arg = arg_, arg_.clear();
             app_ = &app;
             online_ = std::make_unique<OnlineMenus>(app, *runtime_);
+            look_for_suspended_runs(app);
             runtime_->stream_playing = [&app] { return app.sound() && app.sound()->menu().is_playing_stream(); };
             runtime_->on_sound = [&app](const menu::SoundCall& call) {
                 audio::AppSound* sound = app.sound();
@@ -492,6 +502,7 @@ private:
     }
     void stop() {
         typing_stop();
+        car_zoom_.reset();
         if (app_) app_->course_ahead().drop();
         release_pictures();
         gate_on_ = false;
@@ -501,23 +512,29 @@ private:
             if (audio::AppSound* sound = app_->sound()) sound->stop();
     }
 
-    void update_running(App& app, const MenuInput& m) {
+    // The suspended races kept for the disc, read again when they change; the title's Resume race goes with them (menu/title_page.h).
+    void look_for_suspended_runs(App& app) {
+        if (!player_ || !app.disc()) return;
+        const std::string stamp = suspend_saves_of(app).stamp();
+        if (stamp != suspend_stamp_) {
+            suspend_stamp_ = stamp;
+            suspend_runs_ = suspend_saves_of(app).runs();
+        }
+        const bool any = !suspend_runs_.empty();
+        if (std::exchange(runtime_->title_resume, any) && !any) menu::drop_title_resume(*runtime_);
+    }
+
+    void update_running(App& app, const MenuInput& m, double dt) {
         if (runtime_->take_suspend_exit()) {
             stop();
             if (player_) app.pop();
             return;
         }
-        if (player_ && app.disc()) {
-            const std::string stamp = suspend_saves_of(app).stamp();
-            if (stamp != suspend_stamp_) {
-                suspend_stamp_ = stamp;
-                suspend_runs_ = suspend_saves_of(app).runs();
-            }
-        }
-        if (suspend_prompt_.active) {
-            const SuspendPrompt::Choice c = suspend_prompt_.update(app, m);
+        look_for_suspended_runs(app);
+        if (suspend_prompt_.active()) {
+            const SuspendPrompt::Choice c = suspend_prompt_.update(app, dt);
             if (c == SuspendPrompt::Choice::Resume) {
-                const u64 id = suspend_prompt_.run_id;
+                const u64 id = suspend_prompt_.run_id();
                 const auto it = std::find_if(suspend_runs_.begin(), suspend_runs_.end(),
                                              [id](const race::suspend::SuspendedRun& r) { return r.probe.resume && r.probe.resume->run_id == id; });
                 if (it != suspend_runs_.end()) {
@@ -567,7 +584,7 @@ private:
                 pending_start_.reset();
                 cover(app, make_suspended_screen(app));
             } else if (c == SuspendPrompt::Choice::StartAnyway) {
-                end_suspended_run(app, suspend_prompt_.run_id);
+                end_suspended_run(app, suspend_prompt_.run_id());
                 suspend_stamp_.clear();
                 if (pending_start_) {
                     RaceStart start = std::move(*pending_start_);
@@ -575,21 +592,14 @@ private:
                     if (audio::AppSound* sound = app.sound()) sound->menu().stop_music(), sound->menu().stop_stream();
                     cover(app, make_race_screen(app, start));
                 }
-            } else if (c == SuspendPrompt::Choice::Cancel) {
-                pending_start_.reset();
+            } else if (c == SuspendPrompt::Choice::Cancel) { // (as a race left before its start: the menus it was asked for from)
                 menu::GameState& g = runtime_->game();
+                g.next_sequence.clear(); // (else the race is asked for again)
+                if (pending_start_) g.last_sequence = pending_start_->sequence;
+                pending_start_.reset();
                 if (g.next_menu_project.empty()) g.next_menu_project = g.major_menu_project.empty() ? std::string("arcade") : g.major_menu_project;
-                runtime_->advance();
             }
             return;
-        }
-        // Title screen discovery button click/tap.
-        if (resume_button_.w > 0 && where() == std::pair<std::string, std::string>{"arcade", "TopRoot"}) {
-            for (const gt3r::PointerInput::Action& a : app.pointer())
-                if (a.kind == gt3r::PointerInput::Action::Kind::Click && resume_button_.contains(a.x, a.y)) {
-                    cover(app, make_suspended_screen(app));
-                    return;
-                }
         }
         // Mods installed or switched since: their new cars into the menus' database and makers' lists (an online download).
         if (app.mods_generation() != mods_seen_) {
@@ -600,12 +610,19 @@ private:
         }
         // The developer's viewer: Select and Start together stop the running menus.
         if (!player_ && m.held(PadButton::Select) && m.pressed(PadButton::Start)) return stop();
-        // The game: the GT4R menu button beside the title or the map (a click or a tap) leaves it for GT4 SpecII Revisited's own menu underneath; the
+        // The game: the R-Spec button on the title or the map (a click or a tap) leaves it for GT4 SpecII Revisited's own menu underneath; the
         // Controller Settings button in place of the Options' button configurations and Display Settings in place of its Screen page
         // open ours over them.
         if (menu_button_.w > 0)
             for (const gt3r::PointerInput::Action& a : app.pointer())
                 if (a.kind == gt3r::PointerInput::Action::Kind::Click && menu_button_.contains(a.x, a.y)) return use_button(app);
+        // The dealer page's body kits: a click or a tap on an arrow, L2 and R2 (keys the page has no use for).
+        if (player_ && kit_bar_.w > 0 && !(loading_ && loading_->active())) {
+            for (const gt3r::PointerInput::Action& a : app.pointer())
+                if (a.kind == gt3r::PointerInput::Action::Kind::Click && kit_bar_.contains(a.x, a.y))
+                    return void(menu::change_dealer_kit(*runtime_, a.x < kit_bar_.x + kit_bar_.w / 2 ? -1 : 1));
+            if (m.pressed(PadButton::L2) != m.pressed(PadButton::R2)) menu::change_dealer_kit(*runtime_, m.pressed(PadButton::L2) ? -1 : 1);
+        }
         try {
             static const std::pair<PadButton, menu::Key> keys[] = {
                 {PadButton::Cross, menu::Key::Accept}, {PadButton::Triangle, menu::Key::Cancel}, {PadButton::Start, menu::Key::Start},
@@ -651,7 +668,8 @@ private:
             }
             if (keys_on && typing_on_) typing_.step(*runtime_);
             // The mouse and fingers on the shown page (app/menu_pointer.h), where it was drawn last.
-            if (keys_on && !key_page && live_drawer_) menu_pointer_frame(app, *runtime_, boxes_, drag_, page_x_, page_scale_);
+            if (keys_on && !key_page && live_drawer_) menu_pointer_actions(app.pointer(), *runtime_, boxes_, drag_, page_x_, page_scale_, car_zoom_.get());
+            else if (car_zoom_) *car_zoom_ = {};
             // The Options' Screen and Settings: the game's own question over the Options in place of their pages, OK ours.
             if (player_ && keys_on) options_tiles_.take_accept(*runtime_);
             if (const OptionsTiles::Tile tile = options_tiles_.take_wanted(); tile == OptionsTiles::Tile::Screen) return app.push(make_settings_screen(app, kDisplayPage));
@@ -661,7 +679,7 @@ private:
             const Uint64 u0 = SDL_GetTicksNS();
             const menu::Runtime::Pad pad = menu_runtime_pad(app.menu_pad());
             for (int i = 0; i < steps; ++i) {
-                runtime_->set_pad(pad), runtime_->update();
+                runtime_->set_pad(car_zoom_ ? car_zoom_->pad(*runtime_, pad) : pad), runtime_->update();
                 // A cross transition covering the page and waiting covered: the pointer stays where it was, and goes to the
                 // next page's focus once that page comes in (a recording of the original's GT mode pages; ❓ the program's
                 // mechanism is not read).
@@ -686,6 +704,14 @@ private:
                 hooks.load = [this](const std::string& card) { restart(card, {}); };
                 hooks.new_game = [this](const std::string& card) { restart({}, card); };
                 cover(app, make_saves_screen(app, hooks));
+                return;
+            }
+            if (runtime_->take_leaderboard_asked()) {
+                cover(app, make_leaderboard_screen(app));
+                return;
+            }
+            if (runtime_->take_resume_asked()) {
+                cover(app, make_suspended_screen(app));
                 return;
             }
             // The Status page's transfer asks which earlier game's save to take.
@@ -831,6 +857,8 @@ private:
 
     void render_running(Ui& ui) {
         const float scale = float(Ui::kHeight) / 480.0f, x = (ui.width() - 640 * scale) / 2;
+        // How far the pages reach past their 640 on each side (page units), and all of them together.
+        const float side = game_area::g_wide_menus ? std::max(x / scale, 0.0f) : 0.0f, across = 640 + 2 * side;
         ui.fill(0, 0, ui.width(), Ui::kHeight, {0, 0, 0});
         if (player_ && table_hidden()) hide_key_table(); // (from the page's first picture)
         if (player_) options_tiles_.tidy(*runtime_);
@@ -852,6 +880,11 @@ private:
             const menu::TransitionPicture tp = menu::transition_picture(runtime_->vm().attribute(runtime_->context(), "transition"));
             if (cars_) cars_->set_still(tp.trail), cars_->set_page_scale(tp.page_scale); // (a cross transition running: the cars fade in once their page is in)
             if (models_) models_->set_page_scale(tp.page_scale);
+            if (cars_) cars_->set_beside(side);
+            if (models_) models_->set_beside(side);
+            live_drawer_->beside = side, live_drawer_->wide = side > 0;
+            runtime_->beside = side;
+            for (const auto& page : runtime_->open_pages()) menu::fit_wide(*page, side);
             // A cross transition coming in: the pages grown about the screen's middle.
             Affine grown;
             grown.a = grown.d = tp.page_scale, grown.e = 320 * (1 - tp.page_scale), grown.f = 240 * (1 - tp.page_scale);
@@ -863,11 +896,11 @@ private:
             const bool hold = loading_ && !loading_->active() && runtime_->game().loading_mode == "capture" && !runtime_->finished();
             SDL_Renderer* r = app_->renderer();
             SDL_FRect shown{};
-            const float pixels = SDL_GetRenderLogicalPresentationRect(r, &shown) && shown.w > 0 ? shown.w / float(Ui::kWidth) : 1.0f;
-            const int tw = std::max(1, int(640 * scale * pixels + 0.5f)), th = std::max(1, int(480 * scale * pixels + 0.5f));
+            const float pixels = SDL_GetRenderLogicalPresentationRect(r, &shown) && shown.w > 0 ? shown.w / ui.width() : 1.0f;
+            const int tw = std::max(1, int(across * scale * pixels + 0.5f)), th = std::max(1, int(480 * scale * pixels + 0.5f));
             const bool own = (hold || tp.trail || tp.blocks || (cars_ && cars_->fading())) && page_target(page_picture_, tw, th);
             SDL_Texture* before = SDL_GetRenderTarget(r);
-            const float ox = own ? 0 : x, ps = own ? float(tw) / 640 : scale;
+            const float ps = own ? float(tw) / across : scale, ox = own ? side * ps : x;
             if (own) {
                 SDL_SetRenderTarget(r, page_picture_);
                 SDL_SetRenderDrawBlendMode(r, SDL_BLENDMODE_NONE);
@@ -877,7 +910,7 @@ private:
             // Going out and waiting (a cross transition's frozen phase) the pages are not drawn: the last picture trails
             // alone (draw_trail). The first picture of it is the pages as they stand.
             const bool frozen = own && tp.frozen && trail_;
-            build_next_page(tw, th, grown, own && tp.frozen, tp.trail && !tp.frozen && tp.page_opacity == 0);
+            build_next_page(tw, th, side, grown, own && tp.frozen, tp.trail && !tp.frozen && tp.page_opacity == 0);
             boxes_.clear(), live_drawer_->boxes = &boxes_, page_x_ = x, page_scale_ = scale; // (what the pointer is over)
             if (!frozen)
                 for (const auto& page : runtime_->open_pages())
@@ -893,16 +926,16 @@ private:
             const bool cursor_trails = cursor && own && tp.trail;
             if (own) {
                 draw_trail(tp, ps, frozen);
-                if (cursor_trails) draw_cursor(0, ps);
+                if (cursor_trails) draw_cursor(ox, ps);
                 SDL_SetRenderTarget(r, before);
-                const SDL_FRect dst{x, 0, 640 * scale, 480 * scale};
+                const SDL_FRect dst{x - side * scale, 0, across * scale, 480 * scale};
                 SDL_SetTextureBlendMode(page_picture_, SDL_BLENDMODE_NONE);
                 SDL_SetTextureAlphaMod(page_picture_, 255);
                 SDL_RenderTexture(r, page_picture_, nullptr, &dst);
                 if (hold) loading_->keep(page_picture_);
             }
             if (cursor && !cursor_trails) draw_cursor(x, scale);
-            draw_blocks(tp, x, scale);
+            draw_blocks(tp, x, scale, side);
             if (tp.trail && own) std::swap(page_picture_, trail_);
             else if (trail_) SDL_DestroyTexture(trail_), trail_ = nullptr;
             if (!own && page_picture_ && !(cars_ && cars_->has_faces())) SDL_DestroyTexture(page_picture_), page_picture_ = nullptr; // (kept for the next car's fade: MenuCars::has_faces)
@@ -922,8 +955,8 @@ private:
                     timed_ = 0, draw_ms_ = frame_ms_ = frame_max_ = 0, last_frame_ = 0, uneven_ = 0;
                 }
             }
-            if (const float cover = runtime_->fade_cover(); cover > 0) ui.fill(x, 0, 640 * scale, 480 * scale, Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
-            if (loading_) loading_->draw(x, scale);
+            if (const float cover = runtime_->fade_cover(); cover > 0) ui.fill(x - side * scale, 0, across * scale, 480 * scale, Color{0, 0, 0, u8(std::clamp(cover, 0.0f, 1.0f) * 255.0f)});
+            if (loading_) loading_->draw(x, scale, side);
         }
         // What the scripts did, beside the page (the game itself: only what stopped them).
         const std::deque<std::string>& log = runtime_->log();
@@ -935,9 +968,9 @@ private:
         }
         if (player_) {
             draw_menu_button(ui, x, scale);
-            draw_resume_button(ui, x);
+            draw_kit_bar(ui, x, scale);
         }
-        suspend_prompt_.render(*app_, ui);
+        suspend_prompt_.render(ui);
         const size_t lines = player_ ? 0 : std::min<size_t>(log.size(), 26);
         for (size_t i = 0; i < lines; ++i) ui.text(2, 14 + float(i) * 12, Ui::clip(log[log.size() - lines + i], x - 4), colors::kDim);
         if (!player_) {
@@ -973,7 +1006,7 @@ private:
         return false;
     }
 
-    // The pages with a button of ours (menu/app_button.h): the title and Gran Turismo mode's map (GT4R menu beside it: our menu
+    // The pages with a button of ours (menu/app_button.h): the title and Gran Turismo mode's map (R-Spec: our menu
     // underneath the game) and the Options' controller pages, the button configurations of every device and both players
     // (KeyconfigRoot), Vibration (ControllerRoot) and Steering (SteeringRoot): Controller Settings in place of their tables, our
     // Controls over the game, which shows and sets what those pages set (app/game_options.h). Their model is narrower than our
@@ -1045,50 +1078,53 @@ private:
         if (const std::shared_ptr<LiveWidget> tip = page->child("ToolTip"); tip && tip->visible()) tip->set_property("visible", script::Value::integer(0));
     }
 
-    // The button beside the page (UI units; Select does the same): at the bottom of the bar left of the page when
-    // there is room (the game area's own, else the window's beside a game area that has none), else in the window's bar under
-    // the page, else over the page at its upper left (menu::app_button_over_page); moved clear of the on-screen controls, down
-    // over the page (L1 is in that corner), else up.
-    // `whole`: outside the game area, drawn across the whole window; `moved`: moved clear of the on-screen controls;
-    // `over`: over the page, no bar having room for it.
-    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, bool& whole, bool& moved, bool& over) const {
-        constexpr float kMinBar = 60, kH = Ui::kHeight;
-        float wx0 = 0, wy1 = kH; // the window's left edge and bottom, in UI units
-        float safe_x0 = -1e9f;     // phones and tablets: the left edge clear of an iPhone's camera housing and the rounded corners
+    // The R-Spec button (UI units; Select does the same): in the screen's upper left corner, small. Beside the page where that has
+    // room, else over it (menu::app_button_over_page: clear of what the page has in that corner). A game area narrower than the
+    // window: in the window's corner beside it. Moved down clear of the on-screen controls.
+    // `whole`: outside the game area, drawn across the whole window.
+    gt3r::UiRect menu_button_rect(App& app, const Ui& ui, float x, float w, bool& whole) const {
+        constexpr float kEdge = 6, kH = Ui::kHeight, kTall = 26;
+        float wx0 = 0;         // the window's left edge, in UI units
+        float safe_x0 = -1e9f; // phones and tablets: the left edge clear of an iPhone's camera housing and the rounded corners
         int ww = 0, wh = 0;
         if (SDL_GetWindowSize(SDL_GetRenderWindow(app.renderer()), &ww, &wh) && ww > 0 && wh > 0) {
-            float y0 = 0, x1 = 0;
-            if (!SDL_RenderCoordinatesFromWindow(app.renderer(), 0, 0, &wx0, &y0) || !SDL_RenderCoordinatesFromWindow(app.renderer(), float(ww), float(wh), &x1, &wy1))
-                wx0 = 0, wy1 = kH;
+            float y0 = 0;
+            if (!SDL_RenderCoordinatesFromWindow(app.renderer(), 0, 0, &wx0, &y0)) wx0 = 0;
             if (gt3r::platform::is_mobile()) {
                 const SDL_FRect sa = app.safe_area_window();
                 float sx = 0, sy = 0;
                 if (SDL_RenderCoordinatesFromWindow(app.renderer(), sa.x, sa.y, &sx, &sy)) safe_x0 = sx;
             }
         }
-        wx0 = std::min(wx0, 0.0f), wy1 = std::max(wy1, kH);
-        const float left = std::max(x >= kMinBar ? 0.0f : wx0, safe_x0); // the bar's left edge
-        gt3r::UiRect b;
-        if (x - left >= kMinBar) b = {left + 6, kH - 46, std::min(x - left - 12, 90.0f), 22};
-        else if (wy1 - kH >= 34) b = {x + 6, kH + 6, 90, 22};
-        else {
-            const menu::OverPage at = menu::app_button_over_page(page_id().first);
-            b = {x + std::round(at.x * kH / 480), std::round(at.y * kH / 480), 74, 22}, over = true;
+        const float room = w + kEdge - 3; // (what a page has in its own corner starts a little inside it)
+        const float left = std::max(x >= room ? 0.0f : std::min(wx0, 0.0f), safe_x0);
+        gt3r::UiRect b{left + kEdge, kEdge, w, kTall};
+        if (x - left < room) {
+            const std::string project = page_id().first;
+            const menu::OverPage at = menu::app_button_over_page(project);
+            // (A page that reaches the sides: still in the screen's corner, only lower where the page has something there.)
+            if (!game_area::g_wide_menus || x <= 0 || project == "prologue") b.x = std::max(x + std::round(at.x * kH / 480), safe_x0 + kEdge);
+            b.y = std::round(at.y * kH / 480);
         }
-        const float y = b.y;
-        if (over) {
-            const std::vector<SDL_FRect> controls = app.touch_control_bounds();
-            for (bool again = true; again;) { // (each move goes down, so once below a control it stays below it)
-                again = false;
-                for (const SDL_FRect& c : controls)
-                    if (b.x < c.x + c.w && c.x < b.right() && b.y < c.y + c.h && c.y < b.bottom()) b.y = c.y + c.h + 4, again = true;
-            }
-        } else {
-            b.y = app.touch_overlay().clear_above({b.x, b.y, b.w, b.h}).y;
+        const std::vector<SDL_FRect> controls = app.touch_control_bounds();
+        for (bool again = true; again;) { // (each move goes down, so once below a control it stays below it)
+            again = false;
+            for (const SDL_FRect& c : controls)
+                if (b.x < c.x + c.w && c.x < b.right() && b.y < c.y + c.h && c.y < b.bottom()) b.y = c.y + c.h + 4, again = true;
         }
-        moved = std::fabs(b.y - y) > 0.5f;
         whole = b.x < 0 || b.y < 0 || b.right() > ui.width() || b.bottom() > kH;
         return b;
+    }
+    // The icon on it: a PlayStation controller's Select, or an Xbox one's button in its place (the player's controller's make, or the
+    // icons chosen in Controls).
+    std::string select_icon() const {
+        if (!gt3r::ui_font::available() || !gt3r::ui_font::prompts_available()) return {};
+        const gt3r::PromptStyle style = gt3r::prompt_style();
+        SDL_Gamepad* pad = app_->input().gamepad(0);
+        const bool xbox = style == gt3r::PromptStyle::Xbox ||
+                          (style == gt3r::PromptStyle::Auto && pad && gt3r::pad_family(SDL_GetGamepadType(pad)) == gt3r::PadFamily::Xbox);
+        return xbox ? gt3r::pad_button_glyph(gt3r::PadFamily::Xbox, SDL_GAMEPAD_TYPE_XBOX360, SDL_GAMEPAD_BUTTON_BACK, SDL_GAMEPAD_BUTTON_LABEL_UNKNOWN)
+                    : gt3r::ps2_glyph(PadButton::Select);
     }
 
     // Controller Settings (Display Settings on the Screen page) in the middle of the page's frame (its Pane), focused: Cross,
@@ -1112,33 +1148,56 @@ private:
         // Prologue's board while the focus is in its ring of signs: Select is the board's (to the status), and the button is
         // not shown; it is back with the focus out of the ring.
         if (!select_is_ours()) return void(button_shown_ = false);
-        bool whole = false, moved = false, over = false;
-        gt3r::UiRect to = menu_button_rect(*app_, ui, x, whole, moved, over);
-        // The player's own key or button for Select is shown with it, unless the on-screen controls have moved it; on a touch
-        // screen only with a controller connected. Under it in the bar beside the page, beside it in the bar under the page; over
-        // the page, in the button itself, clear of what the page shows there.
-        const bool prompt = !moved && (!app_->touch_ui() || SDL_HasGamepad());
-        const float inside = prompt && over ? std::ceil(Ui::text_width("{Select}")) + 8 : 0;
-        to.w += inside;
+        const std::string icon = select_icon();
+        const float icon_w = icon.empty() ? 0 : std::ceil(Ui::text_width(icon, 2)), before = icon.empty() ? 0 : icon_w + 7;
+        bool whole = false;
+        const gt3r::UiRect to = menu_button_rect(*app_, ui, x, before + (icon.empty() ? 58.0f : 44.0f), whole);
         const gt3r::UiRect b = menu_button_ = slide_menu_button(to);
         float mx = 0, my = 0;
         const bool hover = app_->mouse_at(mx, my) && b.contains(mx, my);
         fade_menu_button(hover);
-        const bool under = b.right() <= x && b.bottom() + 14 <= Ui::kHeight;
         auto draw = [&](float dx, float dy) {
             const gt3r::UiRect d{b.x + dx, b.y + dy, b.w, b.h};
-            const bool game = draw_game_button(d, inside);
-            if (!game) ui.button(d, inside > 0 ? "GT4R menu {Select}" : "GT4R menu", hover, false);
-            if (!prompt || (over && !game)) return;
-            if (over) ui.text(d.right() - inside, d.y + 8, "{Select}", Color{24, 20, 10});
-            else if (under) ui.text_center_in(d.x, d.w, d.bottom() + 3, "{Select}", colors::kText);
-            else ui.text(d.right() + 5, d.y + 8, "{Select}", colors::kText);
+            const bool game = draw_game_button(d, before);
+            if (!game) {
+                ui.button(d, {}, hover, false);
+                ui.text(d.x + (icon.empty() ? 8 : before + 2), d.y + (d.h - Ui::kChar) / 2, "R-Spec", colors::kText);
+            }
+            if (!icon.empty()) ui.text_big(d.x + 7, d.y + (d.h - 2 * Ui::kChar) / 2 + 0.5f, icon, 2, game ? Color{24, 20, 10} : colors::kText);
         };
         if (whole) app_->touch_overlay().draw_whole_window(ui, draw);
         else draw(0, 0);
     }
 
-    // The GT4R menu button moves to a new place (the on-screen controls shown or hidden, the window's shape) as the game's
+    // The body kits of the car on the dealer's page (menu/dealer_kits.h), one line right above the strip of cars, clear of
+    // the car on show: the kit and which one of how many, between two arrows.
+    void draw_kit_bar(Ui& ui, float x, float scale) {
+        kit_bar_ = {};
+        if (loading_ && loading_->active()) return;
+        const std::optional<menu::DealerKits> k = menu::dealer_kits(*runtime_);
+        if (!k) return;
+        constexpr float kW = 210, kH = 18, kArrow = 40;
+        const bool keys = !app_->touch_ui() || SDL_HasGamepad();
+        const gt3r::UiRect b = kit_bar_ = {x + 320 * scale - kW / 2, 350 * scale - kH, kW, kH};
+        float mx = 0, my = 0;
+        const bool pointed = app_->mouse_at(mx, my) && b.contains(mx, my);
+        ui.fill_round(b.x, b.y, b.w, b.h, 4, Color{16, 18, 26, 215});
+        const auto centered = [&](float cx, float y, const std::string& s, Color c) { ui.text(cx - Ui::text_width(s) / 2, y, s, c); };
+        for (const int side : {-1, 1}) {
+            const float cx = side < 0 ? b.x + kArrow / 2 : b.right() - kArrow / 2;
+            const bool lit = pointed && (mx < b.x + b.w / 2) == (side < 0);
+            const Color c = lit ? colors::kAccent : colors::kText;
+            centered(keys ? cx + side * 9 : cx, b.y + 4, side < 0 ? "<" : ">", c);
+            if (keys) centered(cx - side * 5, b.y + 4, side < 0 ? "{L2}" : "{R2}", colors::kDim);
+        }
+        const std::string of = "  " + std::to_string(k->at + 1) + " of " + std::to_string(k->kits.size());
+        const std::string name = Ui::clip(k->kits[size_t(k->at)].name, b.w - 2 * kArrow - Ui::text_width(of));
+        const float left = b.x + (b.w - Ui::text_width(name) - Ui::text_width(of)) / 2;
+        ui.text(left, b.y + 4, name, colors::kText);
+        ui.text(left + Ui::text_width(name), b.y + 4, of, colors::kDim);
+    }
+
+    // The R-Spec button moves to a new place (the on-screen controls shown or hidden, the window's shape) as the game's
     // dialogs slide in (the cursor project's ConfirmDialog: an MMoveActor of ratio 0.2): each sixtieth of a second by a fifth
     // of the way left, its place and size alike. First shown, it is at its place.
     gt3r::UiRect slide_menu_button(const gt3r::UiRect& to) {
@@ -1161,7 +1220,7 @@ private:
         button_fade_time_ = now;
         button_lit_ = std::clamp(button_lit_ + (lit ? step : -step), 0.0f, 1.0f);
     }
-    // The game's button the GT4R menu button is drawn as: Gran Turismo 4's dialog button (the cursor project's ConfirmDialog OK:
+    // The game's button the R-Spec button is drawn as: Gran Turismo 4's dialog button (the cursor project's ConfirmDialog OK:
     // its frame `bg`, its lit frame `bgf`, its label in hm_16); Prologue's option button (option2 OptionRoot, the replay BGM's
     // On: its shadow, its face `bg`, its chosen face `bga` and its label in the menus' own font). Nothing when the disc has
     // neither.
@@ -1192,9 +1251,9 @@ private:
         return g;
     }
     // Drawn at `d`, at its own height (a frame's corners need it: a lower one folds them over), its parts' rectangles as wide
-    // as it, its lit face as lit as button_lit_, "GT4R menu" on it, narrowed to fit, with `free` UI units at its right left for
-    // the key's name. False when the disc has no such button.
-    bool draw_game_button(const gt3r::UiRect& d, float free) {
+    // as it, its lit face as lit as button_lit_, "R-Spec" on it, narrowed to fit, with `before` UI units at its left kept for the
+    // icon. False when the disc has no such button.
+    bool draw_game_button(const gt3r::UiRect& d, float before) {
         if (!live_drawer_ || !runtime_) return false;
         const std::optional<GameButton> g = game_button();
         if (!g) return false;
@@ -1218,11 +1277,11 @@ private:
             const menu::Rect r = part->data.rect("geometry").value_or(menu::Rect{0, 0, own.w, own.h});
             // (The label clear of the button's sides; Prologue's font draws a little wider than it measures.)
             const bool label = name == g->label;
-            const float part_x = label ? std::max(r.x, 6.0f) : r.x;
-            const float part_w = label ? std::min(r.x + r.w + w - own.w, w - (runtime_->is_prologue() ? 12 : 6)) - part_x - free / scale : r.w + w - own.w;
+            const float part_x = label ? std::max(r.x, 6.0f) + (before > 0 ? before / scale - 6 : 0) : r.x;
+            const float part_w = label ? std::min(r.x + r.w + w - own.w, w - (runtime_->is_prologue() ? 12 : 6)) - part_x : r.w + w - own.w;
             LiveWidget c = copy(*part, part_x, r.y, std::max(1.0f, part_w), std::max(1.0f, r.h + h - own.h), lit ? button_lit_ : 1);
             if (label) {
-                c.set_property("text", script::Value::string("GT4R menu"));
+                c.set_property("text", script::Value::string("R-Spec"));
                 c.set_property("align", script::Value::integer(4));
                 c.set_property("adjust_scale", script::Value::integer(1));
             }
@@ -1232,8 +1291,8 @@ private:
     }
 
     // A block transition: the screen held when it started, in blocks that fade by their timers
-    // (32 x 24 of 20 x 20 page pixels).
-    void draw_blocks(const menu::TransitionPicture& tp, float x, float scale) {
+    // (32 x 24 of 20 x 20 page pixels; beside the page the nearest ones' timers mirrored).
+    void draw_blocks(const menu::TransitionPicture& tp, float x, float scale, float side) {
         if (!tp.blocks) {
             if (held_) SDL_DestroyTexture(held_), held_ = nullptr;
             return;
@@ -1250,13 +1309,17 @@ private:
         float tw = 1, th = 1;
         SDL_GetTextureSize(held_, &tw, &th);
         SDL_SetTextureBlendMode(held_, SDL_BLENDMODE_BLEND);
+        const float per = tw / (640 + 2 * side); // the held picture's pixels a page unit
+        const int more = int(std::ceil(side / 20));
         for (int row = 0; row < 24; ++row)
-            for (int col = 0; col < 32; ++col) {
-                const float timer = (*tp.blocks)[size_t(row * 32 + col)];
+            for (int col = -more; col < 32 + more; ++col) {
+                const int of = ((col % 64) + 64) % 64;
+                const float timer = (*tp.blocks)[size_t(row * 32 + (of < 32 ? of : 63 - of))];
                 if (timer <= 0) continue;
                 SDL_SetTextureAlphaMod(held_, u8(std::min(timer, 1.0f) * 255));
-                const SDL_FRect src{tw * float(col) / 32, th * float(row) / 24, tw / 32, th / 24};
-                const SDL_FRect dst{x + float(col) * 20 * scale, float(row) * 20 * scale, 20 * scale, 20 * scale};
+                const float x0 = std::max(float(col) * 20, -side), x1 = std::min(float(col + 1) * 20, 640 + side);
+                const SDL_FRect src{(x0 + side) * per, th * float(row) / 24, (x1 - x0) * per, th / 24};
+                const SDL_FRect dst{x + x0 * scale, float(row) * 20 * scale, (x1 - x0) * scale, 20 * scale};
                 SDL_RenderTexture(r, held_, &src, &dst);
             }
     }
@@ -1301,7 +1364,7 @@ private:
     // pictures and movies are read under the cover rather than while it comes in; until then the runtime holds the
     // transition (menu::Runtime::transition_ready). `frozen`: a cross transition's frozen picture is on the screen;
     // `covered_in`: one started covered (panIn), whose page is the one open already.
-    void build_next_page(int tw, int th, const Affine& grown, bool frozen, bool covered_in) {
+    void build_next_page(int tw, int th, float side, const Affine& grown, bool frozen, bool covered_in) {
         const int phase = menu::transition_phase(runtime_->vm().attribute(runtime_->context(), "transition"));
         drawn_frame_ = runtime_->frame();
         std::vector<const LiveWidget*> pages;
@@ -1323,8 +1386,9 @@ private:
         SDL_Renderer* r = app_->renderer();
         SDL_Texture* before = SDL_GetRenderTarget(r);
         SDL_SetRenderTarget(r, built_);
+        const float ps = float(tw) / (640 + 2 * side);
         for (const auto& page : runtime_->open_pages())
-            if (menu::Project* project = runtime_->project_of(*page)) live_drawer_->draw(*project, *page, 0, 0, float(tw) / 640, 0, grown, 1);
+            if (menu::Project* project = runtime_->project_of(*page)) live_drawer_->draw(*project, *page, side * ps, 0, ps, 0, grown, 1);
         SDL_SetRenderTarget(r, before);
         gate_built_ = true;
     }
@@ -1353,7 +1417,7 @@ private:
     RowPointer mouse_; // the lists'
     std::unique_ptr<menu::Runtime> runtime_;
     u32 mods_seen_ = 0; // App::mods_generation when the menus last looked
-    // The GT4R menu button: where it is drawn now (slide_menu_button) and how lit (fade_menu_button), and when they last moved.
+    // The R-Spec button: where it is drawn now (slide_menu_button) and how lit (fade_menu_button), and when they last moved.
     gt3r::UiRect button_at_{};
     bool button_shown_ = false;
     Uint64 button_time_ = 0, button_fade_time_ = 0;
@@ -1393,6 +1457,7 @@ private:
     MenuCursor cursor_;
     std::vector<menu::DrawnBox> boxes_; // the pages' widgets as last drawn, and where (app/menu_pointer.h)
     menu::PointerDrag drag_;
+    std::unique_ptr<MenuCarZoom> car_zoom_;
     float page_x_ = 0, page_scale_ = 0;
     SDL_Texture* page_picture_ = nullptr; // the pages as a picture, while something needs it
     SDL_Texture* held_ = nullptr; // a block transition's screen
@@ -1426,24 +1491,8 @@ private:
     long long credits_ = -1; // a scripted run's credits; -1: the game's own
     std::optional<menu::RaceRequest> race_; // what the running menus asked for at their end
     App* app_ = nullptr;                    // set when the menus start running
-    void draw_resume_button(Ui& ui, float x) {
-        resume_button_ = {};
-        if (!player_ || suspend_runs_.empty() || (loading_ && loading_->active()) || suspend_prompt_.active) return;
-        if (where() != std::pair<std::string, std::string>{"arcade", "TopRoot"}) return;
-        if (!app_ || !app_->disc() || app_->disc()->info().game == Game::Prologue) return;
-        const float bw = 96.0f, bh = 22.0f;
-        float bx = menu_button_.w > 0 ? menu_button_.x : std::max(8.0f, x > bw + 12.0f ? 6.0f : 12.0f);
-        bx = std::clamp(bx, 4.0f, std::max(4.0f, ui.width() - bw - 4.0f));
-        float by = menu_button_.w > 0 ? std::max(8.0f, menu_button_.y - bh - 6.0f) : Ui::kHeight - 74.0f;
-        by = app_->touch_overlay().clear_above({bx, by, bw, bh}).y;
-        resume_button_ = {bx, by, bw, bh};
-        float mx = 0, my = 0;
-        const bool hover = app_->mouse_at(mx, my) && resume_button_.contains(mx, my);
-        ui.button(resume_button_, "Resume race", hover, hover, false);
-    }
-
+    gt3r::UiRect kit_bar_{};                // the dealer page's body kits as last drawn (UI units), empty when not shown
     gt3r::UiRect menu_button_{};            // the button beside the page as last drawn (UI units), empty when not shown (way())
-    gt3r::UiRect resume_button_{};          // title-screen "Resume race" button when a suspended race exists
     std::optional<race::suspend::Checkpoint> pending_resume_;
     bool resume_launched_ = false;
     std::string suspend_stamp_;
@@ -1499,8 +1548,15 @@ public:
         grown.a = grown.d = tp.page_scale, grown.e = 320 * (1 - tp.page_scale), grown.f = 240 * (1 - tp.page_scale);
         drawer_.menu_frame = rt.frame();
         drawer_.tip_hold = (rt.pad().buttons & menu::Runtime::Pad::kL3) != 0;
-        drawer_.beside = scale > 0 ? x / scale : 0;
+        // Over a picture as wide as the screen; the pages reach its edges with [video] wide_menus.
+        drawer_.beside = scale > 0 ? std::max(x / scale, 0.0f) : 0;
+        const float side = game_area::g_wide_menus ? drawer_.beside : 0.0f;
+        drawer_.wide = side > 0;
+        cars_.set_beside(side), models_.set_beside(side);
+        rt.beside = side;
+        for (const auto& page : rt.open_pages()) menu::fit_wide(*page, side);
         cars_.begin_frame(rt.frame(), rt.motion_frame()), models_.begin_frame();
+        cars_.set_page_scale(tp.page_scale), models_.set_page_scale(tp.page_scale);
         boxes_.clear(), drawer_.boxes = &boxes_, x_ = x, scale_ = scale; // (what the pointer is over)
         for (const auto& page : rt.open_pages())
             if (menu::Project* project = rt.project_of(*page)) drawer_.draw(*project, *page, x, 0, scale, 0, grown, tp.page_opacity);

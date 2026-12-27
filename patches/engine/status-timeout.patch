@@ -1,8 +1,8 @@
 diff --git a/src/app/online_lobby.cpp b/src/app/online_lobby.cpp
-index ba1562c..3d25c40 100644
+index c253e1c..04fb00d 100644
 --- a/src/app/online_lobby.cpp
 +++ b/src/app/online_lobby.cpp
-@@ -237,6 +237,7 @@ void OnlineLobby::lobby_render(Ui& ui) {
+@@ -238,6 +238,7 @@ void OnlineLobby::lobby_render(Ui& ui) {
      if (page_ != kPageStart && modal_open()) modal_render(ui);
      if (discord_) render_discord_prompt(ui);
      render_overlay(ui);
@@ -11,18 +11,18 @@ index ba1562c..3d25c40 100644
  }
  
 diff --git a/src/app/online_lobby.h b/src/app/online_lobby.h
-index ff15c05..040df60 100644
+index ae0a8ee..c099d0d 100644
 --- a/src/app/online_lobby.h
 +++ b/src/app/online_lobby.h
-@@ -16,6 +16,7 @@
- #include "app/ui.h"
+@@ -18,6 +18,7 @@
+ #include "net/discovery.h"
  #include "net/session.h"
  
 +#include <chrono>
+ #include <memory>
  #include <optional>
  #include <string>
- #include <vector>
-@@ -234,7 +235,7 @@ protected:
+@@ -247,7 +248,7 @@ protected:
      void load_lobby_config(const std::string& course);
      // Keeps the lobby's settings and the side's (remember_side).
      void remember();
@@ -31,11 +31,11 @@ index ff15c05..040df60 100644
      void set_courses(std::vector<LobbyCourse> courses) { courses_ = std::move(courses); }
      int find_course(const std::string& label, int fallback) const;
      const std::string& course_label() const;
-@@ -339,6 +340,7 @@ private:
+@@ -420,6 +421,7 @@ protected:
      SDL_Window* text_window_ = nullptr; // where text is typed (begin_edit)
      std::string status_;
      bool status_bad_ = false;
 +    std::chrono::steady_clock::time_point status_at_{}; // a message goes away 5 s after it was set
      bool announce_ = false; // a launch's host: print the session code once it is known
      std::optional<DiscordPrompt> discord_;
- };
+     int cpu_sel_ = 0;
