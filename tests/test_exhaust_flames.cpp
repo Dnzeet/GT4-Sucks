@@ -81,10 +81,16 @@ TEST(exhaust_flames_backfire_scale) {
     CHECK(orig.width == 1.0f && orig.length == 1.0f && orig.glow == 1.0f);
     const Scale enh = race::ExhaustFlameLook::parse_backfire("enhanced");
     CHECK(enh.width > 1.0f && enh.length > enh.width && enh.glow > 1.0f);
+    CHECK(enh.procedural);
     const Scale dram = race::ExhaustFlameLook::parse_backfire("dramatic");
     CHECK(dram.width > enh.width && dram.length > enh.length && dram.glow > enh.glow);
+    CHECK(dram.procedural);
+    const Scale real = race::ExhaustFlameLook::parse_backfire("realistic");
+    CHECK(real.procedural);
+    CHECK(race::ExhaustFlameLook::parse_backfire_mode("advanced") == race::BackfireMode::Realistic);
     const Scale fallback = race::ExhaustFlameLook::parse_backfire("unknown");
     CHECK(fallback.width == 1.0f && fallback.length == 1.0f && fallback.glow == 1.0f);
+    CHECK(!fallback.procedural); // the original look keeps the game's after_fire.mdl frames
 
     race::ExhaustFlames f;
     f.trigger_flame(5.0f, 7.0f, 0.9f, 1.2f, false);
