@@ -179,9 +179,6 @@ public:
                                                    0.0f, 1.0f);
                         if (s > 0.12f && (lift_first_ || randf() < 0.3f + 0.7f * s)) {
                             if (out.count < 4) out.strength[size_t(out.count++)] = s;
-                            // A strong first pop is followed by one to three small ones.
-                            if (lift_first_ && s > 0.45f)
-                                start_burst(1 + std::min(2, int(randf() * 3.0f * cap)), s * 0.5f, 0.05f + randf() * 0.04f, 0.04f, 0.09f);
                             lift_first_ = false;
                             egt_ = std::min(1.0f, egt_ + (in.boosted ? 0.04f : 0.02f) * s);
                         }
