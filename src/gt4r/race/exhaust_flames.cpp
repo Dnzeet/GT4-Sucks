@@ -37,6 +37,11 @@ void heading(const RVec& d, RVec& x, RVec& z) {
     else x = {1, 0, 0}, z = {0, 0, 1};
 }
 
+float smooth01(float a, float b, float x) {
+    const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
+    return t * t * (3.0f - 2.0f * t);
+}
+
 } // namespace
 
 float flame_random(u32& seed) {
@@ -226,6 +231,22 @@ ExhaustFlameLook::ExhaustFlameLook(render::GpuContext& ctx, ByteSpan set, ByteSp
                     }
                 }
                 frames_[size_t(model)].push_back(m.meshes.empty() ? nullptr : std::make_unique<render::GpuModel>(ctx, m));
+                if (model != 0) continue;
+                const auto tinted = [&](float r, float g, float b) -> std::unique_ptr<render::GpuModel> {
+                    if (m.meshes.empty()) return nullptr;
+                    gt3r::scene::Model copy = m;
+                    const float k3[3] = {r, g, b};
+                    for (gt3r::scene::Mesh& mesh : copy.meshes)
+                        for (gt3r::scene::Vertex& vx : mesh.vertices)
+                            for (int ch = 0; ch < 3; ++ch) {
+                                const u32 x = (vx.color >> (8 * ch)) & 0xFF;
+                                const u32 y = u32(std::clamp(int(std::lround(float(x) * k3[ch])), 0, 255));
+                                vx.color = (vx.color & ~(0xFFu << (8 * ch))) | (y << (8 * ch));
+                            }
+                    return std::make_unique<render::GpuModel>(ctx, copy);
+                };
+                hot_.push_back(tinted(0.70f, 0.90f, 1.60f));
+                ember_.push_back(tinted(1.00f, 0.55f, 0.35f));
             }
         }
 }
@@ -243,25 +264,26 @@ ExhaustFlameLook::BackfireScale ExhaustFlameLook::parse_backfire(std::string_vie
     switch (parse_backfire_mode(value)) {
     case BackfireMode::Enhanced: return {1.2f, 1.65f, 1.5f};
     case BackfireMode::Dramatic: return {1.45f, 2.35f, 2.1f};
-    case BackfireMode::Realistic: return {1.1f, 1.3f, 1.2f};
+    case BackfireMode::Realistic: return {1.1f, 1.3f, 1.2f, true};
     case BackfireMode::Original: return {};
     }
     return {};
 }
 
-const render::GpuModel* ExhaustFlameLook::frame(int model, float t) const {
+const render::GpuModel* ExhaustFlameLook::frame(int model, float t) const { return pick(frames_[size_t(model)], t); }
+
+const render::GpuModel* ExhaustFlameLook::pick(const std::vector<std::unique_ptr<render::GpuModel>>& list, float t) {
     // The callback's answer, int(6 t), picks the frame (past the sixth: none); the rest of 6 t is the blend.
     const float x = t * kFrames;
     const int k = int(x);
     if (k < 0 || k >= kFrames) return nullptr;
     const int w = int(std::lround(std::clamp(x - float(k), 0.0f, 1.0f) * kWeights));
-    const auto& list = frames_[size_t(model)];
     const size_t i = size_t(k * (kWeights + 1) + w);
     return i < list.size() ? list[i].get() : nullptr;
 }
 
 void ExhaustFlameLook::add_flame_items(std::vector<render::DrawItem>& items, const Mat4& body, const std::vector<ExhaustEnd>& ends,
-                                       const ExhaustFlames& flames, BackfireScale scale) const {
+                                       const ExhaustFlames& flames, BackfireScale scale, float speed) const {
     for (size_t i = 0; i < ends.size(); ++i) {
         const ExhaustFlames::Flame& f = flames.flames()[i & 3];
         if (!(f.t > 0)) continue;
@@ -274,6 +296,31 @@ void ExhaustFlameLook::add_flame_items(std::vector<render::DrawItem>& items, con
         const RVec y = render::cross(z, x);
         const float s = size_[0] * f.size;
         const float stretch = f.strength >= 0.0f ? 0.75f + 0.5f * f.strength : 1.0f;
+        if (scale.layered) {
+            // The pop's strength already follows the engine (exhaust heat, revs, power, boost): it sets the size and the core.
+            const float power = f.strength >= 0.0f ? std::clamp(f.strength, 0.0f, 1.0f) : 0.5f;
+            const float grow = 0.45f + 0.55f * smooth01(0.0f, 0.25f, f.t); // bursts out fast
+            const float fade = 1.0f - smooth01(0.55f, 1.0f, f.t);
+            const float cool = smooth01(0.35f, 0.70f, f.t);
+            const float v = std::clamp(std::fabs(speed) / 60.0f, 0.0f, 1.0f); // the airflow draws it out
+            const float flutter = std::sin(f.t * 37.0f + f.roll);
+            const float length = s * (0.70f + 0.45f * power) * grow * (1.0f + 0.25f * v) * (1.0f + 0.07f * flutter);
+            const float width = s * f.width * (0.85f + 0.25f * power) * (0.75f + 0.25f * grow + 0.15f * cool) *
+                                (1.0f - 0.18f * v) * (1.0f - 0.05f * flutter);
+            const Mat4 place = body * columns(x, y, z, ends[i].pos);
+            const auto add = [&](const render::GpuModel* model, float turn, float w, float l, float alpha) {
+                if (!model || alpha <= 0.01f) return;
+                render::DrawItem it{model, place * render::rotate_z((f.roll + turn) * (3.14159265f / 180)) *
+                                               render::scale({width * w, width * w, length * l}), 0};
+                it.alpha = std::min(alpha, 1.0f);
+                items.push_back(it);
+            };
+            add(g, 0.0f, 1.0f, 1.0f, fade * (1.0f - cool));
+            add(pick(ember_, f.t), 0.0f, 1.0f, 1.0f, fade * cool);
+            // The hot core: short, early, and only for a pop with some force behind it.
+            add(pick(hot_, f.t), 60.0f, 0.55f, 0.45f, smooth01(0.30f, 0.70f, power) * (1.0f - smooth01(0.20f, 0.50f, f.t)));
+            continue;
+        }
         const Mat4 m = body * columns(x, y, z, ends[i].pos) * render::rotate_z(f.roll * (3.14159265f / 180)) *
                        render::scale({s * scale.width * f.width, s * scale.width * f.width, s * scale.length * stretch});
         items.push_back({g, m, 0});
@@ -292,7 +339,9 @@ void ExhaustFlameLook::add_glow_items(std::vector<render::DrawItem>& items, cons
         heading(ends[i].dir, x, z);
         const float s = size_[1] * f.size * scale.glow;
         const Mat4 m = ground * columns(x, {0, 1, 0}, z, {ends[i].pos.x, 0, ends[i].pos.z}) * render::scale({s, s, s});
-        items.push_back({g, m, 0});
+        render::DrawItem it{g, m, 0};
+        if (scale.layered) it.alpha = 1.0f - smooth01(0.45f, 1.0f, f.t); // the road's light dies with the flame
+        items.push_back(it);
     }
 }
 
