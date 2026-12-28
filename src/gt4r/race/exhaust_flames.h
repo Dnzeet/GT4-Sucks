@@ -73,6 +73,7 @@ struct BackfireScale {
     float width = 1.0f;
     float length = 1.0f;
     float glow = 1.0f;
+    bool layered = false; // Realistic: two layers of the game's own frames, moving with life, speed and pop strength
 };
 
 class ExhaustFlameLook {
@@ -86,7 +87,7 @@ public:
     ~ExhaustFlameLook();
     // The flames of one car (`body`: the model's frame as drawn; `ground`: the body's axes at the road under it).
     void add_flame_items(std::vector<render::DrawItem>& items, const render::Mat4& body, const std::vector<ExhaustEnd>& ends,
-                         const ExhaustFlames& flames, BackfireScale scale = {}) const;
+                         const ExhaustFlames& flames, BackfireScale scale = {}, float speed = 0.0f) const;
     void add_glow_items(std::vector<render::DrawItem>& items, const render::Mat4& ground, const std::vector<ExhaustEnd>& ends,
                         const ExhaustFlames& flames, BackfireScale scale = {}) const;
     float flame_size() const { return size_[0]; }
@@ -98,8 +99,11 @@ public:
 private:
     // [model][frame * (kWeights + 1) + weight step]
     std::array<std::vector<std::unique_ptr<render::GpuModel>>, 2> frames_;
+    // The flame's frames again, tinted for a hot core and a cooling tip (Realistic).
+    std::vector<std::unique_ptr<render::GpuModel>> hot_, ember_;
     float size_[2] = {1, 1};
     const render::GpuModel* frame(int model, float t) const;
+    static const render::GpuModel* pick(const std::vector<std::unique_ptr<render::GpuModel>>& list, float t);
 };
 
 } // namespace gt4r::race
