@@ -73,7 +73,7 @@ struct BackfireScale {
     float width = 1.0f;
     float length = 1.0f;
     float glow = 1.0f;
-    bool layered = false; // Realistic: two layers of the game's own frames, moving with life, speed and pop strength
+    bool puff = false; // Realistic: our own short blue puff (puff_flame.h) instead of the game's frames
 };
 
 class ExhaustFlameLook {
@@ -99,11 +99,11 @@ public:
 private:
     // [model][frame * (kWeights + 1) + weight step]
     std::array<std::vector<std::unique_ptr<render::GpuModel>>, 2> frames_;
-    // The flame's frames again, tinted for a hot core and a cooling tip (Realistic).
-    std::vector<std::unique_ptr<render::GpuModel>> hot_, ember_;
+    // The Realistic flame: two shapes of the puff's frames, and its light on the road.
+    std::vector<std::unique_ptr<render::GpuModel>> puff_[2];
+    std::unique_ptr<render::GpuModel> puff_light_;
     float size_[2] = {1, 1};
     const render::GpuModel* frame(int model, float t) const;
-    static const render::GpuModel* pick(const std::vector<std::unique_ptr<render::GpuModel>>& list, float t);
 };
 
 } // namespace gt4r::race

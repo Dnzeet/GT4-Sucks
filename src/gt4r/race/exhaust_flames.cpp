@@ -1,6 +1,7 @@
 #include "gt4r/race/exhaust_flames.h"
 
 #include "gt4r/formats/model/mdls.h"
+#include "gt4r/race/puff_flame.h"
 
 #include <algorithm>
 #include <bit>
@@ -40,6 +41,42 @@ void heading(const RVec& d, RVec& x, RVec& z) {
 float smooth01(float a, float b, float x) {
     const float t = std::clamp((x - a) / (b - a), 0.0f, 1.0f);
     return t * t * (3.0f - 2.0f * t);
+}
+
+// A model of textured squares, added to what is behind without depth writes. Each square: four corners (position, uv).
+gt3r::scene::Model puff_model(const std::vector<u8>& rgba, const std::vector<std::array<float, 20>>& squares, u32 color) {
+    gt3r::scene::Model m;
+    m.name = "puff";
+    gt3r::scene::Texture t;
+    t.name = "puff";
+    t.width = t.height = puff::kSize;
+    std::vector<u32> texels(size_t(puff::kSize) * puff::kSize);
+    for (size_t i = 0; i < texels.size(); ++i)
+        texels[i] = u32(rgba[4 * i]) | u32(rgba[4 * i + 1]) << 8 | u32(rgba[4 * i + 2]) << 16 | u32(rgba[4 * i + 3]) << 24;
+    t.rgba = std::move(texels);
+    t.clamp_u = t.clamp_v = true;
+    m.textures.push_back(std::move(t));
+    gt3r::scene::Mesh mesh;
+    for (const auto& q : squares) {
+        const u32 base = u32(mesh.vertices.size());
+        for (int k = 0; k < 4; ++k) {
+            gt3r::scene::Vertex v;
+            v.pos[0] = q[size_t(5 * k)], v.pos[1] = q[size_t(5 * k + 1)], v.pos[2] = q[size_t(5 * k + 2)];
+            v.normal[1] = 1;
+            v.uv[0] = q[size_t(5 * k + 3)], v.uv[1] = q[size_t(5 * k + 4)];
+            v.color = color;
+            mesh.vertices.push_back(v);
+        }
+        for (const u32 i : {0u, 1u, 2u, 0u, 2u, 3u}) mesh.indices.push_back(base + i);
+    }
+    gt3r::scene::Primitive p;
+    p.index_count = u32(mesh.indices.size());
+    p.texture = 0;
+    p.flags = gt3r::scene::kUnlit | gt3r::scene::kAdditive | gt3r::scene::kNoDepthWrite | gt3r::scene::kDoubleSided;
+    mesh.primitives.push_back(p);
+    m.meshes.push_back(std::move(mesh));
+    m.compute_bounds();
+    return m;
 }
 
 } // namespace
@@ -187,6 +224,29 @@ std::vector<ExhaustEnd> read_exhaust_ends(ByteSpan file) {
 }
 
 ExhaustFlameLook::ExhaustFlameLook(render::GpuContext& ctx, ByteSpan set, ByteSpan env0) {
+    // The puff's model: 1 long (+z, away from the mouth) and 1 wide. Three squares through its axis, one across it.
+    std::vector<std::array<float, 20>> side;
+    for (int k = 0; k < 3; ++k) {
+        const float a = float(k) * 1.04719755f, x = 0.5f * std::cos(a), y = 0.5f * std::sin(a);
+        side.push_back({-x, -y, 0, 0, 0, -x, -y, 1, 1, 0, x, y, 1, 1, 1, x, y, 0, 0, 1});
+    }
+    const std::vector<std::array<float, 20>> across{{-0.5f, -0.5f, 0.45f, 0, 0, 0.5f, -0.5f, 0.45f, 1, 0, 0.5f, 0.5f, 0.45f, 1, 1,
+                                                     -0.5f, 0.5f, 0.45f, 0, 1}};
+    for (int shape = 0; shape < 2; ++shape)
+        for (int k = 0; k < puff::kFrames; ++k) {
+            const int seed = 11 + 29 * shape;
+            gt3r::scene::Model m = puff_model(puff::picture(k, seed, false), side, 0xB0FFFFFFu);
+            const gt3r::scene::Model end = puff_model(puff::picture(k, seed, true), across, 0xC0FFFFFFu);
+            m.textures.push_back(end.textures[0]);
+            gt3r::scene::Mesh disc = end.meshes[0];
+            disc.primitives[0].texture = 1;
+            m.meshes.push_back(std::move(disc));
+            m.compute_bounds();
+            puff_[shape].push_back(std::make_unique<render::GpuModel>(ctx, m));
+        }
+    const std::vector<std::array<float, 20>> floor{{-0.5f, 0.01f, -0.5f, 0, 0, 0.5f, 0.01f, -0.5f, 1, 0, 0.5f, 0.01f, 0.5f, 1, 1,
+                                                    -0.5f, 0.01f, 0.5f, 0, 1}};
+    puff_light_ = std::make_unique<render::GpuModel>(ctx, puff_model(puff::picture(1, 11, true), floor, 0x50FFFFFFu));
     // The course's flame color and sizes (Env0 +0x17B4: RGBA, then the flame's size and the glow's); all six 1 when
     // the color is all 0 (0x397C38).
     float rgba[4] = {1, 1, 1, 1};
@@ -231,22 +291,6 @@ ExhaustFlameLook::ExhaustFlameLook(render::GpuContext& ctx, ByteSpan set, ByteSp
                     }
                 }
                 frames_[size_t(model)].push_back(m.meshes.empty() ? nullptr : std::make_unique<render::GpuModel>(ctx, m));
-                if (model != 0) continue;
-                const auto tinted = [&](float r, float g, float b) -> std::unique_ptr<render::GpuModel> {
-                    if (m.meshes.empty()) return nullptr;
-                    gt3r::scene::Model copy = m;
-                    const float k3[3] = {r, g, b};
-                    for (gt3r::scene::Mesh& mesh : copy.meshes)
-                        for (gt3r::scene::Vertex& vx : mesh.vertices)
-                            for (int ch = 0; ch < 3; ++ch) {
-                                const u32 x = (vx.color >> (8 * ch)) & 0xFF;
-                                const u32 y = u32(std::clamp(int(std::lround(float(x) * k3[ch])), 0, 255));
-                                vx.color = (vx.color & ~(0xFFu << (8 * ch))) | (y << (8 * ch));
-                            }
-                    return std::make_unique<render::GpuModel>(ctx, copy);
-                };
-                hot_.push_back(tinted(0.70f, 0.90f, 1.60f));
-                ember_.push_back(tinted(1.00f, 0.55f, 0.35f));
             }
         }
 }
@@ -270,14 +314,13 @@ ExhaustFlameLook::BackfireScale ExhaustFlameLook::parse_backfire(std::string_vie
     return {};
 }
 
-const render::GpuModel* ExhaustFlameLook::frame(int model, float t) const { return pick(frames_[size_t(model)], t); }
-
-const render::GpuModel* ExhaustFlameLook::pick(const std::vector<std::unique_ptr<render::GpuModel>>& list, float t) {
+const render::GpuModel* ExhaustFlameLook::frame(int model, float t) const {
     // The callback's answer, int(6 t), picks the frame (past the sixth: none); the rest of 6 t is the blend.
     const float x = t * kFrames;
     const int k = int(x);
     if (k < 0 || k >= kFrames) return nullptr;
     const int w = int(std::lround(std::clamp(x - float(k), 0.0f, 1.0f) * kWeights));
+    const auto& list = frames_[size_t(model)];
     const size_t i = size_t(k * (kWeights + 1) + w);
     return i < list.size() ? list[i].get() : nullptr;
 }
@@ -296,35 +339,27 @@ void ExhaustFlameLook::add_flame_items(std::vector<render::DrawItem>& items, con
         const RVec y = render::cross(z, x);
         const float s = size_[0] * f.size;
         const float stretch = f.strength >= 0.0f ? 0.75f + 0.5f * f.strength : 1.0f;
-        if (scale.layered) {
-            // A pop is left-over gas lighting at the pipe's mouth: it leaves narrow, swells into an uneven ball,
-            // breaks off the pipe and dies. Its size follows the pop's strength; when it fires is the model's alone.
+        if (scale.puff) {
+            // A short ragged ball at the mouth, in metres; its size follows the pop's strength.
             const float power = f.strength >= 0.0f ? std::clamp(f.strength, 0.0f, 1.0f) : 0.5f;
-            const float out = smooth01(0.0f, 0.30f, f.t);    // shoots out
-            const float swell = smooth01(0.05f, 0.65f, f.t); // then swells
-            const float leave = smooth01(0.35f, 1.0f, f.t);  // then comes off the pipe
-            const float fade = 1.0f - smooth01(0.60f, 1.0f, f.t);
-            const float cool = smooth01(0.55f, 0.85f, f.t);
+            const float size = s * (0.5f + 0.5f * std::min(f.width, 1.0f));
+            const float length = size * (0.24f + 0.34f * power), width = size * (0.22f + 0.28f * power);
             const float v = std::clamp(std::fabs(speed) / 60.0f, 0.0f, 1.0f);
-            const float length = s * scale.length * stretch * (0.45f + 0.55f * out) * (1.0f - 0.25f * leave);
-            const float width = s * scale.width * f.width * (0.40f + 0.85f * swell) * (0.90f + 0.25f * power);
-            const float drift = leave * (0.10f + 0.08f * power + 0.20f * v); // metres behind the mouth
-            const auto add = [&](const render::GpuModel* model, float back, float turn, float w, float l, float alpha) {
-                if (!model || alpha <= 0.01f) return;
+            const float drift = smooth01(0.40f, 1.0f, f.t) * (0.05f + 0.15f * v); // left behind the mouth
+            const int shape = int(std::fabs(f.roll)) & 1;
+            const auto add = [&](int k, float back, float w, float l, float alpha) {
+                if (alpha <= 0.01f) return;
                 const Mat4 place = body * columns(x, y, z, {ends[i].pos.x + z.x * back, ends[i].pos.y + z.y * back,
                                                            ends[i].pos.z + z.z * back});
-                render::DrawItem it{model, place * render::rotate_z((f.roll + turn) * (3.14159265f / 180)) *
-                                               render::scale({width * w, width * w, length * l}), 0};
+                render::DrawItem it{puff_[shape][size_t(k)].get(),
+                                    place * render::rotate_z(f.roll * (3.14159265f / 180)) * render::scale({w, w, l}), 0};
                 it.alpha = std::min(alpha, 1.0f);
                 items.push_back(it);
             };
-            const float wobble = std::sin(f.t * 23.0f + f.roll);
-            add(g, drift, 0.0f, 1.0f, 1.0f, fade * (1.0f - cool));
-            add(pick(ember_, f.t), drift, 0.0f, 1.0f, 1.0f, fade * cool);
-            // A second lobe, turned and further back, so the ball is not the same on every side.
-            add(g, drift + 0.05f * swell, 50.0f + 20.0f * wobble, 0.75f + 0.10f * wobble, 0.65f, 0.6f * fade * swell * (1.0f - cool));
-            // A blue flash at the mouth, for hard pops only.
-            add(pick(hot_, f.t), 0.0f, 90.0f, 0.70f, 0.40f, smooth01(0.65f, 0.90f, power) * (1.0f - smooth01(0.10f, 0.35f, f.t)));
+            const int k = std::clamp(int(f.t * puff::kFrames), 0, puff::kFrames - 1);
+            add(k, drift, width, length, 1.0f - 0.4f * smooth01(0.60f, 1.0f, f.t));
+            // The small flame that stays in the mouth after a hard pop.
+            if (power > 0.4f && f.t > 0.45f) add(0, 0.0f, width, length, 1.0f - smooth01(0.70f, 1.0f, f.t));
             continue;
         }
         const Mat4 m = body * columns(x, y, z, ends[i].pos) * render::rotate_z(f.roll * (3.14159265f / 180)) *
@@ -345,9 +380,15 @@ void ExhaustFlameLook::add_glow_items(std::vector<render::DrawItem>& items, cons
         heading(ends[i].dir, x, z);
         const float s = size_[1] * f.size * scale.glow;
         const Mat4 m = ground * columns(x, {0, 1, 0}, z, {ends[i].pos.x, 0, ends[i].pos.z}) * render::scale({s, s, s});
-        render::DrawItem it{g, m, 0};
-        if (scale.layered) it.alpha = 1.0f - smooth01(0.45f, 1.0f, f.t); // the road's light dies with the flame
-        items.push_back(it);
+        if (scale.puff) { // a small blue light on the road instead of the game's orange one
+            const float d = 0.6f + 0.6f * std::clamp(f.strength, 0.0f, 1.0f);
+            render::DrawItem it{puff_light_.get(),
+                                ground * columns(x, {0, 1, 0}, z, {ends[i].pos.x, 0, ends[i].pos.z}) * render::scale({d, 1.0f, d}), 0};
+            it.alpha = 1.0f - smooth01(0.30f, 1.0f, f.t);
+            items.push_back(it);
+            continue;
+        }
+        items.push_back({g, m, 0});
     }
 }
 
