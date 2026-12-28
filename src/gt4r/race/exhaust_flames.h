@@ -73,9 +73,6 @@ struct BackfireScale {
     float width = 1.0f;
     float length = 1.0f;
     float glow = 1.0f;
-    // Ours: the advanced/realistic look draws soft-edged, layered procedural flames with a
-    // faint smoke puff, sparks and a soft road glow instead of the original after_fire.mdl frames.
-    bool procedural = false;
 };
 
 class ExhaustFlameLook {
@@ -88,9 +85,8 @@ public:
     ExhaustFlameLook(render::GpuContext& ctx, ByteSpan set, ByteSpan env0);
     ~ExhaustFlameLook();
     // The flames of one car (`body`: the model's frame as drawn; `ground`: the body's axes at the road under it).
-    // `speed` (m/s): the car's speed along its body, stretching the advanced look's flames at speed.
     void add_flame_items(std::vector<render::DrawItem>& items, const render::Mat4& body, const std::vector<ExhaustEnd>& ends,
-                         const ExhaustFlames& flames, BackfireScale scale = {}, float speed = 0.0f) const;
+                         const ExhaustFlames& flames, BackfireScale scale = {}) const;
     void add_glow_items(std::vector<render::DrawItem>& items, const render::Mat4& ground, const std::vector<ExhaustEnd>& ends,
                         const ExhaustFlames& flames, BackfireScale scale = {}) const;
     float flame_size() const { return size_[0]; }
@@ -102,9 +98,6 @@ public:
 private:
     // [model][frame * (kWeights + 1) + weight step]
     std::array<std::vector<std::unique_ptr<render::GpuModel>>, 2> frames_;
-    // Ours, the advanced look (BackfireScale::procedural): one layered flame mesh (blue-white hot
-    // core, orange sheath, red tail), a soft smoke puff, a hot spark and a road glow quad.
-    std::unique_ptr<render::GpuModel> flame_, smoke_puff_, spark_, road_glow_;
     float size_[2] = {1, 1};
     const render::GpuModel* frame(int model, float t) const;
 };

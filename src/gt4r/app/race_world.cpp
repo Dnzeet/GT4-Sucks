@@ -80,7 +80,7 @@ namespace {
 // The pace car's label, which the race's set-up lights whatever the course (RaceBase::vf38, the program's string 0x68D018).
 const std::string kPaceCar = "r34_gtr_v_gtcolor_pc_01";
 
-// Backfire uses the game's original rule ("original") or the advanced realistic model; any other saved value resolves to "realistic".
+// Backfire uses the game's original rule ("original") or the realistic model; any other saved value resolves to "realistic".
 std::string backfire_name(const std::string& saved) { return saved == "original" ? saved : "realistic"; }
 
 // A file of the pit folder: the European disc's names end in "_PAL" (pit/pit_001_PAL, pit/license_001_PAL).
@@ -2638,7 +2638,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         if (m.live_cars && m.license_live && i == 0 && m.license_scene) m.license_scene->add_items(m.items);
         light_items(m.items, first, m.lights[i]);
         // The flames at its exhaust ends, in the body's frame.
-        if (const race::ExhaustFlames* f = flames_of(i); f) m.flame_look->add_flame_items(m.items, car_visuals_[i]->body_matrix(cars[i]), car_visuals_[i]->exhaust_ends(), *f, backfire, cars[i].speed);
+        if (const race::ExhaustFlames* f = flames_of(i); f) m.flame_look->add_flame_items(m.items, car_visuals_[i]->body_matrix(cars[i]), car_visuals_[i]->exhaust_ends(), *f, backfire);
         // For the optional passes: the car's items marked as a car's (DrawItem::cinema_class), with their transforms the
         // frame before (motion blur). Nothing is done when no pass needs them.
         if (cinema_aux_active) {

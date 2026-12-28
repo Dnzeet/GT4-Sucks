@@ -2,9 +2,6 @@
 
 #include "gt4r/formats/model/mdls.h"
 
-#include "render/gpu_context.h"
-#include "scene/model.h"
-
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -16,194 +13,9 @@ namespace {
 
 using render::Mat4;
 using RVec = render::Vec3;
-namespace scene = gt3r::scene;
 
 constexpr u32 kSeed = 0x54321098; // the object's seed at its start (0x3D6C18)
 constexpr int kFrames = 6;        // the shapes a model switches between by the callback's id 0
-
-u32 rgba8(float r, float g, float b, float a) {
-    auto byte = [](float v) { return u32(std::clamp(int(std::lround(v * 255.0f)), 0, 255)); };
-    return byte(r) | (byte(g) << 8) | (byte(b) << 16) | (byte(a) << 24);
-}
-
-// A small soft texture the advanced look is drawn with: a radial soft blob (the road glow, the
-// smoke puff and a spark), white with its alpha falling to nothing at the edge.
-scene::Texture soft_texture(const char* name) {
-    constexpr int kSize = 64;
-    scene::Texture t;
-    t.name = name;
-    t.width = t.height = kSize;
-    t.clamp_u = t.clamp_v = true;
-    t.no_mips = true; // soft cards, no cut-out: mip levels add nothing
-    t.rgba.resize(size_t(kSize) * kSize);
-    for (int y = 0; y < kSize; ++y)
-        for (int x = 0; x < kSize; ++x) {
-            const float u = (float(x) + 0.5f) / float(kSize), v = (float(y) + 0.5f) / float(kSize);
-            const float dx = 2.0f * u - 1.0f, dy = 2.0f * v - 1.0f;
-            const float k = std::clamp(1.0f - std::sqrt(dx * dx + dy * dy), 0.0f, 1.0f);
-            const float a = k * k * (3.0f - 2.0f * k);
-            t.rgba[size_t(y) * kSize + size_t(x)] = rgba8(1.0f, 1.0f, 1.0f, a);
-        }
-    return t;
-}
-
-// A tapered, wobbly shell about +z (crossed segments around the axis), the advanced flame's layers. The
-// radius opens from the exhaust and tapers to the tip while an angular wave breaks the outline into
-// tongues; vertex alpha fades in at the root and out at the tip.
-void add_flame_shell(scene::Mesh& mesh, float length, float radius, float r, float g, float b, float max_alpha, float phase) {
-    constexpr int kSeg = 14, kRings = 10;
-    constexpr float kTwoPi = 6.283185307f;
-    const u32 first = u32(mesh.vertices.size());
-    for (int i = 0; i <= kRings; ++i) {
-        const float t = float(i) / float(kRings);
-        const float profile = std::pow(std::clamp(1.0f - t, 0.0f, 1.0f), 0.65f) * std::clamp(t / 0.07f, 0.0f, 1.0f);
-        const float root = t < 0.12f ? t / 0.12f : 1.0f;
-        const float tip = std::pow(std::clamp(1.0f - t, 0.0f, 1.0f), 0.8f);
-        const float cx = 0.045f * t * t * std::sin(phase + 5.0f * t), cy = 0.035f * t * t * std::cos(phase * 1.7f + 4.0f * t);
-        for (int j = 0; j <= kSeg; ++j) {
-            const float a = kTwoPi * float(j) / float(kSeg);
-            const float wave = 1.0f + 0.18f * t * std::sin(3.0f * a + phase + 7.0f * t) + 0.10f * t * std::sin(5.0f * a - 11.0f * t);
-            const float rr = radius * profile * wave;
-            const float alpha = max_alpha * root * tip * (0.82f + 0.18f * std::sin(4.0f * a + 9.0f * t + phase));
-            scene::Vertex v;
-            v.pos[0] = cx + rr * std::cos(a), v.pos[1] = cy + rr * std::sin(a), v.pos[2] = length * t;
-            v.normal[0] = std::cos(a), v.normal[1] = std::sin(a), v.normal[2] = 0.2f;
-            v.uv[0] = float(j) / float(kSeg), v.uv[1] = t;
-            v.color = rgba8(r, g, b, std::clamp(alpha, 0.0f, 1.0f));
-            mesh.vertices.push_back(v);
-        }
-    }
-    for (int i = 0; i < kRings; ++i)
-        for (int j = 0; j < kSeg; ++j) {
-            const u32 a = first + u32(i * (kSeg + 1) + j), c = a + u32(kSeg + 1);
-            for (const u32 k : {a, c, a + 1, a + 1, c, c + 1}) mesh.indices.push_back(k);
-        }
-}
-
-// Three crossed soft cards (smoke, sparks): one in each axis plane, so they read as a volume from any side.
-void add_crossed_cards(scene::Mesh& mesh, float size, float r, float g, float b, float a) {
-    const float h = 0.5f * size;
-    const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-    const float card[3][4][3] = {
-        {{-h, -h, 0}, {h, -h, 0}, {h, h, 0}, {-h, h, 0}},
-        {{-h, 0, -h}, {h, 0, -h}, {h, 0, h}, {-h, 0, h}},
-        {{0, -h, -h}, {0, -h, h}, {0, h, h}, {0, h, -h}},
-    };
-    const float normal[3][3] = {{0, 0, 1}, {0, 1, 0}, {1, 0, 0}};
-    for (int k = 0; k < 3; ++k) {
-        const u32 first = u32(mesh.vertices.size());
-        for (int j = 0; j < 4; ++j) {
-            scene::Vertex v;
-            v.pos[0] = card[k][j][0], v.pos[1] = card[k][j][1], v.pos[2] = card[k][j][2];
-            v.normal[0] = normal[k][0], v.normal[1] = normal[k][1], v.normal[2] = normal[k][2];
-            v.uv[0] = uv[j][0], v.uv[1] = uv[j][1];
-            v.color = rgba8(r, g, b, a);
-            mesh.vertices.push_back(v);
-        }
-        for (const u32 idx : {u32(0), u32(1), u32(2), u32(0), u32(2), u32(3)}) mesh.indices.push_back(first + idx);
-    }
-}
-
-// A quad on y = 0 (the glow on the road under the exhaust).
-void add_ground_quad(scene::Mesh& mesh, float size, float r, float g, float b, float a) {
-    const float uv[4][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 1}};
-    const float xz[4][2] = {{-0.5f, -0.5f}, {0.5f, -0.5f}, {0.5f, 0.5f}, {-0.5f, 0.5f}};
-    for (int j = 0; j < 4; ++j) {
-        scene::Vertex v;
-        v.pos[0] = xz[j][0] * size, v.pos[1] = 0, v.pos[2] = xz[j][1] * size;
-        v.normal[0] = 0, v.normal[1] = 1, v.normal[2] = 0;
-        v.uv[0] = uv[j][0], v.uv[1] = uv[j][1];
-        v.color = rgba8(r, g, b, a);
-        mesh.vertices.push_back(v);
-    }
-    for (const u32 idx : {u32(0), u32(1), u32(2), u32(0), u32(2), u32(3)}) mesh.indices.push_back(idx);
-}
-
-std::unique_ptr<render::GpuModel> make_flame_model(render::GpuContext& ctx, const float rgba[4]) {
-    // Three layers: an orange sheath, a blue-white hot core and a longer, dim red tail.
-    struct Layer {
-        float length, radius, r, g, b, a, phase;
-    };
-    const Layer layers[3] = {
-        {1.00f, 0.15f, 1.00f, 0.38f, 0.08f, 0.80f, 0.0f}, // sheath
-        {0.54f, 0.065f, 0.68f, 0.88f, 1.00f, 0.95f, 2.1f}, // hot core
-        {1.24f, 0.085f, 0.92f, 0.12f, 0.04f, 0.42f, 4.2f}, // red tail
-    };
-    scene::Model m;
-    m.name = "exhaust flame advanced";
-    scene::Mesh mesh;
-    mesh.name = "flame";
-    const float k = std::clamp(rgba[3], 0.0f, 1.0f);
-    for (const Layer& l : layers) {
-        const size_t first_index = mesh.indices.size();
-        add_flame_shell(mesh, l.length, l.radius, l.r * rgba[0], l.g * rgba[1], l.b * rgba[2], l.a * k, l.phase);
-        scene::Primitive p;
-        p.first_index = u32(first_index);
-        p.index_count = u32(mesh.indices.size() - first_index);
-        p.flags = scene::kAdditive | scene::kUnlit | scene::kNoDepthWrite | scene::kDoubleSided;
-        mesh.primitives.push_back(p);
-    }
-    m.meshes.push_back(std::move(mesh));
-    m.compute_bounds();
-    return std::make_unique<render::GpuModel>(ctx, m);
-}
-
-std::unique_ptr<render::GpuModel> make_smoke_model(render::GpuContext& ctx) {
-    scene::Model m;
-    m.name = "exhaust smoke advanced";
-    m.textures.push_back(soft_texture("exhaust smoke puff"));
-    scene::Mesh mesh;
-    mesh.name = "smoke";
-    add_crossed_cards(mesh, 1.0f, 0.13f, 0.13f, 0.15f, 1.0f);
-    scene::Primitive p;
-    p.index_count = u32(mesh.indices.size());
-    p.texture = 0;
-    p.flags = scene::kAlphaBlend | scene::kUnlit | scene::kNoDepthWrite | scene::kDoubleSided;
-    mesh.primitives.push_back(p);
-    m.meshes.push_back(std::move(mesh));
-    m.compute_bounds();
-    return std::make_unique<render::GpuModel>(ctx, m);
-}
-
-std::unique_ptr<render::GpuModel> make_spark_model(render::GpuContext& ctx) {
-    scene::Model m;
-    m.name = "exhaust spark advanced";
-    m.textures.push_back(soft_texture("exhaust spark"));
-    scene::Mesh mesh;
-    mesh.name = "spark";
-    add_crossed_cards(mesh, 1.0f, 1.0f, 0.82f, 0.35f, 1.0f);
-    scene::Primitive p;
-    p.index_count = u32(mesh.indices.size());
-    p.texture = 0;
-    p.flags = scene::kAdditive | scene::kUnlit | scene::kNoDepthWrite | scene::kDoubleSided;
-    mesh.primitives.push_back(p);
-    m.meshes.push_back(std::move(mesh));
-    m.compute_bounds();
-    return std::make_unique<render::GpuModel>(ctx, m);
-}
-
-std::unique_ptr<render::GpuModel> make_road_glow_model(render::GpuContext& ctx, const float rgba[4]) {
-    scene::Model m;
-    m.name = "exhaust glow advanced";
-    m.textures.push_back(soft_texture("exhaust glow blob"));
-    scene::Mesh mesh;
-    mesh.name = "glow";
-    add_ground_quad(mesh, 1.12f, 1.0f * rgba[0], 0.48f * rgba[1], 0.16f * rgba[2], 0.85f * std::clamp(rgba[3], 0.0f, 1.0f));
-    scene::Primitive p;
-    p.index_count = u32(mesh.indices.size());
-    p.texture = 0;
-    p.flags = scene::kAdditive | scene::kUnlit | scene::kNoDepthWrite | scene::kDoubleSided;
-    mesh.primitives.push_back(p);
-    m.meshes.push_back(std::move(mesh));
-    m.compute_bounds();
-    return std::make_unique<render::GpuModel>(ctx, m);
-}
-
-// The life's fade in at the start and its fade out at the end, smooth (0 at both ends).
-float flame_fade(float t) {
-    const float x = t < 0.12f ? t / 0.12f : (t > 0.55f ? std::clamp((1.0f - t) / 0.45f, 0.0f, 1.0f) : 1.0f);
-    return x * x * (3.0f - 2.0f * x);
-}
 
 float f32_at(ByteSpan d, size_t o) {
     float v;
@@ -416,18 +228,11 @@ ExhaustFlameLook::ExhaustFlameLook(render::GpuContext& ctx, ByteSpan set, ByteSp
                 frames_[size_t(model)].push_back(m.meshes.empty() ? nullptr : std::make_unique<render::GpuModel>(ctx, m));
             }
         }
-    // Ours: the advanced look's own soft-edged meshes, drawn instead of the frames above under the same
-    // course colour and sizes. Always built (a few vertices and one tiny soft texture each).
-    flame_ = make_flame_model(ctx, rgba);
-    smoke_puff_ = make_smoke_model(ctx);
-    spark_ = make_spark_model(ctx);
-    road_glow_ = make_road_glow_model(ctx, rgba);
 }
 
 ExhaustFlameLook::~ExhaustFlameLook() = default;
 
 BackfireMode ExhaustFlameLook::parse_backfire_mode(std::string_view value) {
-    if (value == "advanced") return BackfireMode::Realistic;
     if (value == "enhanced") return BackfireMode::Enhanced;
     if (value == "dramatic") return BackfireMode::Dramatic;
     if (value == "realistic") return BackfireMode::Realistic;
@@ -436,9 +241,9 @@ BackfireMode ExhaustFlameLook::parse_backfire_mode(std::string_view value) {
 
 ExhaustFlameLook::BackfireScale ExhaustFlameLook::parse_backfire(std::string_view value) {
     switch (parse_backfire_mode(value)) {
-    case BackfireMode::Enhanced: return {1.2f, 1.65f, 1.5f, true};
-    case BackfireMode::Dramatic: return {1.45f, 2.35f, 2.1f, true};
-    case BackfireMode::Realistic: return {1.1f, 1.3f, 1.2f, true};
+    case BackfireMode::Enhanced: return {1.2f, 1.65f, 1.5f};
+    case BackfireMode::Dramatic: return {1.45f, 2.35f, 2.1f};
+    case BackfireMode::Realistic: return {1.1f, 1.3f, 1.2f};
     case BackfireMode::Original: return {};
     }
     return {};
@@ -456,56 +261,21 @@ const render::GpuModel* ExhaustFlameLook::frame(int model, float t) const {
 }
 
 void ExhaustFlameLook::add_flame_items(std::vector<render::DrawItem>& items, const Mat4& body, const std::vector<ExhaustEnd>& ends,
-                                       const ExhaustFlames& flames, BackfireScale scale, float speed) const {
+                                       const ExhaustFlames& flames, BackfireScale scale) const {
     for (size_t i = 0; i < ends.size(); ++i) {
         const ExhaustFlames::Flame& f = flames.flames()[i & 3];
         if (!(f.t > 0)) continue;
+        const render::GpuModel* g = frame(0, f.t);
+        if (!g) continue;
         // Turned about y to the end's heading and about x to its slope: the model's +z along the direction.
         RVec x, z;
         heading(ends[i].dir, x, z);
         z = ends[i].dir;
         const RVec y = render::cross(z, x);
-        const float fade = scale.procedural ? flame_fade(f.t) : 1.0f;
-        if (fade <= 0) continue;
         const float s = size_[0] * f.size;
         const float stretch = f.strength >= 0.0f ? 0.75f + 0.5f * f.strength : 1.0f;
-        const Mat4 place = body * columns(x, y, z, ends[i].pos) * render::rotate_z(f.roll * (3.14159265f / 180));
-        if (scale.procedural) {
-            // The advanced look: at rest a compact, lumpy flame; at speed the slipstream draws it out
-            // into a straight jet. Its layered meshes carry the hot core, orange sheath and red tail.
-            // The flame grows from the exhaust over the first half of its life, then stretches and thins.
-            const float grow = std::clamp(f.t / 0.45f, 0.0f, 1.0f);
-            const float grow_s = grow * grow * (3.0f - 2.0f * grow);
-            const float v = std::clamp(std::fabs(speed) / 55.0f, 0.0f, 1.0f);
-            const float length = s * scale.length * stretch * (0.35f + 0.65f * grow_s) * (1.0f + 0.95f * v) *
-                                 (1.0f + 0.05f * std::sin(f.t * 53.0f + f.roll));
-            const float width = s * scale.width * f.width * (1.15f - 0.35f * grow_s) * (1.0f - 0.30f * v) *
-                                (1.0f + 0.07f * std::sin(f.t * 31.0f + f.roll));
-            const Mat4 m = place * render::scale({width, width * (1.0f + 0.12f * std::sin(f.t * 23.0f + f.roll)), length});
-            items.push_back({flame_.get(), m, 0});
-            // A thin, dimming smoke puff and a hot spark trailing the tip: the black puff fades with
-            // the life; the spark appears mid-life once the pop is burning.
-            if (smoke_puff_) {
-                const float puff = s * (0.30f + 0.35f * f.t);
-                const Mat4 sm = place * render::translate({0, 0, length * (0.45f + 0.5f * f.t)}) *
-                                render::scale({puff, puff, puff});
-                render::DrawItem it{smoke_puff_.get(), sm, 0};
-                it.alpha = 0.32f * fade;
-                items.push_back(it);
-            }
-            if (spark_ && f.strength >= 0.0f && f.t > 0.15f && f.t < 0.85f) {
-                const float travel = length * (0.55f + 0.65f * f.t);
-                const float lift = 0.10f * f.t + 0.05f * f.strength;
-                const float sp = s * (0.045f + 0.035f * f.strength) * (1.0f + 0.6f * std::sin(f.t * 67.0f + f.roll));
-                const Mat4 m2 = place * render::translate({0.04f * std::sin(f.t * 41.0f) * s, lift, travel}) *
-                                render::scale({sp, sp, sp});
-                items.push_back({spark_.get(), m2, 0});
-            }
-            continue;
-        }
-        const render::GpuModel* g = frame(0, f.t);
-        if (!g) continue;
-        const Mat4 m = place * render::scale({s * scale.width * f.width, s * scale.width * f.width, s * scale.length * stretch});
+        const Mat4 m = body * columns(x, y, z, ends[i].pos) * render::rotate_z(f.roll * (3.14159265f / 180)) *
+                       render::scale({s * scale.width * f.width, s * scale.width * f.width, s * scale.length * stretch});
         items.push_back({g, m, 0});
     }
 }
@@ -515,23 +285,11 @@ void ExhaustFlameLook::add_glow_items(std::vector<render::DrawItem>& items, cons
     for (size_t i = 0; i < ends.size(); ++i) {
         const ExhaustFlames::Flame& f = flames.flames()[i & 3];
         if (!(f.t > 0)) continue;
+        const render::GpuModel* g = frame(1, f.t);
+        if (!g) continue;
         // On the road under the end, turned about y to its heading only.
         RVec x, z;
         heading(ends[i].dir, x, z);
-        if (scale.procedural) {
-            const float fade = flame_fade(f.t);
-            if (fade > 0 && road_glow_) {
-                const float s = size_[1] * f.size * scale.glow * (1.1f + 0.2f * f.t);
-                const Mat4 m = ground * columns(x, {0, 1, 0}, z, {ends[i].pos.x, 0, ends[i].pos.z}) *
-                               render::scale({s * scale.width, 1.0f, s * scale.length * 1.35f});
-                render::DrawItem it{road_glow_.get(), m, 0};
-                it.alpha = fade;
-                items.push_back(it);
-            }
-            continue;
-        }
-        const render::GpuModel* g = frame(1, f.t);
-        if (!g) continue;
         const float s = size_[1] * f.size * scale.glow;
         const Mat4 m = ground * columns(x, {0, 1, 0}, z, {ends[i].pos.x, 0, ends[i].pos.z}) * render::scale({s, s, s});
         items.push_back({g, m, 0});
