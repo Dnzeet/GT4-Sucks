@@ -1,0 +1,70 @@
+diff --git a/src/gt4r/race/exhaust_flames.cpp b/src/gt4r/race/exhaust_flames.cpp
+index 72b8292..900b550 100644
+--- a/src/gt4r/race/exhaust_flames.cpp
++++ b/src/gt4r/race/exhaust_flames.cpp
+@@ -235,8 +235,8 @@ ExhaustFlameLook::ExhaustFlameLook(render::GpuContext& ctx, ByteSpan set, ByteSp
+     for (int shape = 0; shape < 2; ++shape)
+         for (int k = 0; k < puff::kFrames; ++k) {
+             const int seed = 11 + 29 * shape;
+-            gt3r::scene::Model m = puff_model(puff::picture(k, seed, false), side, 0xB0FFFFFFu);
+-            const gt3r::scene::Model end = puff_model(puff::picture(k, seed, true), across, 0xC0FFFFFFu);
++            gt3r::scene::Model m = puff_model(puff::picture(k, seed, false), side, 0x70FFFFFFu);
++            const gt3r::scene::Model end = puff_model(puff::picture(k, seed, true), across, 0x60FFFFFFu);
+             m.textures.push_back(end.textures[0]);
+             gt3r::scene::Mesh disc = end.meshes[0];
+             disc.primitives[0].texture = 1;
+@@ -246,7 +246,7 @@ ExhaustFlameLook::ExhaustFlameLook(render::GpuContext& ctx, ByteSpan set, ByteSp
+         }
+     const std::vector<std::array<float, 20>> floor{{-0.5f, 0.01f, -0.5f, 0, 0, 0.5f, 0.01f, -0.5f, 1, 0, 0.5f, 0.01f, 0.5f, 1, 1,
+                                                     -0.5f, 0.01f, 0.5f, 0, 1}};
+-    puff_light_ = std::make_unique<render::GpuModel>(ctx, puff_model(puff::picture(1, 11, true), floor, 0x50FFFFFFu));
++    puff_light_ = std::make_unique<render::GpuModel>(ctx, puff_model(puff::picture(1, 11, true), floor, 0x30FFFFFFu));
+     // The course's flame color and sizes (Env0 +0x17B4: RGBA, then the flame's size and the glow's); all six 1 when
+     // the color is all 0 (0x397C38).
+     float rgba[4] = {1, 1, 1, 1};
+@@ -343,7 +343,7 @@ void ExhaustFlameLook::add_flame_items(std::vector<render::DrawItem>& items, con
+             // A short ragged ball at the mouth, in metres; its size follows the pop's strength.
+             const float power = f.strength >= 0.0f ? std::clamp(f.strength, 0.0f, 1.0f) : 0.5f;
+             const float size = s * (0.5f + 0.5f * std::min(f.width, 1.0f));
+-            const float length = size * (0.24f + 0.34f * power), width = size * (0.22f + 0.28f * power);
++            const float length = size * (0.18f + 0.22f * power), width = size * (0.13f + 0.15f * power);
+             const float v = std::clamp(std::fabs(speed) / 60.0f, 0.0f, 1.0f);
+             const float drift = smooth01(0.40f, 1.0f, f.t) * (0.05f + 0.15f * v); // left behind the mouth
+             const int shape = int(std::fabs(f.roll)) & 1;
+@@ -381,7 +381,7 @@ void ExhaustFlameLook::add_glow_items(std::vector<render::DrawItem>& items, cons
+         const float s = size_[1] * f.size * scale.glow;
+         const Mat4 m = ground * columns(x, {0, 1, 0}, z, {ends[i].pos.x, 0, ends[i].pos.z}) * render::scale({s, s, s});
+         if (scale.puff) { // a small blue light on the road instead of the game's orange one
+-            const float d = 0.6f + 0.6f * std::clamp(f.strength, 0.0f, 1.0f);
++            const float d = 0.45f + 0.35f * std::clamp(f.strength, 0.0f, 1.0f);
+             render::DrawItem it{puff_light_.get(),
+                                 ground * columns(x, {0, 1, 0}, z, {ends[i].pos.x, 0, ends[i].pos.z}) * render::scale({d, 1.0f, d}), 0};
+             it.alpha = 1.0f - smooth01(0.30f, 1.0f, f.t);
+diff --git a/src/gt4r/race/puff_flame.h b/src/gt4r/race/puff_flame.h
+index 9624a68..ab34f5d 100644
+--- a/src/gt4r/race/puff_flame.h
++++ b/src/gt4r/race/puff_flame.h
+@@ -60,17 +60,18 @@ inline std::vector<uint8_t> picture(int frame, int seed, bool end_view) {
+                 const float cu = (u - k[0] * 0.32f) / (k[0] * 0.26f), cv = v / (k[1] * 0.40f + 0.001f);
+                 core_r = std::sqrt(cu * cu + cv * cv);
+             }
+-            float a = 1.0f - step01(0.35f, 1.0f, r + (n - 0.5f) * k[2] * 1.4f);
+-            a *= std::clamp(1.0f - k[2] * 0.45f + m * k[2] * 0.9f, 0.0f, 1.0f) * k[4];
++            float a = 1.0f - step01(0.35f, 1.0f, r + (n - 0.5f) * k[2] * 0.9f);
++            a *= std::clamp(1.0f - k[2] * 0.30f + m * k[2] * 0.9f, 0.0f, 1.0f) * k[4];
+             // Nothing may reach the picture's edge (the quad would show).
+             a *= 1.0f - step01(0.42f, 0.50f, std::fabs(v));
+             a *= 1.0f - step01(0.90f, 1.00f, u);
+             if (end_view) a *= step01(0.0f, 0.08f, u);
+             const float core = k[3] * (1.0f - step01(0.2f, 1.1f, core_r + (m - 0.5f) * 1.2f));
+             uint8_t* px = &out[(size_t(j) * kSize + i) * 4];
+-            px[0] = uint8_t(20.0f + 235.0f * core);
+-            px[1] = uint8_t(130.0f + 90.0f * core);
+-            px[2] = uint8_t(255.0f - 20.0f * core);
++            // Dark on purpose: the renderer draws additive car flames 6.5 times as bright.
++            px[0] = uint8_t(3.0f + 36.0f * core);
++            px[1] = uint8_t(12.0f + 20.0f * core);
++            px[2] = uint8_t(40.0f + 2.0f * core);
+             px[3] = uint8_t(255.0f * std::clamp(a + core * 0.5f * a, 0.0f, 1.0f));
+         }
+     return out;
