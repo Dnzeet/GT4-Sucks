@@ -105,34 +105,40 @@ void draw_top_left(const Gt7HudContext& c, const HudState& s) {
     const float o = s.opacity;
     const float x = -c.side + 16.0f, y = 14.0f;
 
-    // Subtle translucent header strip matching GT7.
-    fill_rect(c, x, y, 168, 42, 15, 22, 34, 0.36f * o);
+    // Soft feathered slate fade behind POS / LAP (no hard boxy rectangle).
+    std::vector<SDL_Vertex> hdr;
+    const SDL_Vertex h0 = vtx(c, x + 38.0f, y, 16, 22, 32, 0.34f * o);
+    const SDL_Vertex h1 = vtx(c, x + 178.0f, y, 16, 22, 32, 0.0f);
+    const SDL_Vertex h2 = vtx(c, x + 178.0f, y + 40.0f, 16, 22, 32, 0.0f);
+    const SDL_Vertex h3 = vtx(c, x + 38.0f, y + 40.0f, 16, 22, 32, 0.34f * o);
+    hdr.insert(hdr.end(), {h0, h1, h2, h0, h2, h3});
+    draw_tris(c, hdr);
 
     if (s.show_position && !s.license) {
-        // Signature bright light-gray square for the player's position.
-        fill_rect(c, x, y, 40, 42, 235, 240, 246, 0.92f * o);
+        // Signature crisp light-gray square for the player's position.
+        fill_rect(c, x, y, 38, 40, 236, 240, 245, 0.94f * o);
         const std::string p_str = std::to_string(std::clamp(s.place, 0, 99));
-        c.draw_text("FC_26", 88, 1, x + 20, y + 21, kCentered | kMiddleOfLine, kDark, o, p_str);
+        c.draw_text("FC_26", 84, 1, x + 19, y + 20, kCentered | kMiddleOfLine, kDark, o, p_str);
 
-        c.draw_text("hm_16", 55, 1, x + 48, y + 14, 0, kSoftWhite, o * 0.85f, "POSITION");
+        c.draw_text("hm_16", 56, 1, x + 46, y + 13, 0, kSoftWhite, o * 0.88f, "POSITION");
         char tot[16];
         std::snprintf(tot, sizeof tot, "/ %d", std::max(1, int(s.cars.size())));
-        c.draw_text("hn_20R", 78, 1, x + 48, y + 34, 0, kWhite, o, tot);
+        c.draw_text("hn_20R", 76, 1, x + 46, y + 32, 0, kWhite, o, tot);
     }
 
     if (s.show_lap && !s.no_lap) {
-        const float lx = s.license ? x + 12 : x + 112;
+        const float lx = s.license ? x + 12 : x + 110;
         if (s.license && s.cones_total > 0) {
-            c.draw_text("hm_16", 55, 1, lx, y + 14, 0, kSoftWhite, o * 0.85f, "CONES");
+            c.draw_text("hm_16", 56, 1, lx, y + 13, 0, kSoftWhite, o * 0.88f, "CONES");
             char buf[32];
             std::snprintf(buf, sizeof buf, "%d/%d", std::clamp(s.cones, 0, 999), s.cones_total);
-            c.draw_text("hn_20R", 78, 1, lx, y + 34, 0, kWhite, o, buf);
+            c.draw_text("hn_20R", 76, 1, lx, y + 32, 0, kWhite, o, buf);
         } else {
-            c.draw_text("hm_16", 55, 1, lx, y + 14, 0, kSoftWhite, o * 0.85f, "LAP");
+            c.draw_text("hm_16", 56, 1, lx, y + 13, 0, kSoftWhite, o * 0.88f, "LAP");
             char buf[32];
             if (s.laps > 0) std::snprintf(buf, sizeof buf, "%d/%d", std::clamp(s.lap, 0, 999), s.laps);
             else std::snprintf(buf, sizeof buf, "%d", std::clamp(s.lap, 0, 999));
-            c.draw_text("hn_20R", 78, 1, lx, y + 34, 0, kWhite, o, buf);
+            c.draw_text("hn_20R", 76, 1, lx, y + 32, 0, kWhite, o, buf);
         }
     }
 }
@@ -254,41 +260,84 @@ void draw_center_cluster(const Gt7HudContext& c, const HudState& s) {
               18, 20, 26, 0.58f * o);
     draw_tris(c, bg);
 
-    // Sweeping GT7 tick RPM bar across the top edge.
+    // Continuous smooth sweeping GT7 RPM band across the top edge (not blocky LEDs).
     if (s.show_gauges) {
         const float max_rpm = std::max(1000.0f, s.rev_dial);
         const float rpm_frac = std::clamp(s.rpm / max_rpm, 0.0f, 1.0f);
         const float red_frac = std::clamp(s.red_line / max_rpm, 0.1f, 1.0f);
-        constexpr int kTicks = 36;
-        std::vector<SDL_Vertex> ticks;
-        ticks.reserve(size_t(kTicks) * 6);
-        for (int i = 0; i < kTicks; ++i) {
-            const float f = float(i) / float(kTicks - 1);
-            const float tx = cx - (topW * 0.5f - 4.0f) + f * (topW - 8.0f);
-            const float arch = -std::sin(f * kPi) * 4.0f;
-            const float ty = topY + 5.0f + arch;
-            const bool lit = f <= rpm_frac;
-            u8 r = 255, g = 255, b = 255;
-            float a = 0.22f * o;
-            if (lit) {
-                a = 0.96f * o;
-                if (f >= red_frac) { r = 255; g = 96; b = 148; }
-                else if (f > 0.45f) { r = 217; g = 152; b = 255; }
-                else { r = 235; g = 242; b = 255; }
-            } else if (f >= red_frac) {
-                r = 255; g = 80; b = 110; a = 0.30f * o;
+        constexpr int kSegs = 48;
+        const float x_left = cx - (topW * 0.5f - 2.0f);
+        const float span = topW - 4.0f;
+        const auto arch_y = [&](float f) { return topY + 4.5f - std::sin(f * kPi) * 3.8f; };
+
+        // Base unlit track ribbon + subtle redline tint on the right end.
+        std::vector<SDL_Vertex> track;
+        track.reserve(size_t(kSegs) * 6);
+        for (int i = 0; i < kSegs; ++i) {
+            const float f0 = float(i) / float(kSegs), f1 = float(i + 1) / float(kSegs);
+            const float x0 = x_left + f0 * span, x1 = x_left + f1 * span;
+            const float y0 = arch_y(f0), y1 = arch_y(f1);
+            const bool red = f0 >= red_frac;
+            push_quad(track, c, x0, y0, x1, y1, x1, y1 + 6.5f, x0, y0 + 6.5f, red ? 255 : 255, red ? 84 : 255, red ? 116 : 255,
+                      (red ? 0.24f : 0.13f) * o);
+        }
+        draw_tris(c, track);
+
+        // Active filled RPM ribbon: crisp off-white -> soft lavender/violet -> rose at redline.
+        if (rpm_frac > 0.004f) {
+            std::vector<SDL_Vertex> band;
+            const int lit_segs = std::max(1, int(std::ceil(rpm_frac * float(kSegs))));
+            band.reserve(size_t(lit_segs) * 6);
+            const auto color_at = [&](float f, u8& r, u8& g, u8& b) {
+                if (f >= red_frac) {
+                    const float t = std::clamp((f - red_frac) / std::max(0.05f, 1.0f - red_frac), 0.0f, 1.0f);
+                    r = 255;
+                    g = u8(168.0f - 78.0f * t);
+                    b = u8(224.0f - 84.0f * t);
+                } else {
+                    const float t = std::clamp(f / red_frac, 0.0f, 1.0f);
+                    r = u8(236.0f - 10.0f * t);
+                    g = u8(240.0f - 84.0f * t);
+                    b = u8(250.0f - 2.0f * t);
+                }
+            };
+            for (int i = 0; i < lit_segs; ++i) {
+                const float f0 = float(i) / float(kSegs);
+                const float f1 = std::min(rpm_frac, float(i + 1) / float(kSegs));
+                if (f1 <= f0) break;
+                const float x0 = x_left + f0 * span, x1 = x_left + f1 * span;
+                const float y0 = arch_y(f0), y1 = arch_y(f1);
+                u8 r0, g0, b0, r1, g1, b1;
+                color_at(f0, r0, g0, b0);
+                color_at(f1, r1, g1, b1);
+                const SDL_Vertex p0 = vtx(c, x0, y0, r0, g0, b0, 0.94f * o);
+                const SDL_Vertex p1 = vtx(c, x1, y1, r1, g1, b1, 0.94f * o);
+                const SDL_Vertex p2 = vtx(c, x1, y1 + 6.5f, r1, g1, b1, 0.88f * o);
+                const SDL_Vertex p3 = vtx(c, x0, y0 + 6.5f, r0, g0, b0, 0.88f * o);
+                band.insert(band.end(), {p0, p1, p2, p0, p2, p3});
             }
-            const float th = lit ? 7.5f : 5.0f;
-            push_quad(ticks, c, tx - 1.2f, ty, tx + 1.2f, ty, tx + 1.2f, ty + th, tx - 1.2f, ty + th, r, g, b, a);
+            draw_tris(c, band);
+        }
+
+        // Delicate 1px hairline tick marks along the lower edge of the RPM band.
+        std::vector<SDL_Vertex> ticks;
+        const int tick_count = std::clamp(int(std::lround(max_rpm / 1000.0f)), 6, 12);
+        for (int i = 1; i < tick_count; ++i) {
+            const float f = float(i) / float(tick_count);
+            const float tx = x_left + f * span;
+            const float ty = arch_y(f) + 6.5f;
+            const float th = (i % 2 == 0) ? 3.5f : 2.0f;
+            push_quad(ticks, c, tx - 0.35f, ty - 6.5f, tx + 0.35f, ty - 6.5f, tx + 0.35f, ty + th, tx - 0.35f, ty + th, 20, 22, 28,
+                      0.45f * o);
         }
         draw_tris(c, ticks);
 
-        // Dual shift-light dots above the center of the rev bar.
+        // Two subtle shift-light indicators centered just above the arch.
         if (s.show_shift_lamp) {
             const bool blink = s.shift_lamp && std::fmod(s.time, 0.16) < 0.08;
-            const float a = blink ? o : 0.25f * o;
-            fill_circle(c, cx - 4.0f, topY - 4.0f, 1.8f, 8, 255, 52, 68, a);
-            fill_circle(c, cx + 4.0f, topY - 4.0f, 1.8f, 8, 255, 52, 68, a);
+            const float a = blink ? o : 0.20f * o;
+            fill_rect(c, cx - 4.2f, topY - 4.8f, 2.4f, 2.4f, 255, 58, 68, a);
+            fill_rect(c, cx + 1.8f, topY - 4.8f, 2.4f, 2.4f, 255, 58, 68, a);
         }
     }
 
@@ -329,7 +378,7 @@ void draw_left_flank(const Gt7HudContext& c, const HudState& s) {
         stroke_line(v, c, bx - 4, by + bh, bx + 5, by + bh, 0.7f, 255, 255, 255, 0.55f * o);
         draw_tris(c, v);
         const float bf = bh * std::clamp(s.brake, 0.0f, 1.0f);
-        if (bf > 0.5f) fill_rect(c, bx - 2.5f, by + bh - bf, 5.0f, bf, 255, 56, 68, 0.95f * o);
+        if (bf > 0.5f) fill_rect(c, bx - 2.2f, by + bh - bf, 4.4f, bf, 244, 247, 252, 0.92f * o);
     }
 
     // 2) Semicircular fuel arc + odometer readout.
@@ -345,16 +394,16 @@ void draw_left_flank(const Gt7HudContext& c, const HudState& s) {
                        low ? 64 : 255, 0.92f * o);
         }
         draw_tris(c, v);
-        c.draw_text("hm_16", 46, 1, fx - fr - 4, fy + 3, kEndsAtPen, kSoftWhite, o * 0.85f, "E");
-        c.draw_text("hm_16", 46, 1, fx + fr + 4, fy + 3, 0, kSoftWhite, o * 0.85f, "F");
-        c.draw_text("hm_16", 44, 1, fx, fy + 1, kCentered, kSoftWhite, o * 0.78f, "FUEL");
+        c.draw_text("hm_16", 50, 1, fx - fr - 4, fy + 3, kEndsAtPen, kSoftWhite, o * 0.85f, "E");
+        c.draw_text("hm_16", 50, 1, fx + fr + 4, fy + 3, 0, kSoftWhite, o * 0.85f, "F");
+        c.draw_text("hm_16", 46, 1, fx, fy + 1, kCentered, kSoftWhite, o * 0.78f, "FUEL");
     }
     if (s.show_odometer) {
         const float whole = s.odometer_m ? float(*s.odometer_m) / (c.mph ? 1609.344f : 1000.0f)
                                          : s.trip_m / (c.mph ? 1609.344f : 1000.0f);
         char odo[16];
         std::snprintf(odo, sizeof odo, "%08.1f", std::clamp(whole, 0.0f, 999999.9f));
-        c.draw_text("hn_20R", 46, 1, cx - 178.0f, bot - 3.0f, kCentered, kSoftWhite, o * 0.88f, odo);
+        c.draw_text("hn_20R", 52, 1, cx - 178.0f, bot - 3.0f, kCentered, kSoftWhite, o * 0.88f, odo);
     }
 
     // 3) 4-wheel tire wear diagram (uses real HudState::tire_rgb[4]).
@@ -409,7 +458,7 @@ void draw_right_flank(const Gt7HudContext& c, const HudState& s) {
             stroke_arc(ring, c, ix, iy, 6.2f, 7.2f, 0.0f, 2.0f * kPi, 16, lit ? 255 : 255, lit ? 190 : 255, lit ? 20 : 255,
                        (lit ? 0.95f : dim ? 0.50f : 0.22f) * o);
             draw_tris(c, ring);
-            c.draw_text("hm_16", 34, 1, ix, iy + 0.5f, kCentered | kMiddleOfLine, lit ? 0x8014BEFFu : kSoftWhite,
+            c.draw_text("hm_16", 46, 1, ix, iy + 0.5f, kCentered | kMiddleOfLine, lit ? 0x8014BEFFu : kSoftWhite,
                         (lit ? 0.98f : dim ? 0.65f : 0.30f) * o, kLabels[i]);
         }
     }
@@ -428,11 +477,11 @@ void draw_right_flank(const Gt7HudContext& c, const HudState& s) {
         }
         const float norm = std::clamp(s.boost / 2.4f, 0.0f, 1.0f);
         const float na = a0 + (a1 - a0) * norm;
-        stroke_line(v, c, gx, gy, gx + std::cos(na) * (gr - 3.0f), gy + std::sin(na) * (gr - 3.0f), 0.95f, 255, 86, 86, 0.95f * o);
+        stroke_line(v, c, gx, gy, gx + std::cos(na) * (gr - 3.0f), gy + std::sin(na) * (gr - 3.0f), 0.95f, 255, 255, 255, 0.94f * o);
         draw_tris(c, v);
         fill_circle(c, gx, gy, 2.0f, 10, 255, 255, 255, o);
-        c.draw_text("hm_16", 34, 1, gx, gy + 9.0f, kCentered | kMiddleOfLine, kSoftWhite, o * 0.85f, "x100");
-        c.draw_text("hm_16", 34, 1, gx, gy + 15.0f, kCentered | kMiddleOfLine, kSoftWhite, o * 0.85f, "kPa");
+        c.draw_text("hm_16", 46, 1, gx, gy + 11.0f, kCentered | kMiddleOfLine, kSoftWhite, o * 0.85f, "x100");
+        c.draw_text("hm_16", 44, 1, gx, gy + 19.0f, kCentered | kMiddleOfLine, kSoftWhite, o * 0.85f, "kPa");
     }
 }
 
