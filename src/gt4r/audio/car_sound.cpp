@@ -1,6 +1,8 @@
 #include "gt4r/audio/car_sound.h"
 
+#include "base/file.h"
 #include "base/log.h"
+#include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/specdb.h"
 #include "gt4r/sim/equipment.h"
 #include "vfs/vfs.h"
@@ -57,13 +59,20 @@ CarSoundFiles car_sound_files(db::SpecDb& db, const std::string& car) {
         const std::optional<u32> id = t ? part(db, car, table, prefix) : std::nullopt;
         return id ? t->row(*id) : ByteSpan();
     };
-    return files_of(row("ENGINE", "en_"), row("MUFFLER", "mu_"), row("TURBINEKIT", "tk_"), row("GEAR", "ge_"));
+    CarSoundFiles f = files_of(row("ENGINE", "en_"), row("MUFFLER", "mu_"), row("TURBINEKIT", "tk_"), row("GEAR", "ge_"));
+    if (const db::ModCarDef* d = db.mod_cars().def(car); d && !f.engine.empty()) f.own = mod_car_sound_files(*d, f.muffler);
+    return f;
 }
 
 CarSoundFiles car_sound_files(db::SpecDb& db, const sim::Equipment& eq) {
     using E = sim::Equipment;
     const auto row = [&](u32 slot) { return db::part_row(db, eq.part(slot)); };
-    return files_of(row(E::Engine), row(E::Muffler), row(E::TurbineKit), row(E::Gear));
+    CarSoundFiles f = files_of(row(E::Engine), row(E::Muffler), row(E::TurbineKit), row(E::Gear));
+    if (!f.engine.empty() && !db.mod_cars().empty())
+        if (const db::Labels* cars = db.labels("GENERIC_CAR"))
+            if (const std::string* label = cars->label(db::part_row_id(eq.part(E::Car))))
+                if (const db::ModCarDef* d = db.mod_cars().def(*label)) f.own = mod_car_sound_files(*d, f.muffler);
+    return f;
 }
 
 std::string CarSoundFiles::variant_name(int index) {
@@ -259,16 +268,14 @@ bool CarSound::load(const std::string& car_label) {
 }
 
 bool CarSound::load(const CarSoundFiles& files) {
+    stop();
     files_ = files;
     if (files_.engine.empty()) return false;
-    return load(files_.id, files_.variant_index());
+    load_banks();
+    return loaded();
 }
 
-bool CarSound::load(const sim::Equipment& equipment) {
-    files_ = car_sound_files(vfs_, equipment);
-    if (files_.engine.empty()) return false;
-    return load(files_.id, files_.variant_index());
-}
+bool CarSound::load(const sim::Equipment& equipment) { return load(car_sound_files(vfs_, equipment)); }
 
 bool CarSound::load(int sound_id, int variant) {
     stop();
@@ -280,26 +287,47 @@ bool CarSound::load(int sound_id, int variant) {
     std::snprintf(name, sizeof name, "%05d", sound_id);
     files_.engine = std::string("sound/engine/") + name;
     files_.exhaust = "sound/" + files_.variant + "/" + name;
-    const auto bank = [&](const std::string& path) -> std::shared_ptr<const gt3r::sound::EngineBank> {
+    files_.own = {};
+    load_banks();
+    return loaded();
+}
+
+void CarSound::load_banks() {
+    // `host`: a mod's file, else one of the disc (or a mod's in its place).
+    const auto bank = [&](const std::string& path, bool host = false) -> std::shared_ptr<const gt3r::sound::EngineBank> {
         if (banks_)
             if (const auto it = banks_->find(path); it != banks_->end()) return it->second;
         std::shared_ptr<const gt3r::sound::EngineBank> b;
         try {
-            if (const auto d = vfs_.read(path)) b = std::make_shared<const gt3r::sound::EngineBank>(parse_engine_bank(*d));
+            if (const auto d = host ? gt3r::read_host_file(path) : vfs_.read(path)) b = std::make_shared<const gt3r::sound::EngineBank>(parse_engine_bank(*d));
         } catch (const std::exception& e) {
             LOG_WARN("%s: %s", path.c_str(), e.what());
         }
         if (banks_) (*banks_)[path] = b;
         return b;
     };
-    engine_.set_bank(bank(files_.engine));
-    exhaust_.set_bank(bank(files_.exhaust));
+    const auto own_or = [&](const std::string& own, const std::string& usual) {
+        if (!own.empty())
+            if (auto b = bank(own, true)) return b;
+        return bank(usual);
+    };
+    engine_.set_bank(own_or(files_.own.engine, files_.engine));
+    exhaust_.set_bank(own_or(files_.own.exhaust, files_.exhaust));
+    const auto own_effect = [&](const std::string& path, bool loop) {
+        Effect e;
+        if (effects_ && !path.empty() && (e.bank = effect_from_file(path, loop))) e.program = 0;
+        return e;
+    };
+    own_turbine_ = own_effect(files_.own.turbo, true);
+    own_whine_ = own_effect(files_.own.gear_whine, true);
+    own_blow_off_ = own_effect(files_.own.blow_off, false);
+    for (size_t i = 0; i < 2; ++i) own_backfire_[i] = own_effect(files_.own.backfire[i], false);
+    resolved_ = false;
     engine_level_ = exhaust_level_ = 0;
     if (!wind_tried_) {
         wind_tried_ = true;
         if (const auto w = bank(kWindBank)) wind_.set_bank(w);
     }
-    return loaded();
 }
 
 const char* CarSound::wheel_note_name(int note) {
@@ -330,6 +358,11 @@ void CarSound::resolve() {
     heartbeat_fx_ = effect("heartbeat");
     clash_fx_[0] = effect("clash"), clash_fx_[1] = effect("clash2"), clash_fx_[2] = effect("clash4");
     for (int n = 0; n < kWheelNotes; ++n) wheel_fx_[size_t(n)] = effect(wheel_note_name(n));
+    if (own_turbine_) turbine_fx_ = own_turbine_;
+    if (own_whine_) whine_fx_ = own_whine_;
+    if (own_blow_off_) blow_off_fx_ = own_blow_off_;
+    for (size_t i = 0; i < 2; ++i)
+        if (own_backfire_[i]) backfire_fx_[i] = own_backfire_[i];
 }
 
 float CarSound::ease(Loop& loop, float level) {
@@ -469,7 +502,7 @@ void CarSound::update(const CarSoundState& car, const SoundListener& listener, b
         float level = 0, pitch = 1.0f;
         if (car.live && car.whine_given) {
             level = car.whine_level, pitch = car.whine_pitch;
-        } else if (car.live && (car.gear_whine || files_.whine) && car.clutch != 0 && k.whine_torque > 0 && car.low_ratio != 0) {
+        } else if (car.live && (car.gear_whine || files_.whine || own_whine_) && car.clutch != 0 && k.whine_torque > 0 && car.low_ratio != 0) {
             const float torque = std::min(std::fabs(car.drive_torque), k.whine_torque);
             const float x = std::fabs(torque * car.gear_ratio / (k.whine_torque * car.low_ratio));
             level = k.whine_gain_lo + (k.whine_gain_hi - k.whine_gain_lo) * x;

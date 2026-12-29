@@ -21,6 +21,7 @@ namespace {
 constexpr const char* kTitle = "ArcadeProject::TopRoot";
 constexpr const char* kResume = "ResumeRace";
 constexpr const char* kLeaderboards = "Leaderboards";
+constexpr const char* kRspec = "RspecSettings";
 constexpr float kRow = 26; // how much taller the list is, for one row more
 
 std::shared_ptr<script::Array> button_list(const LiveWidget& page) {
@@ -90,12 +91,16 @@ void write_subtitle(LiveWidget& page, Runtime& rt) {
 
 } // namespace
 
-void dress_title(Runtime& rt, LiveWidget& project, bool leaderboard) {
+void dress_title(Runtime& rt, LiveWidget& project, bool leaderboard, bool rspec) {
     const std::shared_ptr<LiveWidget> page = project.child("TopRoot");
     if (!page || page->path() != kTitle) return;
     write_subtitle(*page, rt);
     if (!button_list(*page) || !list_box(*page)) return;
     add_row(rt, page, kResume, app_words(rt.language()).resume_race, &Runtime::ask_resume);
+    if (rspec) {
+        add_row(rt, page, kRspec, app_words(rt.language()).rspec_settings, &Runtime::ask_rspec);
+        list_row(*page, kRspec, "Option", false);
+    }
     if (!leaderboard) return;
     add_row(rt, page, kLeaderboards, app_words(rt.language()).leaderboards, &Runtime::ask_leaderboard);
     list_row(*page, kLeaderboards, "GTmode", true);

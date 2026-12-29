@@ -13,6 +13,7 @@
 #include "gt4r/sim/program.h"
 #include "net_ports.h"
 
+#include <cstring>
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -125,6 +126,17 @@ TEST(disc_net_online_lobby_garage_car) {
         CHECK(ob->cars[0].label == mine.label && ob->cars[0].condition && *ob->cars[0].condition == mine.condition && ob->cars[0].digest);
         CHECK(ob->cars[0].equipment && oa->cars[0].equipment && ob->cars[0].equipment->bytes == oa->cars[0].equipment->bytes);
         CHECK(ob->cars[1].label == theirs.label && !ob->cars[1].condition);
+    }
+    // Its power as GT mode's garage shows it: the engine's and the oil's condition counted (condition +0x04, +0x08, +0x14).
+    {
+        const auto power = [&](float engine, float oil, bool no_wear) {
+            net::CarChoice car = mine;
+            std::memcpy(&car.condition[0x04], &engine, 4), std::memcpy(&car.condition[0x08], &oil, 4);
+            car.condition[0x14] = no_wear;
+            return cars.builder.power_ps(car);
+        };
+        const float as_built = power(0, 0, true), fresh_oil = power(0, -1e9f, false), worn = power(1e9f, 0, false), old_oil = power(0, 1e9f, false);
+        CHECK(as_built > 0 && fresh_oil > as_built && worn < as_built && old_oil < as_built);
     }
     // The limits: a garage car is not a car as sold.
     net::CarChoice c = mine;

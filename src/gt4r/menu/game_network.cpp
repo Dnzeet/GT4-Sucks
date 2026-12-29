@@ -76,6 +76,19 @@ void ask_for_lan_battle(Runtime& rt) {
     rt.finish();
 }
 
+void ask_for_place(Runtime& rt, const std::string& project) {
+    rt.start_project(rt.first_project()); // (as ask_for_lan_battle)
+    if (!rt.config().console_card) load_saved_game(rt);
+    GameState& g = rt.game();
+    g.menu_stack.clear();
+    g.next_sequence.clear(), g.next_menu_arg.clear();
+    if (project == "gtmode" && g.valid_game_data) {
+        g.major_menu_project = "gtmode", g.major_menu_page = "TopRoot", g.major_menu_widget.clear();
+        g.next_menu_project = "gtmode";
+    } else g.next_menu_project = "arcade"; // (as the boot project ends)
+    rt.finish();
+}
+
 Value make_network(Runtime& rt) {
     Runtime* r = &rt;
     auto net = std::make_shared<Object>("MNetwork");

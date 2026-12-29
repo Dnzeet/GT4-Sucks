@@ -29,6 +29,7 @@
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_picker.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/app/race_common.h"
 #include "gt4r/app/text_field.h"
 
@@ -190,8 +191,15 @@ public:
         script_from_env();
     }
 
-    void update(App& app, double) override {
-        if (name_field_.active()) return edit(app);
+    bool follows_aspect() const override { return NativePage::on(); }
+    bool holds_dynamic_resolution() const override { return NativePage::on(); }
+
+    void update(App& app, double dt) override {
+        NativePage::ready(app);
+        if (name_field_.active()) {
+            if (NativePage::on()) native_.update(app, dt, look(pages_.back()), pages_.back().rows, false);
+            return edit(app);
+        }
         if (!error_.empty() && app.menu().pressed(PadButton::Cross)) error_.clear();
         if (script_start_) {
             script_start_ = false;
@@ -211,13 +219,15 @@ public:
         if (p.kind == Page::Setup) build_ahead(app);
         if (p.kind == Page::Custom) app.course_ahead().want(app.vfs(), app.gpu(), custom_.course);
         build(p);
-        p.rows.update(app);
+        bool back = false;
+        if (NativePage::on()) back = native_.update(app, dt, look(p), p.rows).back;
+        else p.rows.update(app);
         if (go_) {
             const std::function<void()> go = std::exchange(go_, {});
             go();
             return;
         }
-        if (app.menu().pressed(PadButton::Triangle)) {
+        if (NativePage::on() ? back : app.menu().pressed(PadButton::Triangle)) {
             if (pages_.size() > 1) pages_.pop_back();
             else app.course_ahead().drop(), app.pop();
         }
@@ -231,9 +241,11 @@ public:
         Page& p = pages_.back();
         build(p);
         if (name_field_.keyboard_open()) {
-            page_header(app, ui, "QUICK RACE", "Save the custom race");
+            if (NativePage::on()) native_.render(app, ui); // (in view behind the keyboard)
+            else page_header(app, ui, "QUICK RACE", "Save the custom race");
             return name_field_.draw(ui);
         }
+        if (NativePage::on()) return native_.render(app, ui);
         page_header(app, ui, "QUICK RACE", title(p));
         p.rows.render(ui, {20, 28, 410, 17 * 18 + 1});
         float y = 34;
@@ -273,6 +285,29 @@ private:
         size_t category = 0;
         PageRows rows;
     };
+    // On the game's own page (app/rspec_face.h): what the old page has beside its list is the line of help.
+    NativePage::Look look(const Page& p) {
+        NativePage::Look l;
+        l.place = "quick/" + std::to_string(int(p.kind)) + "/" + std::to_string(p.category);
+        l.title = "Quick Race", l.window = title(p), l.message = error_, l.bad = true;
+        const auto add = [&l](const std::string& t) { l.help += (l.help.empty() ? "" : "   ") + t; };
+        if (const QuickEvent* e = shown_event(p)) {
+            if (p.kind == Page::Setup) l.side = e->course_name;
+            else add(e->course_name);
+            if (e->kind == Kind::Event && e->laps > 0) add(std::to_string(e->laps) + (e->laps == 1 ? " lap" : " laps"));
+            if (e->kind == Kind::Event && e->grid > 1) add(alone_ ? std::string("You race alone.") : std::to_string(e->grid - 1) + " opponents");
+        }
+        if (p.kind == Page::Top) l.help = "Any event of the game with any car. Nothing is unlocked and nothing is saved to your game.";
+        if (p.kind == Page::Setup) add("The event's entry rules are not asked for. The results are not kept in your game.");
+        if (p.kind == Page::Custom) {
+            const int field = gt3r::net::kMaxRaceCars;
+            l.side = course_name(custom_.course);
+            add(field <= 1 ? std::string("This course races one car.") : "Up to " + std::to_string(field) + " cars on this course.");
+            add(custom_.opponents.empty() ? "You race alone." : "The opponents drive as in Arcade's single race: its difficulty chooses which cars race, not how well each drives.");
+        }
+        if (name_field_.active()) l.typing = "Name of this race", l.typed = name_field_.text;
+        return l;
+    }
 
     // ---- The events ----------------------------------------------------------------------------------------------------
     // Gran Turismo 4 Prologue: its arcade's courses and cars (the configuration script's main::prologue ArcadeCourseList and
@@ -542,6 +577,14 @@ private:
         if (int(custom_.opponents.size()) > most) custom_.opponents.resize(size_t(std::max(0, most)));
         if (custom_.place > int(custom_.opponents.size())) custom_.place = -1;
     }
+    // More opponents, `count` in all: the ones there stay (the player may have chosen them), the new ones as Arcade draws them.
+    void add_opponents(int count) {
+        const std::vector<PickedCar> kept = custom_.opponents;
+        fill_like_arcade(count);
+        if (int(custom_.opponents.size()) == count) std::copy(kept.begin(), kept.end(), custom_.opponents.begin());
+        else
+            while (!kept.empty() && int(custom_.opponents.size()) < count) custom_.opponents.push_back(kept[custom_.opponents.size() % kept.size()]); // (Arcade draws none)
+    }
     // `count` opponents as Arcade draws them for the player's car on the course at Arcade's level (GameRoot.set_enemy_cars in
     // Arcade's own script: MCarData.PickUpEnemyCars around the car's evaluation); places past what it drew keep their cars.
     void fill_like_arcade(int count) {
@@ -605,14 +648,17 @@ private:
             r.choice("Opponents", counts, size_t(now), [this](size_t i) {
                 const int n = int(i);
                 if (n < int(custom_.opponents.size())) custom_.opponents.resize(size_t(n));
-                else if (n > int(custom_.opponents.size())) fill_like_arcade(n);
+                else if (n > int(custom_.opponents.size())) add_opponents(n);
                 fit_field(), keep_custom();
             });
         }
         if (most > 0 && !custom_.opponents.empty()) {
             std::vector<std::string> places;
             const int cars = int(custom_.opponents.size()) + 1;
-            for (int k = 1; k <= cars; ++k) places.push_back(k == 1 ? std::string("1st (pole)") : k == 2 ? "2nd" : k == 3 ? "3rd" : std::to_string(k) + "th");
+            for (int k = 1; k <= cars; ++k) {
+                const int unit = k / 10 % 10 == 1 ? 0 : k % 10;
+                places.push_back(k == 1 ? std::string("1st (pole)") : std::to_string(k) + (unit == 1 ? "st" : unit == 2 ? "nd" : unit == 3 ? "rd" : "th"));
+            }
             const int mine = custom_.place < 0 ? cars - 1 : std::min(custom_.place, cars - 1);
             r.choice("Your place", places, size_t(mine), [this, cars](size_t i) { custom_.place = int(i) == cars - 1 ? -1 : int(i), keep_custom(); });
             std::vector<std::string> levels;
@@ -987,6 +1033,7 @@ private:
     bool probe_arcade_ = false, script_custom_start_ = false, script_cars_ = false;
     // A name typed.
     TextField name_field_;
+    NativePage native_;
     std::string error_;
 };
 

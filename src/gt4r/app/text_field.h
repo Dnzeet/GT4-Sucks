@@ -66,6 +66,8 @@ public:
         Result r = std::exchange(typed_, Result::None);
         if (keys_.is_open())
             if (const Result pressed = keys_.update(menu, pointer, text); pressed != Result::None) r = pressed;
+        for (const gt3r::PointerInput::Action& a : pointer)
+            if (a.kind == gt3r::PointerInput::Action::Kind::Back && r == Result::None) r = Result::Cancel; // (the mouse's right button)
         if (layout_ == Layout::Number) std::erase_if(text, [](char c) { return !std::isdigit(static_cast<unsigned char>(c)); });
         if (r == Result::None) return r;
         active_ = false;

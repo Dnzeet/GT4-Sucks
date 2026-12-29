@@ -98,6 +98,7 @@ Bytes Project::face_alpha(const gt3r::Tex1& set, Bytes data) {
 }
 
 const gt3r::Tex1::Image* Project::image(const std::string& page, const std::string& path, bool plain) {
+    if (const auto it = own_.find(path); it != own_.end()) return it->second.get();
     Pack& p = pack_of(page);
     const bool face = face_alpha_ && !plain;
     if (const gt3r::Tex1::Image* image = decode(p.pack, p.images, p.places, path, face)) return image;

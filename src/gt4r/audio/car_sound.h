@@ -22,6 +22,7 @@
 
 #include "audio/surround_cue.h"
 #include "gt4r/audio/layer_player.h"
+#include "gt4r/audio/mod_car_sound.h"
 #include "gt4r/audio/race_tables.h"
 #include "gt4r/audio/sound_driver.h"
 #include "gt4r/audio/sound_library.h"
@@ -54,6 +55,7 @@ struct CarSoundFiles {
     static std::string variant_name(int index); // index: muffler + 4 for a turbo
     std::string engine;  // "sound/engine/00123"; empty when the car is not in the database
     std::string exhaust; // "sound/normal0/00123"
+    ModCarSoundFiles own; // a mod car's files in place of the disc's (its [sounds])
     int variant_index() const { return muffler + (turbo ? 4 : 0); }
 };
 CarSoundFiles car_sound_files(db::SpecDb& db, const std::string& car_label); // as sold
@@ -265,6 +267,7 @@ private:
         float held = 0; // the eased level
     };
     Effect effect(const char* name);
+    void load_banks(); // files_' banks, and the car's own effects
     void resolve();
     void send(Loop& loop, const Effect& e, float level, const Placement& at, float pitch);
     // A level that rises at once and falls by a twentieth a step.
@@ -291,6 +294,7 @@ private:
     float heart_phase_ = 0; // the heartbeat's phase (car + 0x788 for a car of category 3)
 
     Effect turbine_fx_, whine_fx_, cabin_fx_[2], nitrous_fx_, blow_off_fx_, landing_fx_, backfire_fx_[2], clash_fx_[3], heartbeat_fx_;
+    Effect own_turbine_, own_whine_, own_blow_off_, own_backfire_[2]; // a mod car's, in place of the disc's
     std::array<Effect, kWheelNotes> wheel_fx_{};
     Loop turbine_, whine_, cabin_[2], nitrous_; // (the cabin's: a pair in Spec II, else the first alone)
     gt3r::SurroundCue cue_[3], wheel_cue_[4]; // the engine's, the body's, the exhaust's places; each wheel's

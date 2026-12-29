@@ -5,6 +5,7 @@
 // places the game's program gives each element. docs/formats/race_display.md.
 
 #include "gt4r/app/app.h"
+#include "gt4r/race/mod_hud.h"
 #include "gt4r/race/race_display.h"
 #include "gt4r/race/strobe.h"
 
@@ -30,6 +31,16 @@ struct HudState {
     bool stepless = false;            // a stepless gearbox: forward "C"
     bool driver_view = false;         // the car's own views' panel (in-car, roof, bumper), else the small one
     int place = 1;                    // 1 the leader
+    bool gt7 = false;                 // ours: the display after Gran Turismo 7's ([video] race_display)
+    bool mod = false;                 // ours: a mod's HUD (use_mod_hud) in its place
+    int field_size = 0;               // (gt7, mod) the cars in the race
+    struct Standing {
+        int place = 0;
+        std::string name;
+        s64 gap_ms = -1;              // behind the leader; -1 unknown, 0 the leader
+        bool player = false;
+    };
+    std::vector<Standing> standings;  // (gt7, mod) in race order: the leaderboard
     int lap = 1, laps = 0;            // the lap being driven; the race's laps (0: no count)
     bool no_lap = false;              // no lap count at all
     s64 lap_ms = -1, best_ms = -1, last_ms = -1;
@@ -140,6 +151,9 @@ public:
     // missing: nothing is drawn.
     bool ready() const;
     void draw(Ui& ui, const HudState& s);
+    // The mod's HUD drawn while HudState::mod is on, its pictures read now; null: none. The one already in use (`generation`:
+    // App::mods_generation, which counts the mods' changes) is kept as it is.
+    void use_mod_hud(const race::ModHud* hud, u32 generation);
     // Only a license test's three target times with their trophies (over its results page).
     void draw_license_targets(Ui& ui, const HudState& s);
     // The two-player halves' layouts are the program's (HudState::split).
@@ -195,6 +209,7 @@ public:
     void draw_monitor_tires(float x0, float y0, float opacity, const HudState& s);
     // The course's logo (piece/crs_logo/<course>.img, a Tex1 picture) for the replays' opening.
     void set_course_logo(ByteSpan tex1);
+    void set_course_logo(const gt3r::Tex1::Image& picture); // (a mod course's: menu/course_art.h)
     // The 640 x 480 canvas on the screen.
     // (`edge` -1: the canvas of the parts at the top, 1 of those at the bottom, which a picture narrower than 4:3 moves out to its
     // edges; 0 the middle's)

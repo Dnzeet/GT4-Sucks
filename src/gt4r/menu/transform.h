@@ -92,6 +92,16 @@ inline Rect scissor(const Rect& r) {
     return {float(int(r.x)), line(r.y), float(int(r.w)), line(r.h)};
 }
 
+// A clip on the screen in whole pixels, from its left and top edges on: one that begins before them (the keyboard's page, placed
+// higher than the screen) must not reach Vulkan, which has no scissor below zero: phones' drivers then draw nothing at all.
+struct ScreenClip {
+    int x, y, w, h;
+};
+inline ScreenClip screen_clip(float x, float y, float w, float h) {
+    const int x0 = std::max(int(std::lround(x)), 0), y0 = std::max(int(std::lround(y)), 0);
+    return {x0, y0, std::max(int(std::lround(x + w)) - x0, 0), std::max(int(std::lround(y + h)) - y0, 0)};
+}
+
 // The cursor's target on a widget's rectangle (x1, y1, x2, y2) by its `cursor_align` (the table
 // at 0x6987E0): a point two pixels inside the rectangle and the angle the picture is turned
 // (degrees, clockwise), kept on the screen.

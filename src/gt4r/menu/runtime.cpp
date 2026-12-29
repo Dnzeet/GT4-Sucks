@@ -13,6 +13,7 @@
 #include "gt4r/menu/logger.h"
 #include "gt4r/menu/arcade_online.h"
 #include "gt4r/menu/map_leaderboard.h"
+#include "gt4r/menu/power_parts.h"
 #include "gt4r/menu/title_page.h"
 #include "gt4r/menu/wide_page.h"
 
@@ -566,15 +567,13 @@ void Runtime::add_localized_text(const std::string& page, const std::string& key
 }
 
 std::string Runtime::translate(const Value& module, const std::string& page, const std::string& key) {
-    if (!page.empty()) {
-        if (const auto p = added_localized_text_.find(page); p != added_localized_text_.end())
-            if (const auto k = p->second.find(key); k != p->second.end()) {
-                static const std::string none;
-                if (const std::string& t = gt3r::data::mod_event_text(k->second, none, config_.language); &t != &none) return t;
-            }
-        if (const auto p = added_text_.find(page); p != added_text_.end())
-            if (const auto t = p->second.find(key); t != p->second.end()) return t->second;
-    }
+    if (const auto p = added_localized_text_.find(page); p != added_localized_text_.end())
+        if (const auto k = p->second.find(key); k != p->second.end()) {
+            static const std::string none;
+            if (const std::string& t = gt3r::data::mod_event_text(k->second, none, config_.language); &t != &none) return t;
+        }
+    if (const auto p = added_text_.find(page); p != added_text_.end())
+        if (const auto t = p->second.find(key); t != p->second.end()) return t->second;
     const auto m = module.as<script::Module>();
     const auto live = module.as<LiveWidget>();
     Project* project = live && live->page() ? project_of(*live->page()) : live && live.get() == common_widget_.get() ? common_.get() : project_.get();
@@ -648,8 +647,9 @@ void Runtime::start_project(const std::string& asked, const std::string& languag
         }
     }
     answer_photo_destination(*root_widget_);
+    stack_power_parts(*vm_);
     if (config_.map_leaderboard && name == "gtmode") add_map_leaderboard(*this, *root_widget_);
-    if (name == "arcade") dress_title(*this, *root_widget_, config_.map_leaderboard);
+    if (name == "arcade") dress_title(*this, *root_widget_, config_.map_leaderboard, config_.title_rspec);
     if (network_adaptor && name == "arcade") reword_arcade_online(*project_, config_.language);
     // A new transition and cursor for each project: the scripts set theirs in onLoad.
     if (auto render = render_context_.as<Object>()) render->set("transition", Value{}), render->set("cursor_visible", Value::integer(1));

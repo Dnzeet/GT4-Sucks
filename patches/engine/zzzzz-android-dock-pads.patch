@@ -1,0 +1,185 @@
+diff --git a/src/input/input_manager.cpp b/src/input/input_manager.cpp
+index 90164ea..5eeabee 100644
+--- a/src/input/input_manager.cpp
++++ b/src/input/input_manager.cpp
+@@ -22,6 +22,11 @@
+ #include <cstring>
+ #include <utility>
+ 
++#if defined(SDL_PLATFORM_ANDROID)
++#include <SDL3/SDL_system.h>
++#include <jni.h>
++#endif
++
+ namespace gt3r {
+ 
+ namespace {
+@@ -424,7 +429,7 @@ void InputManager::assign_devices() {
+     for (int pass = 0; pass < 2; ++pass) {
+         for (int i = 0; i < kMaxPlayers; ++i) {
+             Player& p = players_[i];
+-            bool is_auto = p.device_filter == "auto" || p.device_filter.empty();
++            const bool is_auto = on_auto(i);
+             if ((pass == 0) == is_auto) continue;
+             p.device = 0;
+             if (is_auto) {
+@@ -471,6 +476,57 @@ void InputManager::assign_devices() {
+     }
+ }
+ 
++// The gamepad in use follows the player: a handheld console's own controls and those of its dock.
++#if defined(SDL_PLATFORM_ANDROID) && !GT3R_XR
++static constexpr bool kFollowGamepad = true;
++#else
++static constexpr bool kFollowGamepad = false;
++#endif
++
++bool InputManager::console_docked(const std::string& name) {
++#if defined(SDL_PLATFORM_ANDROID)
++    const Uint64 now = SDL_GetTicks();
++    if (docked_at_ && name == docked_name_ && now - docked_at_ < 2000) return docked_;
++    docked_name_ = name, docked_at_ = now, docked_ = false;
++    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
++    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
++    if (!env || !activity) return false;
++    jclass cls = env->GetObjectClass(activity);
++    // GT4Activity.drivenFromOutside(String): the console's own controls are another gamepad, or it shows on a second screen.
++    jmethodID m = cls ? env->GetMethodID(cls, "drivenFromOutside", "(Ljava/lang/String;)Z") : nullptr;
++    if (m) {
++        jstring text = env->NewStringUTF(name.c_str());
++        docked_ = env->CallBooleanMethod(activity, m, text) == JNI_TRUE;
++        if (text) env->DeleteLocalRef(text);
++    }
++    if (env->ExceptionCheck()) env->ExceptionClear(), docked_ = false;
++    if (cls) env->DeleteLocalRef(cls);
++    env->DeleteLocalRef(activity);
++    return docked_;
++#else
++    (void)name;
++    return false;
++#endif
++}
++
++bool InputManager::on_auto(int player) const {
++    const std::string& name = players_[player].device_filter;
++    if (name == "auto" || name.empty()) return true;
++    if (!kFollowGamepad || keyboard_only(player)) return false;
++    return std::none_of(devices_.begin(), devices_.end(), [&](const Device& d) { return contains_ci(d.name, name); });
++}
++
++void InputManager::gamepad_used(SDL_JoystickID id) {
++    if (!kFollowGamepad || capturing_) return;
++    const Device *d = find_device(id), *now = find_device(players_[0].device);
++    if (!d || !d->gamepad || d->wheel || (!on_auto(1) && players_[1].device == id)) return;
++    if (!gamepad_takes_over(on_auto(0), d == now, now && now->wheel, two_players_)) return;
++    if (now && now->gamepad) SDL_RumbleGamepad(now->gamepad, 0, 0, 0);
++    LOG_INFO("Player 1's controller: %s", d->name.c_str());
++    players_[0].auto_device = tag_of(id);
++    assign_devices();
++}
++
+ bool InputManager::keyboard_fallback(int player) const {
+     const Player& p = players_[player];
+     if (player != 0 || p.keyboard) return false;
+@@ -631,6 +687,8 @@ SDL_Gamepad* InputManager::gamepad(int player) const {
+ }
+ 
+ void InputManager::handle_event(const SDL_Event& e) {
++    if (e.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN) gamepad_used(e.gbutton.which);
++    else if (e.type == SDL_EVENT_GAMEPAD_AXIS_MOTION && std::abs(int(e.gaxis.value)) > 16000) gamepad_used(e.gaxis.which);
+     switch (e.type) { // last_input_was_key
+     case SDL_EVENT_KEY_DOWN: // not a phone's or remote's system keys (Back, volume, media)
+         if (!e.key.repeat && (e.key.scancode < SDL_SCANCODE_MUTE ||
+@@ -646,10 +704,13 @@ void InputManager::handle_event(const SDL_Event& e) {
+     default: break;
+     }
+     switch (e.type) {
+-    case SDL_EVENT_JOYSTICK_ADDED:
++    case SDL_EVENT_JOYSTICK_ADDED: {
++        const bool known = find_device(e.jdevice.which) != nullptr; // (there as the game started)
+         add_device(e.jdevice.which);
+         assign_devices();
++        if (!known) gamepad_used(e.jdevice.which);
+         break;
++    }
+     case SDL_EVENT_JOYSTICK_REMOVED:
+         remove_device(e.jdevice.which);
+         assign_devices();
+@@ -1133,8 +1194,12 @@ int InputManager::pedal_trigger(const Player& p, PadButton pedal) const {
+     return -1;
+ }
+ 
+-bool use_phone_vibrator(bool enabled, int player, bool device_rumbles) {
+-    return enabled && player == 0 && !device_rumbles;
++bool use_phone_vibrator(bool enabled, int player, bool device_rumbles, bool docked) {
++    return enabled && player == 0 && !device_rumbles && !docked;
++}
++
++bool gamepad_takes_over(bool automatic, bool same, bool wheel_drives, bool two) {
++    return automatic && !same && !wheel_drives && !two;
+ }
+ 
+ float phone_vibration_strength(const PadRumble& r) { return std::max(r.large, r.small) / 255.0f; }
+@@ -1252,8 +1317,12 @@ void InputManager::set_rumble(int player, const PadRumble& r) {
+     // Android reports a vibrator on the controller's input device as the rumble capability.
+     const bool rumbles = d && SDL_GetBooleanProperty(SDL_GetJoystickProperties(d->joystick),
+                                                      SDL_PROP_JOYSTICK_CAP_RUMBLE_BOOLEAN, false);
+-    if (player == 0)
+-        vibrate_phone(use_phone_vibrator(phone_vibration_, player, rumbles) ? phone_vibration_strength(s) : 0.0f);
++    if (player == 0) {
++        // (The devices are in the order they connected: a console's own controls come first.)
++        const auto first = std::find_if(devices_.begin(), devices_.end(), [](const Device& x) { return x.gamepad != nullptr; });
++        const bool docked = d && d->gamepad && ((first != devices_.end() && &*first != d) || (phone_vibration_ && console_docked(d->name)));
++        vibrate_phone(use_phone_vibrator(phone_vibration_, player, rumbles, docked) ? phone_vibration_strength(s) : 0.0f);
++    }
+     if (!d) return;
+     // Large motor -> low-frequency rumble (the left grip), small -> high frequency (the right grip).
+     // Scale before the DualSense's right-grip boost so lower strengths don't clip small first.
+diff --git a/src/input/input_manager.h b/src/input/input_manager.h
+index efda6dc..f61c983 100644
+--- a/src/input/input_manager.h
++++ b/src/input/input_manager.h
+@@ -50,7 +50,12 @@ class IniDocument;
+ // phone's or tablet's own vibration motor only while the device driving them has no rumble motor
+ // of its own (built-in handheld controls, touch, a controller without motors). A controller that
+ // can rumble always rumbles itself and the phone stays still.
+-bool use_phone_vibrator(bool enabled, int player, bool device_rumbles);
++// `docked`: a controller connected after another (a handheld console on its dock, its own controls the
++// first) drives: the console stays still then, whether that controller rumbles or not.
++bool use_phone_vibrator(bool enabled, int player, bool device_rumbles, bool docked = false);
++// Android (handheld consoles, their own controls a gamepad): the gamepad just connected or pressed becomes
++// player 1's on Automatic, unless it is the one they have (`same`), a wheel drives, or two play (`two`).
++bool gamepad_takes_over(bool automatic, bool same, bool wheel_drives, bool two);
+ // The rumble as one motor's strength 0..1: the stronger motor's level.
+ float phone_vibration_strength(const PadRumble& r);
+ // The rumble a DualSense is sent: it plays the small motor (the right grip) much lighter than the large one, so
+@@ -274,6 +279,8 @@ public:
+     static constexpr const char* kKeyboardOnly = "keyboard";
+     const std::string& device_filter(int player) const { return players_[player].device_filter; }
+     void set_device_filter(int player, std::string filter);
++    // Two play on this device: neither takes the other's controller by pressing it (gamepad_takes_over).
++    void set_two_players(bool two) { two_players_ = two; }
+     bool keyboard_only(int player) const { return players_[player].device_filter == kKeyboardOnly; }
+     // [playerN] keyboard: whether the keyboard also drives this player (always with Keyboard only).
+     bool keyboard_enabled(int player) const { return players_[player].keyboard; }
+@@ -438,6 +445,9 @@ private:
+     // SDL trigger axis bound to a pedal (Square the brake, Cross the throttle), or -1.
+     int pedal_trigger(const Player& p, PadButton pedal) const;
+     void vibrate_phone(float strength);       // 0 stops it
++    void gamepad_used(SDL_JoystickID id);     // gamepad_takes_over's
++    bool console_docked(const std::string& name); // Android: whether the gamepad of this name is not a console's own
++    bool on_auto(int player) const;           // Automatic, or (Android) the named controller is not there
+     void apply_background() const;            // SDL's background hint: background_ or background_held_
+     void resend_rumble();                     // window_focus_gained's writes
+ 
+@@ -450,6 +460,10 @@ private:
+     ForceFeedback ffb_;
+     double time_ = 0;
+     bool phone_vibration_ = false;
++    bool two_players_ = false; // set_two_players
++    std::string docked_name_;  // console_docked's last answer, asked again every two seconds
++    Uint64 docked_at_ = 0;
++    bool docked_ = false;
+     bool background_ = false;      // [input] background
+     std::optional<float> mouse_axis_[2]; // the `mouse.x` / `mouse.y` sources; none without the window's focus
+     bool xbox_rawinput_ = true;    // [input] xbox_driver

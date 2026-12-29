@@ -5,6 +5,7 @@
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_picker.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/settings/wheel_choice.h"
 
 #include "base/config.h"
@@ -17,15 +18,27 @@ namespace {
 
 class WheelChoiceScreen : public Screen {
 public:
-    void update(App& app, double) override {
+    bool follows_aspect() const override { return NativePage::on(); }
+    bool holds_dynamic_resolution() const override { return NativePage::on(); }
+
+    void update(App& app, double dt) override {
         if (!loaded_) list_ = settings::load_wheel_choice(app.save_dir()), loaded_ = true;
         if (built_ != changes_) build(app); // (first, and after the list changed here or in the car picker)
+        if (NativePage::ready(app)) {
+            NativePage::Look l;
+            l.place = "wheels", l.title = "Car Wheel Texture Choice", l.side = std::string("Kept in ") + settings::kWheelChoiceFile;
+            l.window = "These cars keep their showroom wheels' own texture in races", l.message = error_, l.bad = true;
+            if (native_.update(app, dt, l, rows_).back) return app.pop();
+            if (built_ != changes_) build(app);
+            if (NativePage::on()) return;
+        }
         if (app.menu().pressed(PadButton::Triangle)) return app.pop();
         rows_.update(app);
         if (built_ != changes_) build(app);
     }
 
     void render(App& app, Ui& ui) override {
+        if (NativePage::on()) return native_.render(app, ui);
         page_header(app, ui, "CAR WHEEL TEXTURE CHOICE", "");
         float y = 30;
         for (const std::string& line : Ui::wrap(kTitle, 600)) ui.text(20, y, line, colors::kText), y += 12;
@@ -75,6 +88,7 @@ private:
     }
 
     PageRows rows_;
+    NativePage native_;
     std::vector<std::string> list_;
     bool loaded_ = false;
     size_t changes_ = 1, built_ = 0; // (the list's changes, and the one the rows were built from)

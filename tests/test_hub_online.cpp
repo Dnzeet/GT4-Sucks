@@ -27,6 +27,25 @@ bool back_from_lobby(Flow& f) {
 
 } // namespace
 
+// The game where it was left for the app's menu: the title, or the map; the title when there is no saved game for the map.
+TEST(disc_hub_back_to_the_game) {
+    Disc* disc = gt4_disc();
+    if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");
+    if (disc->info().game != Game::GT4) SKIP("Prologue's board is not gone back to");
+    for (const char* place : {"arcade", "gtmode"}) {
+        Flow f(*disc);
+        f.rt->boot();
+        menu::ask_for_place(*f.rt, place);
+        const bool map = std::string(place) == "gtmode" && f.rt->game().valid_game_data;
+        CHECK(f.rt->finished() && !f.rt->race_request());
+        CHECK(f.rt->wanted_project() == (map ? "gtmode" : "arcade"));
+        CHECK(f.rt->advance());
+        for (int i = 0; i < 600 && f.page() != "TopRoot"; ++i) f.rt->update();
+        CHECK(f.page() == "TopRoot");
+        CHECK(f.clean());
+    }
+}
+
 TEST(disc_hub_online_battle) {
     Disc* disc = gt4_disc();
     if (!disc) SKIP("set GT4R_DISC to a Gran Turismo 4 disc");

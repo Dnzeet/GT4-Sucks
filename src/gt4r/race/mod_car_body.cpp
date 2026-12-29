@@ -34,7 +34,7 @@ std::string ModCarBody::key() const {
                   double(lower));
     // (its [lamps]: two cars of one body may place them apart)
     std::string k = b;
-    if (driver_left) k += *driver_left ? "|driver left" : "|driver right";
+    if (driver_side) k += *driver_side < 0 ? "|driver left" : *driver_side > 0 ? "|driver right" : "|driver center";
     for (size_t l = 0; l < 3; ++l) {
         char t[48];
         if (lamps.scale[l]) std::snprintf(t, sizeof t, "|s%zu %.4g %.4g", l, double((*lamps.scale[l])[0]), double((*lamps.scale[l])[1])), k += t;
@@ -130,7 +130,7 @@ std::optional<ModCarBody> mod_car_body(db::SpecDb& db, const std::string& label,
             out.glb = std::make_shared<const Bytes>(std::move(*f));
             out.glb_path = path;
             out.lower = d->model_lower_mm * 0.001f;
-            out.driver_left = d->driver_left();
+            out.driver_side = d->driver_side();
             out.lamps = d->lamps;
             for (const db::ModCarDef::ExhaustSpec& e : d->exhausts) out.exhausts.push_back({e.pos, e.dir});
             if (d->wing) out.wing = ModCarBody::WingSpec{d->wing->pos, d->wing->width};

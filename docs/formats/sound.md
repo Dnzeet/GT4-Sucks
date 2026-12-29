@@ -485,6 +485,13 @@ race had already written the next step's inputs; the tool then finds revs and si
 step before that give both slots at once (the same revs for both pitches, one input for both
 sides' crossfaded levels).
 
+**A mod car's own files** (`[sounds]` of its car file, `audio/mod_car_sound.*`; ours): the engine's and the exhaust's `ENGN`
+files are read from the mod's folder in place of the disc's, the exhaust's by the muffler's +6 where the car names one for it.
+The spool's, the blow-off's, the whine's and the pops' recordings become an instrument bank of one program each (44.1 kHz, center key 60,
+envelope 0x80FF / 0x5FCB as the disc's effects), which that car's notes play in place of `turbine`, `b_off`, `turbine2`, `backfire` and `backfire2`; their
+levels and pitches are the game's. A loop begins with a frame of its own end, so that the decoder comes to its start with
+the same history each time round.
+
 ## A race's sound [P] (`audio/race_sound.*`, `car_sound.*`, `course_sound.*`, `race_tables.*`)
 
 `gt4tool sound <disc> race-tables` prints the tables below from the disc's program;

@@ -7,6 +7,7 @@
 #include "gt4r/app/editor_popups.h"
 #include "gt4r/app/game_options.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/input/player_controls.h"
 #include "platform/render_scale.h"
 
@@ -34,6 +35,8 @@ public:
 
     // (a wrong choice of device can be taken back with any other)
     bool menu_input_any_device() const override { return true; }
+    bool follows_aspect() const override { return NativePage::on(); }
+    bool holds_dynamic_resolution() const override { return NativePage::on(); }
 
     void update(App& app, double dt) override {
         gt3r::InputManager& in = app.input();
@@ -42,12 +45,20 @@ public:
             test_left_ -= dt;
             in.set_rumble(player_, test_left_ > 0 ? gt3r::PadRumble{160, 160} : gt3r::PadRumble{});
         }
+        NativePage::ready(app);
         if (capturing_) {
             capture(app, dt);
             build(app);
+            if (NativePage::on()) native_.update(app, dt, look(app), rows_, false);
             return;
         }
         const MenuInput& m = app.menu();
+        if (question_.open()) { // (the game's dialog, over its page)
+            question_.update(app, dt);
+            build(app);
+            if (NativePage::on()) native_.update(app, dt, look(app), rows_, false);
+            return;
+        }
         if (confirm_.active) {
             for (const gt3r::PointerInput::Action& a : app.pointer()) {
                 using K = gt3r::PointerInput::Action::Kind;
@@ -70,16 +81,16 @@ public:
                     rows_.selected = int(i);
                     break;
                 }
-        if (m.pressed(PadButton::Triangle)) {
-            if (changed_) save(app);
-            if (const std::string error = options_->close(); !error.empty()) {
-                message_ = "Your saved game could not be changed: " + error;
-                return;
+        if (NativePage::on()) {
+            const NativePage::Did did = native_.update(app, dt, look(app), rows_);
+            if (NativePage::on()) {
+                if (did.back) return leave(app);
+                if (did.select && selected_binding()) clear_selected(in);
+                changed_ = changed_ || did.changed;
+                return build(app);
             }
-            in.set_rumble(player_, {});
-            app.pop();
-            return;
         }
+        if (m.pressed(PadButton::Triangle)) return leave(app);
         if (m.pressed(PadButton::Select) && selected_binding()) clear_selected(in);
         else if (rows_.update(app).changed) changed_ = true;
         build(app);
@@ -90,11 +101,16 @@ public:
     // itself, has not begun).
     void on_event(App& app, const SDL_Event& e) override {
         if (releasing_ && e.type == SDL_EVENT_KEY_DOWN && (e.key.scancode == SDL_SCANCODE_ESCAPE || e.key.scancode == SDL_SCANCODE_AC_BACK)) return end_capture(app);
-        if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_DELETE && !e.key.repeat && !capturing_ && !confirm_.active && selected_binding())
+        if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_DELETE && !e.key.repeat && !capturing_ && !confirm_.active && !question_.open() && selected_binding())
             clear_selected(app.input());
     }
 
     void render(App& app, Ui& ui) override {
+        if (NativePage::on()) {
+            native_.render(app, ui);
+            if (question_.open()) question_.render(ui);
+            return;
+        }
         gt3r::InputManager& in = app.input();
         page_header(app, ui, "PLAYER " + std::to_string(player_ + 1) + "'S CONTROLS", in.device_name(player_), to_game_ ? "< Back to game" : "< Back");
         rows_.render(ui, {20, 28, 410, 17 * 18 + 1});
@@ -148,6 +164,49 @@ public:
     }
 
 private:
+    // Triangle: what was changed is kept.
+    void leave(App& app) {
+        if (changed_) save(app);
+        if (const std::string error = options_->close(); !error.empty()) {
+            message_ = "Your saved game could not be changed: " + error;
+            return;
+        }
+        app.input().set_rumble(player_, {});
+        app.pop();
+    }
+
+    // On the game's own page (app/rspec_face.h): what the race reads now is the window's bar, a binding waited for lies over it.
+    NativePage::Look look(App& app) {
+        gt3r::InputManager& in = app.input();
+        NativePage::Look l;
+        l.place = "controls/" + std::to_string(player_), l.title = "Player " + std::to_string(player_ + 1) + "'s Controls", l.side = in.device_name(player_);
+        l.back = to_game_ ? "Back to game" : "Back";
+        const input::RaceInput now = input::read_player(in, player_, wheel_);
+        const sim::rules::PadFrame& f = now.frame;
+        const auto pedal = [](bool analog, int v) { return percent(analog ? float(v) / 4096.0f : v ? 1.0f : 0.0f); };
+        const float steer = f.flags & 1 ? -float(f.steer) / 4096.0f : f.steer > 0 ? -1.0f : f.steer < 0 ? 1.0f : 0.0f;
+        l.window = "The race reads:  steering " + (std::fabs(steer) < 0.005f ? std::string("0%") : percent(std::fabs(steer)) + (steer < 0 ? " left" : " right")) + "   accelerator " +
+                   pedal(f.flags & 2, f.throttle) + "   brake " + pedal(f.flags & 4, f.brake) + "   reverse " + pedal(f.flags & 8, f.back);
+        if (now.has_clutch) l.window += "   clutch " + percent(float(f.clutch) / 255.0f);
+        if (f.shift) l.window += f.shift > 0 ? "   shift up" : "   shift down";
+        if (f.third) l.window += "   handbrake";
+        if (f.nitrous) l.window += "   nitrous";
+        if (now.views & input::RaceInput::kPlayView) l.window += "   change view";
+        if (now.views & (input::RaceInput::kBackView | input::RaceInput::kRearView)) l.window += "   look back";
+        l.message = !message_.empty() ? message_ : note_, l.bad = true;
+        if (selected_binding()) l.hints.emplace_back("{Select|Delete}", "clear");
+        if (capturing_) {
+            l.work = releasing_ ? "Let go of every button, key and pedal" : "Press it now   (" + std::to_string(int(std::ceil(std::max(0.0, capture_left_)))) + " s)";
+            l.work_title = target_.label, l.work_hint = "Esc, Back or a tap: leave it as it is";
+            if (!releasing_ && chord_ >= 0) {
+                std::string held;
+                for (const gt3r::InputSource& s : in.chord_so_far()) held += (held.empty() ? "" : " + ") + in.describe(player_, s);
+                if (!held.empty()) l.work = held;
+            }
+        }
+        return l;
+    }
+
     struct Binding {
         std::string label;
         PadTarget target;
@@ -229,6 +288,10 @@ private:
         static const char* const kKinds[] = {"the controller layout", "the wheel layout", "the keyboard layout", "no buttons"};
         const std::string text = race ? std::string("Replace your custom race controls with ") + (in.race_layout(player_) == "gt3" ? "Gran Turismo 4 original" : "Modern") + " plus this change?"
                                       : std::string("Replace your custom menu buttons with ") + kKinds[size_t(in.kind(player_))] + " plus this change?";
+        if (NativePage::on()) {
+            question_.ask(race ? "Race controls" : "Menu buttons", {text}, "Replace", "Cancel", [this, edit] { edit(), changed_ = true; });
+            return;
+        }
         confirm_.open(text, {{"Replace", [this, edit] { edit(), changed_ = true; }}, {"Cancel", {}}});
         confirm_.focus = 1;
     }
@@ -260,6 +323,7 @@ private:
                    [&app](const std::string& v) { app.config().set("controls", "button_icons", v); });
         const bool wheel = in.wheel_steering(p);
         if (!wheel) {
+            const size_t at = rows_.rows.size();
             std::vector<std::pair<std::string, std::string>> layouts{{"modern", "Modern"}, {"gt3", "Gran Turismo 4 original"}};
             const bool custom = in.is_race_custom(p);
             if (custom || in.has_custom(p, true)) layouts.emplace_back("custom", "Custom");
@@ -267,6 +331,8 @@ private:
                 if (v == "custom") in.use_custom(p, true);
                 else in.set_race_layout(p, v);
             });
+            if (in.race_uses_menu_pad(p))
+                rows_.rows[at].help = "Gran Turismo 4 original: the race reads the menu buttons, shown here as each race control. Changing one makes custom race controls from it plus the change.";
         }
         rows_.slider("Steering dead zone", in.steering_deadzone(p), 0, gt3r::InputManager::kSteeringDeadzoneMax, 0.01f, percent, [&in, p](float v) { in.set_steering_deadzone(p, v); });
         rows_.slider("Steering response", in.steering_curve(p), gt3r::InputManager::kSteeringCurveMin, gt3r::InputManager::kSteeringCurveMax, 0.05f,
@@ -504,6 +570,8 @@ private:
     double note_left_ = 0;
     input::WheelSettings wheel_;
     PageRows rows_;
+    NativePage native_;
+    PageQuestion question_;
     std::vector<std::optional<Binding>> bound_; // per row: what it binds
     Binding target_;                            // being captured
     double capture_left_ = 0;                   // seconds before the capture gives up

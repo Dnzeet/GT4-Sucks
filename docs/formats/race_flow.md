@@ -574,8 +574,8 @@ seek has run a quarter of a second (before that its playhead stands at the targe
 and place, the lap and split boards) is the one counted on the way. `scrub_check=1` (with `replay=N`) plays the replay
 through unseen, every step's cars and count kept, then seeks back and on to several steps and compares each with it: a log
 line gives the first seek apart, or that every one is equal. `scrub=` takes the bar's actions at frames of a replay for
-screenshots (`<frame>:<action>` joined by `/`; `pause`, `play`, `speed`, `touch`, `open` (the touch buttons), `seek<step>`). Nothing bounds a run's length. A race of other players' machines (online) is not recorded: its
-replay shows its states, its first ten minutes. The world after a replay is where the replay stopped; a restart (Retry)
+screenshots (`<frame>:<action>` joined by `/`; `pause`, `play`, `speed`, `touch`, `open` (the touch buttons), `seek<step>`). Nothing bounds a run's length. A race of other players' machines (online) cannot be run again from inputs: "An online
+race's" below. The world after a replay is where the replay stopped; a restart (Retry)
 logs the race anew.
 
 A saved replay is a file of its own under the data folder's `replays/` (`<course>-<date>-<time>.gt4rrep`;
@@ -594,6 +594,25 @@ computer drives the player's car), u32 the hold's steps left, u8 the cars, u32 a
 each such input (f32 steer, throttle, brake, steering command; u8 the switches; u8 the shift lock; u8 the control; with a
 pad frame its 32 bytes). `save=<n>` saves a run at its step n. The Drive screen (a card's own replay file too) plays one
 with `GT4R_RACE="replay_file=<path>"` through the course's replay cameras; each game's Replay Theater lists its own.
+
+**An online race's** (`race/shown_race.*`). The other players' cars are posed from their owners' states by when those arrived
+(docs/specs/net.md), which no inputs make again, so the replay shows what this machine showed: every car's state at every
+step, its pit stop's stage and whether it was a ghost. The race thread copies each step's states into a chunk of 60 steps; a
+thread of its own packs the full chunks, so the race never waits: when 16 chunks wait or the packed ones pass 96 MiB the
+recording stops there and the replay says so. Nothing is sent and nothing is written before the race is left. A chunk
+holds, car by car, each field as a column of whole numbers (places 1/4096 m, the body's turn as a quaternion in 1/32768 and whether its right is mirrored (the simulation's is), the
+wheels' centers from the body's place along its axes; the course distance bit for bit), the first or second differences as
+variable-length numbers, deflated; each is read on its own. Beside them: the finishes as their owners timed them, the cars
+that left and a lost connection, each at its step; each player's name, car, donor (a mod car's) and row of the results.
+The replay counts the race again from the states and those finishes, so its laps, times and places are the ones shown then.
+Its keyframes hold the replay's own state alone. It ends five seconds after the last finish, then shows the results.
+
+The file is `"GT4RRPL3"`, the sizes and the deflated body as above (its `WREC` without a log: what the race was built from),
+then the states as they are (`"GT4RSHWN"`, u32 its version, 1; `ShownRace::encode`), so a list of replays inflates the body
+alone. Versions up to 1.1.1 list such a file as one they cannot open. A car that is not on the disc or among the installed
+mods is shown as its donor (as sold), else as the disc's first car, and a line says so; a course that is not here, or a file
+that is damaged, gives a page that says why; states damaged part way end the replay there. `[online] record_replays = off` in
+config.ini, or `GT4R_ONLINE_RECORD=0`, keeps no replays.
 
 Save Replay in the race's menus (COMMAND_SAVE_REPLAY) opens `labomode` on its save page: the run is the list's new file
 (`GameState::pending_replay`; its title by the mode's name and number, as the page's script makes it), "Create new file" or a

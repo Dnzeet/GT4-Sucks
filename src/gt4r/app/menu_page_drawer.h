@@ -351,8 +351,8 @@ private:
     // scissor is in whole lines (menu::scissor; ❓ Prologue's is not read and kept as it is).
     void set_clip(const Rect& r) {
         const SDL_FRect f = to_screen(fonts_.count("hn_14") ? menu::scissor(r) : r);
-        const int x0 = int(std::lround(f.x)), y0 = int(std::lround(f.y));
-        const SDL_Rect c{x0, y0, int(std::lround(f.x + f.w)) - x0, int(std::lround(f.y + f.h)) - y0};
+        const menu::ScreenClip s = menu::screen_clip(f.x, f.y, f.w, f.h);
+        const SDL_Rect c{s.x, s.y, s.w, s.h};
         SDL_SetRenderClipRect(r_, &c);
     }
 
@@ -423,6 +423,8 @@ private:
     // A picture of the page's packs; a mod car's stands in by its body car's, a mod maker's is its own (mod_car_pictures.h).
     const gt3r::Tex1::Image* pack_image(const std::string& path) {
         const gt3r::Tex1::Image* img = project_->image(page_, path);
+        if (!img)
+            if (const gt3r::Tex1::Image* course = course_image(path)) return course;
         if (img || (path.find("piece/car_") == std::string::npos && path.find("piece/tune") == std::string::npos &&
                     path.find("piece/wheel_mini/") == std::string::npos && path.find("gtauto/logo/") == std::string::npos &&
                     path.find("gtmode/event/ticket/") == std::string::npos))
@@ -443,6 +445,13 @@ private:
             slot = std::make_unique<gt3r::Tex1::Image>(std::move(*own));
         else if (path.find("piece/wheel_mini/") != std::string::npos) slot = drawn_wheel_tile(path);
         return slot.get();
+    }
+    // A mod course's logo, photo, map or thumbnail (menu/course_art.h); null for any other path.
+    const gt3r::Tex1::Image* course_image(const std::string& path) {
+        if (!menu::course_picture_path(path)) return nullptr;
+        if (const auto it = course_images_.find(path); it != course_images_.end()) return it->second.get();
+        menu::CourseArt* art = app_->course_art();
+        return (course_images_[path] = art ? art->picture(path) : nullptr).get();
     }
     // A wheel's tile the disc and its mod lack (a car model's stock rim: formats/db/mod_wheels.h): drawn from the face texture of
     // its showroom rim (wheel/menu/<label>, an MDLS set's first texture; app/wheel_icon.h). None for a glTF rim.
@@ -494,6 +503,8 @@ private:
                     }
                 }
             }
+            if (!data)
+                if (const gt3r::Tex1::Image* course = course_image(name)) return course;
             if (!data) // a mod car's (mod_car_pictures.h)
                 if (std::optional<gt3r::Tex1::Image> own = mod_car_picture(*app_, name, [this](const std::string& disc) -> std::optional<gt3r::Tex1::Image> {
                         const gt3r::Tex1::Image* i = disk_image(disc);
@@ -549,6 +560,7 @@ private:
         if (colors.size() != 1 || r <= 0) {
             static const SDL_FPoint none[4] = {};
             const SDL_FColor c[4] = {color(0), color(1), color(2), color(3)};
+            if (c[0].a <= 0 && c[1].a <= 0 && c[2].a <= 0 && c[3].a <= 0) return; // (a shade's clear end: nothing to see)
             quad(nullptr, at, none, c, blend);
             return;
         }
@@ -963,6 +975,13 @@ private:
         // its alignment holds it (picture_shape.h).
         auto pass = [&](const Rgba* shadow, float dx, float dy) {
             const shape::Anchor anchor(to_screen(x + dx, y + dy).x);
+            // Letters in a row from one atlas go to the renderer together, in their order: the same picture in one call, not one each.
+            SDL_Texture* from = nullptr;
+            const auto send = [&] {
+                if (!glyph_corners_.empty()) SDL_RenderGeometry(r_, from, glyph_corners_.data(), int(glyph_corners_.size()), glyph_index_.data(), int(glyph_index_.size()));
+                glyph_corners_.clear(), glyph_index_.clear();
+            };
+            send();
             for (const menu::PlacedGlyph& g : lay.glyphs) {
                 if (!g.sw || !g.sh) continue;
                 SDL_Texture* atlas = nullptr;
@@ -974,28 +993,35 @@ private:
                     src = {src.x * k[0], src.y * k[1], src.w * k[0], src.h * k[1]};
                 } else if (st.kanji) {
                     // A double-byte cell: the face's pair of palettes, the font's variant of it.
+                    send(); // (a new cell may take the place of one still to be drawn)
                     const size_t face_index = size_t(st.kanji - kanji_->faces.data());
                     atlas = kanji_cell(*st.kanji, face_index * 2 + size_t(variant), g.code, src);
                 }
                 if (!atlas) continue;
                 const Rgba c = shadow ? *shadow : Rgba{g.color.r, g.color.g, g.color.b, g.color.a};
-                SDL_SetTextureColorMod(atlas, c.r, c.g, c.b);
-                SDL_SetTextureAlphaMod(atlas, u8(std::clamp(c.a * opacity, 0.0f, 255.0f)));
-                if (m_.identity()) {
-                    const SDL_FRect dst = to_screen({g.x + dx, g.y + dy, g.w, g.h});
-                    shape::render_texture(r_, atlas, &src, &dst);
-                    continue;
+                if (atlas != from) {
+                    send();
+                    from = atlas;
+                    SDL_SetTextureColorMod(atlas, 255, 255, 255);
+                    SDL_SetTextureAlphaMod(atlas, 255);
+                    SDL_SetTextureBlendMode(atlas, SDL_BLENDMODE_BLEND);
                 }
                 float aw = 1, ah = 1;
                 SDL_GetTextureSize(atlas, &aw, &ah);
                 const float u0 = src.x / aw, v0 = src.y / ah, u1 = (src.x + src.w) / aw, v1 = (src.y + src.h) / ah;
                 const SDL_FPoint uv[4] = {{u0, v0}, {u1, v0}, {u1, v1}, {u0, v1}};
-                const SDL_FColor fc{c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, std::clamp(c.a * opacity / 255.0f, 0.0f, 1.0f)};
-                const SDL_FColor fcs[4] = {fc, fc, fc, fc};
-                SDL_SetTextureColorMod(atlas, 255, 255, 255);
-                SDL_SetTextureAlphaMod(atlas, 255);
-                quad(atlas, {g.x + dx, g.y + dy, g.w, g.h}, uv, fcs, SDL_BLENDMODE_BLEND);
+                const float a = std::clamp(c.a * opacity, 0.0f, 255.0f);
+                const SDL_FColor fc{c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, (m_.identity() ? float(u8(a)) : a) / 255.0f}; // (whole steps on a page at rest)
+                const Rect to{g.x + dx, g.y + dy, g.w, g.h};
+                const float xs[4] = {to.x, to.x + to.w, to.x + to.w, to.x}, ys[4] = {to.y, to.y, to.y + to.h, to.y + to.h};
+                SDL_Vertex v[4];
+                for (int i = 0; i < 4; ++i) v[i].position = to_screen(xs[i], ys[i]), v[i].color = fc, v[i].tex_coord = uv[i];
+                shape::fix(atlas, v, 4);
+                const int first = int(glyph_corners_.size());
+                glyph_corners_.insert(glyph_corners_.end(), v, v + 4);
+                for (const int i : {0, 1, 2, 0, 2, 3}) glyph_index_.push_back(first + i);
             }
+            send();
         };
         if (tip_clip) set_clip(*tip_clip);
         if (const float shadow = w.number("shadow"); shadow > 0) {
@@ -1303,6 +1329,8 @@ private:
     float page_side_ = 0;              // how far the drawn page itself reaches past the 640 (menu/wide_page.h)
     bool row_open_ = false;            // in a row that goes on past the 640 by itself
     bool extends_ = false;             // a page is being drawn, not a widget by itself
+    std::vector<SDL_Vertex> glyph_corners_; // text()'s letters not yet sent
+    std::vector<int> glyph_index_;
     Affine base_;                      // the page's own transform (a transition's)
     const LiveWidget* root_ = nullptr; // the drawn page
     Affine m_; // the transforms of the widgets being drawn
@@ -1322,6 +1350,7 @@ private:
         float from = 0;
     };
     std::map<const LiveWidget*, Clock> clocks_;
+    std::map<std::string, std::shared_ptr<const gt3r::Tex1::Image>> course_images_; // (course_image: by path)
     std::map<std::string, std::unique_ptr<gt3r::Tex1::Image>> disk_images_;
     std::unordered_map<const gt3r::Tex1::Image*, menu::PicturePlace> disk_places_; // of the texture packs' among them
     std::set<std::string> tried_;

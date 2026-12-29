@@ -2,6 +2,7 @@
 #include "gt4r/menu/race_natives.h"
 
 #include "gt4r/sim/equipment.h"
+#include "gt4r/sim/showroom.h"
 
 #include <algorithm>
 #include <bit>
@@ -163,6 +164,20 @@ GameState::Unit power_unit_of(const std::string& u) {
     if (u == "CV") return {1.0f, "CV"};
     if (u == "PF") return {1.0f, "PF"};
     return {1.0f, "PS"}; // (the program's text, 0x6AD370; Prologue's 0x578728)
+}
+
+std::string specii_garage_name(std::string name, int year) {
+    if (name.empty()) return name;
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    const size_t n = name.size();
+    if (n >= 4 && name[n - 4] == ' ' && (name[n - 3] == '\'' || name[n - 3] == '`') && digit(name[n - 2]) && digit(name[n - 1])) return name;
+    if (year <= 0) return name + "    ";
+    return name + " '" + char('0' + year / 10 % 10) + char('0' + year % 10);
+}
+
+s32 current_power(u32 power100, const GameState::Unit& unit, bool specii) {
+    const sim::F ps = gt3r::ee::int_to_f(s32(power100)) / sim::F(100.0f);
+    return gt3r::ee::to_int((specii ? ps * sim::F(unit.factor) : ps) + sim::F(0.5f));
 }
 
 GameState::Unit torque_unit_of(const std::string& u) {

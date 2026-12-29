@@ -2,7 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-// GT4 SpecII Revisited's Android app (android/README.md): the game as libmain.so, hosted by the shared
+// GT4 R-Spec's Android app (android/README.md): the game as libmain.so, hosted by the shared
 // engine's activity code (engine/gt3r/android/app/src/main/java: the disc picker's lasting access,
 // the save folder through the Storage Access Framework, the documents provider that shows the
 // user data folder in the Files app, display cutouts), compiled from the submodule as it is.
@@ -72,7 +72,7 @@ android {
     ndkVersion '27.0.12077973'
 
     defaultConfig {
-        // ReSpecII uses a distinct package id so its saves/install coexist with the separate GT4 Revisited app.
+        // GT4 R-Spec uses a distinct package id so its saves/install coexist with the separate GT4 Revisited app.
         applicationId 'org.gt4revisited.gt4r.specii'
         minSdk 24
         targetSdk 35

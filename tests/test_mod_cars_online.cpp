@@ -96,15 +96,18 @@ TEST(mod_car_package_format) {
     refused("models/tire.jpg", 1);
     refused("models/turning.png", (4u << 20) + 1);
     refused("models/car.glb", (64u << 20) + 1);
+    refused("sounds/turbo.wav", (8u << 20) + 1);
+    refused("sounds/engine", 1);
     p.files[0].data.resize((64u << 10) + 1);
     CHECK(!net::parse_package(serialize_mod_package(p)));
     p.files[0].data.resize(1);
     for (const char* name : {"file.glb", "menu.glb", "race.glb", "day.glb", "eve.glb", "night.glb", "thumb.png", "picture.png", "logo.png", "turning.png",
-                             "front.png", "rear.png", "front_turning.png", "rear_turning.png"})
+                             "front.png", "rear.png", "front_turning.png", "rear_turning.png", "engine.engn", "exhaust.engn", "sports.engn", "semi.engn",
+                             "racing.engn", "turbo.wav", "blow_off.ogg", "whine.flac", "pop.wav", "pop2.wav"})
         p.files.push_back({name, {3}});
     Bytes all = serialize_mod_package(p);
     const auto parsed = net::parse_package(all);
-    CHECK(parsed && parsed->files.size() == 16 && serialize_mod_package(*parsed) == all); // (six tire pictures: both axles', each axle's own)
+    CHECK(parsed && parsed->files.size() == 26 && serialize_mod_package(*parsed) == all); // (six tire pictures: both axles', each axle's own; ten sounds)
     refused("extra.png", 1);
     all.push_back(0);
     CHECK(!net::parse_package(all));
@@ -178,6 +181,24 @@ TEST(mod_car_package) {
     write(clash_ini, "[car]\nlabel = clash\nname = Clash\ndonor = nsx_r_02\n[model]\ntire_front = images/front.png\ntire_rear = images/Front.png\n");
     const auto clash = open_db(*disc, "fast\t" + clash_ini.string() + "\n");
     CHECK(!net::build_package(*clash, "clash", &why) && why.find("differ only in case") != std::string::npos);
+    // Its own sounds go too, each checked on both ends.
+    const auto loud_ini = mod / "cars" / "loud.ini";
+    write(loud_ini, "[car]\nlabel = loud\nname = Loud\ndonor = nsx_r_02\n[sounds]\nturbo = sounds/t.wav\ngear_whine = sounds/t.wav\n");
+    Bytes wav = {'R', 'I', 'F', 'F', 0xF4, 1, 0, 0, 'W', 'A', 'V', 'E', 'f', 'm', 't', ' ', 16, 0, 0, 0, 1, 0, 1, 0,
+                 0x22, 0x56, 0, 0, 0x44, 0xAC, 0, 0, 2, 0, 16, 0, 'd', 'a', 't', 'a', 0xD0, 1, 0, 0};
+    wav.resize(44 + 464, 7);
+    fs::create_directories(mod / "sounds");
+    gt3r::write_host_file((mod / "sounds" / "t.wav").string(), wav);
+    const auto loud = open_db(*disc, "fast\t" + loud_ini.string() + "\n");
+    const auto loud_blob = net::build_package(*loud, "loud", &why);
+    auto loud_p = loud_blob ? net::parse_package(*loud_blob, &why) : std::nullopt;
+    CHECK(loud_p && loud_p->files.size() == 2 && net::validate_package(*loud_p, *other, "loud", &why));
+    if (loud_p) {
+        loud_p->files.back().data.resize(20);
+        CHECK(!net::validate_package(*loud_p, *other, "loud", &why) && why.find("t.wav") != std::string::npos);
+    }
+    write(loud_ini, "[car]\nlabel = loud\nname = Loud\ndonor = nsx_r_02\n[sounds]\nengine = sounds/t.wav\n");
+    CHECK(!net::build_package(*open_db(*disc, "fast\t" + loud_ini.string() + "\n"), "loud", &why) && why.find(".engn") != std::string::npos);
     const auto jpeg_ini = mod / "cars" / "jpeg.ini";
     write(jpeg_ini, "[car]\nlabel = jpeg\nname = Jpeg\ndonor = nsx_r_02\n[model]\ntire_blur_rear = images/rear.jpg\ntire = images/tire.png\n");
     const auto jpeg = open_db(*disc, "fast\t" + jpeg_ini.string() + "\n");

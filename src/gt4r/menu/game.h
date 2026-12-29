@@ -467,6 +467,13 @@ struct GameState {
 // (km/h, PS, kgf.m) is multiplied by, and the unit's name as the menus write it.
 GameState::Unit velocity_unit_of(const std::string& option);
 GameState::Unit power_unit_of(const std::string& option);
+// MCarGarage.getCurrentPower of a power x 100 (PS), half added and truncated. Gran Turismo 4 gives PS whatever the unit
+// (0x1412A8); Spec II's program (the Online Public Beta's, 0x1310A8 -> 0x133BF8) gives the player's unit, and has
+// getCurrentPowerUnitPS (0x131150) for PS.
+s32 current_power(u32 power100, const GameState::Unit& unit, bool specii);
+// short_name_no_year on a Spec II disc, whose names keep their year ("SL 500 (R230) '02"): its Garage page cuts the last four
+// characters off whatever they are, so a name without a year at its end (most mod cars', the disc's "Ferrari F2007") gets the car's.
+std::string specii_garage_name(std::string name, int year);
 GameState::Unit torque_unit_of(const std::string& option);
 // The languages by number (0x6AE3F8: JP US GB FR DE IT ES PT KR CN TW DB); -1 for another name.
 int language_number(const std::string& name);

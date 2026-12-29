@@ -93,6 +93,7 @@ struct CourseEntry {
 
 // The database of a disc: its tables, labels and string pools, read as they are asked for.
 class ModCars;
+struct ModCarExtraParts; // mod_car_parts.h
 class ModMakers;
 class ModWheels;
 class ModEvents;
@@ -155,8 +156,21 @@ public:
         std::string label, name, mod, file, error;
         u32 id = 0; // its COURSE row; 0: left out
         gt3r::course::CourseWeather weather;
+        std::string base;     // the disc course it starts from; empty: none, or a file of the mod
+        int cars = 6;         // the most cars on it
+        int surface = 0;      // 0 dry, 1 wet, 2 dirt, 3 snow
+        // How the game's course pages show it (menu/mod_course_lists.cpp, menu/course_art.h).
+        std::string category;    // `category`: "circuit", "city", "road" or "dirt"; empty: its base's, else by its surface
+        std::string short_name;  // `short_name`: under its thumbnail in Arcade (empty: the name, cut short)
+        std::string description; // `description`: Gran Turismo mode's course page
+        float height = 0;        // `height`: its height difference in metres
+        // `[pictures] photo, logo, map, thumb`: PNG files of the mod, by their path from its folder (host paths; empty: none).
+        std::string photo, logo, map, thumb;
+        bool loaded() const { return id != 0; }
     };
     const std::vector<ModCourse>& mod_courses();
+    // A loaded mod course by its label; null for a course of the disc.
+    const ModCourse* mod_course(std::string_view label);
     // A course's weather: a loaded mod course's [weather], none for the disc's courses.
     gt3r::course::CourseWeather course_weather(const std::string& label);
 
@@ -204,6 +218,10 @@ public:
     std::optional<Bytes> race_file(u32 race_row);
     // A mod car's alone, once the mods' cars are worked out (any table read); none for a disc car.
     std::optional<Bytes> mod_car_file(u64 code) const;
+
+    // What a mod car comes with past its parts as sold (mod_car_parts.h: nitrous, a supercharger, the stiffness work) and
+    // whether the tune shop does the stiffness work; null: nothing and it does, as for every disc car.
+    const ModCarExtraParts* extra_parts(u32 car_id);
 
     ~SpecDb();
     SpecDb(SpecDb&&) noexcept;

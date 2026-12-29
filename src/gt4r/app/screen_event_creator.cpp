@@ -18,6 +18,7 @@
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_picker.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/app/text_field.h"
 
 #include "base/file.h"
@@ -148,19 +149,28 @@ public:
         flush();
     }
 
-    void update(App& app, double) override {
-        if (typing_ != Typing::None) return edit_text(app);
+    bool follows_aspect() const override { return NativePage::on(); }
+    bool holds_dynamic_resolution() const override { return NativePage::on(); }
+
+    void update(App& app, double dt) override {
+        NativePage::ready(app);
+        if (typing_ != Typing::None) {
+            if (NativePage::on()) native_.update(app, dt, look(pages_.back()), pages_.back().rows, false);
+            return edit_text(app);
+        }
         take_files(app);
         if (pages_.size() > 1 && dirty_) persist();
         PageState& p = pages_.back();
         build(p);
-        p.rows.update(app);
+        bool out = false;
+        if (NativePage::on()) out = native_.update(app, dt, look(p), p.rows).back;
+        else p.rows.update(app);
         if (go_) {
             const std::function<void()> go = std::exchange(go_, {});
             go();
             return;
         }
-        if (app.menu().pressed(PadButton::Triangle)) back();
+        if (NativePage::on() ? out : app.menu().pressed(PadButton::Triangle)) back();
     }
 
     void on_event(App&, const SDL_Event& e) override {
@@ -171,9 +181,11 @@ public:
         PageState& p = pages_.back();
         build(p);
         if (field_.keyboard_open()) {
-            page_header(app, ui, "EVENT CREATOR", typing_label_);
+            if (NativePage::on()) native_.render(app, ui); // (in view behind the keyboard)
+            else page_header(app, ui, "EVENT CREATOR", typing_label_);
             return field_.draw(ui);
         }
+        if (NativePage::on()) return native_.render(app, ui);
         page_header(app, ui, "EVENT CREATOR", title(p));
         p.rows.render(ui, {20, 28, 380, 17 * 18 + 1});
         side(app, ui, p);
@@ -213,6 +225,9 @@ private:
         for (const db::CourseEntry& c : app.db()->courses())
             if (!seen.count(c.label) && !c.name.empty() && can_show(c.name) && c.label.rfind("l_", 0) != 0 && vfs->exists("crs/" + c.label))
                 seen.insert(c.label), courses_.push_back({c.label, c.name});
+        // (a mod's course whose name the font has no letters for: by its label, as in the Quick race)
+        for (const db::SpecDb::ModCourse& c : app.db()->mod_courses())
+            if (c.loaded() && !seen.count(c.label) && vfs->exists("crs/" + c.label)) seen.insert(c.label), courses_.push_back({c.label, c.label});
         if (courses_.empty() || cars_->cars().empty()) throw FormatError("This disc has no courses or cars to race.");
         // The versions of each car the disc's Gran Turismo mode races field (their ENEMY_CARS rows), named after a race.
         for (const menu::SaveEditor::EventList& l : editor.events())
@@ -798,6 +813,79 @@ private:
         });
     }
 
+    // On the game's own page (app/rspec_face.h): what the right side says is the line of help.
+    NativePage::Look look(const PageState& p) {
+        NativePage::Look l;
+        l.place = "events/" + std::to_string(int(p.kind)) + "/" + std::to_string(p.race) + "/" + std::to_string(p.entry);
+        l.title = "Event Creator", l.window = title(p), l.message = note_;
+        const auto add = [&l](const std::string& t) { l.help += (l.help.empty() ? "" : "   ") + t; };
+        switch (p.kind) {
+        case Page::List: {
+            l.side = "mods/my_events";
+            const int sel = p.rows.selected - 1;
+            if (sel < 0 || sel >= int(events_.size())) {
+                add("Make your own Gran Turismo mode events, single races or a championship. Gran Turismo mode lists them in the hall you choose.");
+                break;
+            }
+            const gt3r::data::ModEventDef& d = events_[size_t(sel)];
+            if (const auto& about = gt3r::data::mod_event_description(d, language_); !about.empty()) add(about);
+            add(destination(d.league));
+            std::string races;
+            for (const ModEventRace& r : d.races) races += (races.empty() ? "" : ", ") + course_name(r.course);
+            add(races), add("1st: " + money(d.prizes[0]));
+            std::string prizes;
+            for (size_t i = 0; i < std::min(d.prize_cars.size(), d.prize_room()); ++i) prizes += (i ? " or " : "") + cars_->name(d.prize_cars[i].car);
+            if (!prizes.empty()) add("Prize car: " + prizes);
+            break;
+        }
+        case Page::Event:
+            l.side = destination(ed_.league);
+            if (ed_.field.empty()) add("No opponents yet.");
+            // (the picture chosen, while its row is on)
+            if (const int at = p.rows.selected; at >= 0 && at < int(p.rows.rows.size()) && (p.rows.rows[size_t(at)].label == "Banner" || p.rows.rows[size_t(at)].label == "Ticket")) {
+                const bool ticket = p.rows.rows[size_t(at)].label == "Ticket";
+                l.aside.shown = l.aside.over = true, l.aside.name = ticket ? "The ticket" : "The banner";
+                l.paint = [this, ticket](App& app, Ui& ui, const std::string& place, const gt3r::UiRect& r) {
+                    if (place != "aside") return;
+                    EventPicture& picture = ticket ? ticket_ : banner_;
+                    const float k = std::min(r.w / float(picture.w), r.h / float(picture.h)), w = float(picture.w) * k, h = float(picture.h) * k;
+                    const SDL_FRect at{r.x + (r.w - w) / 2, r.y + (r.h - h) / 2, w, h};
+                    ui.fill(at.x, at.y, at.w, at.h, colors::kPanel);
+                    picture.draw(app.renderer(), at);
+                    if (!picture.tex) ui.text_center_in(at.x, at.w, at.y + at.h / 2 - 5, "No picture", colors::kDim);
+                };
+            }
+            break;
+        case Page::Race:
+        case Page::Courses:
+            if (p.race >= 0 && p.race < int(ed_.races.size())) {
+                const ModEventRace& r = ed_.races[size_t(p.race)];
+                l.side = course_name(r.course);
+                add("Room for " + count_of(size_t(course_room(r.course)), "opponent", "opponents") + " here.");
+                std::string cars;
+                for (const ModEventCar& c : race_pool(r)) cars += (cars.empty() ? "" : ", ") + entry_name(c);
+                add((ed_.championship || r.opponents.empty() ? "It draws from the event's opponents: " : "It draws from its own cars: ") + cars);
+            }
+            break;
+        case Page::Pool:
+            l.side = std::to_string(pool(p.race).size()) + " of at most " + std::to_string(kMaxPool) + " cars";
+            add("A race draws its opponents from them; with its grid as listed, in this order.");
+            break;
+        case Page::Entry: add("As sold: as the dealers sell it. \"As in\": as one of the disc's races fields it. Your tune: with the parts you choose."); break;
+        case Page::Prizes:
+            l.side = "Up to " + money(max_prize_) + " a place";
+            add(ed_.prize_cars.size() > 1 && ed_.prize_room() > 1 ? "The roulette picks one of the prize cars every time the event is won; a car listed twice comes up twice as often."
+                : ed_.championship                                ? "The prize car is given every time the championship is won."
+                                                                  : "The prize car is given once, the first time the event is won.");
+            break;
+        case Page::Points: add("The points each place scores in a round of the championship."); break;
+        case Page::Rules: add("What Gran Turismo mode checks before you enter."); break;
+        case Page::Allowed: l.side = std::to_string(ed_.allowed.size()) + " of at most " + std::to_string(list_room_) + " cars"; break;
+        }
+        if (typing_ != Typing::None) l.typing = typing_label_, l.typed = field_.text;
+        return l;
+    }
+
     // ---- The right side ------------------------------------------------------------------------------------------------
     void side(App& app, Ui& ui, const PageState& p) {
         const float x = 416, w = 208;
@@ -1058,6 +1146,7 @@ private:
     Typing typing_ = Typing::None;
     std::string typing_label_;
     TextField field_;
+    NativePage native_;
     u32* sum_ = nullptr;
     u32 sum_cap_ = 0;
 };

@@ -1,9 +1,9 @@
 <p align="center">
-  <img src="docs/images/banner.webp" alt="GT4 SpecII Revisited" width="100%">
+  <img src="docs/images/banner.webp" alt="GT4 R-Spec" width="100%">
 </p>
 
 <p align="center">
-  <a href="https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest"><img src="https://img.shields.io/badge/release-v1.0.0--rc2-1f5fbf?style=flat-square&labelColor=555" alt="release v1.0.0-rc2"></a>
+  <a href="https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0--rc1-1f5fbf?style=flat-square&labelColor=555" alt="release v1.2.0-rc1"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20VR-1f5fbf?style=flat-square&labelColor=555" alt="platforms">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1f5fbf?style=flat-square&labelColor=555" alt="license MIT"></a>
   <a href="https://www.gtmods.site"><img src="https://img.shields.io/badge/site-www.gtmods.site-1f5fbf?style=flat-square&labelColor=555" alt="gtmods.site"></a>
@@ -28,11 +28,13 @@
   <a href="https://www.paypal.com/paypalme/sxdot"><img src="https://img.shields.io/badge/PayPal-sxdot-003087?style=for-the-badge&logo=paypal&logoColor=white" alt="PayPal" height="50"></a>
 </p>
 
-# GT4 SpecII Revisited
+# GT4 R-Spec
+
+*Known as GT4 SpecII Revisited up to version 1.1.1.*
 
 <a href="https://recomplauncher.com"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recomplauncher.com/assets/press/launcher/badge-light.svg"><img alt="Get it on RecompLauncher" src="https://recomplauncher.com/assets/press/launcher/badge-dark.svg" height="48"></picture></a>
 
-GT4 SpecII Revisited runs **Gran Turismo 4 Spec II** (the 1.10 disc image, plain, or with the
+GT4 R-Spec runs **Gran Turismo 4 Spec II** (the 1.10 disc image, plain, or with the
 PSP cars, LM Restoration or combined music patch) natively on Windows, Linux, macOS, Android and VR headsets. Its engine is a clean-room one: not a
 decompilation and not a recompilation, written to match the original game's play step by step.
 You need your own disc image, read at runtime; the repository contains no game data or assets.
@@ -92,36 +94,36 @@ saved games. The Japanese release's own driving rules are still being added (it 
 
 ## Installing
 
-Download the package for your computer or phone from the [SpecII Revisited Releases](https://github.com/sxdot/GT4-SpecII-Revisited/releases) page. Each
+Download the package for your computer or phone from the [GT4 R-Spec Releases](https://github.com/sxdot/GT4-SpecII-Revisited/releases) page. Each
 release lists `SHA256SUMS`, and every file carries a build attestation: `gh attestation verify
 <file> --repo <owner>/<repository>` checks that it was built by this repository's workflow from the
 tagged source. The packages are not signed with a developer certificate, so the first launch
 needs one extra step:
 
-- **Windows** (x64): [`gt4r-specii-windows-x64.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-windows-x64.zip). Unzip it and run `gt4r.exe`. If SmartScreen says
+- **Windows** (x64): [`gt4-r-spec-windows-x64.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-windows-x64.zip). Unzip it and run `gt4r.exe`. If SmartScreen says
   "Windows protected your PC", choose **More info → Run anyway**.
-- **Windows with a PC VR headset** (x64): [`gt4r-specii-windows-x64-vr.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-windows-x64-vr.zip). New in 0.9.9
+- **Windows with a PC VR headset** (x64): [`gt4-r-spec-windows-x64-vr.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-windows-x64-vr.zip). New in 0.9.9
   and not yet tried on a headset ([docs/VR.md](docs/VR.md)).
-- **macOS** (12 or later, Apple silicon): [`gt4r-specii-macos-arm64.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-macos-arm64.zip). Unzip it and open
+- **macOS** (12 or later, Apple silicon): [`gt4-r-spec-macos-arm64.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-macos-arm64.zip). Unzip it and open
   `gt4r.app`; when macOS blocks it, choose **Open Anyway** in **System Settings → Privacy & Security**. New in 0.9.9.
-- **Linux** (x86_64): [`gt4r-specii-linux-x86_64.tar.gz`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-linux-x86_64.tar.gz). Extract it and run `bin/gt4r`. Or
-  [`gt4r-specii-linux-x86_64.AppImage`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-linux-x86_64.AppImage): make it executable (`chmod +x gt4r-specii-linux-x86_64.AppImage`) and run it. 3D needs a
+- **Linux** (x86_64): [`gt4-r-spec-linux-x86_64.tar.gz`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-linux-x86_64.tar.gz). Extract it and run `bin/gt4r`. Or
+  [`gt4-r-spec-linux-x86_64.AppImage`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-linux-x86_64.AppImage): make it executable (`chmod +x gt4-r-spec-linux-x86_64.AppImage`) and run it. 3D needs a
   Vulkan driver (Mesa's `mesa-vulkan-drivers` on AMD and Intel, or your GPU maker's), or on
   older GPUs OpenGL ES 3.0.
-- **Linux** (arm64, also for Linux VR headsets): [`gt4r-specii-linux-arm64-vr.AppImage`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-linux-arm64-vr.AppImage).
+- **Linux** (arm64, also for Linux VR headsets): [`gt4-r-spec-linux-arm64-vr.AppImage`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-linux-arm64-vr.AppImage).
   Make it executable and run it; without a headset it plays on the screen. New in 0.9.9.
-- **Android** (7.0 or later, arm64 or x86_64, with Vulkan): [`gt4r-specii-android.apk`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-android.apk). Open it on the
+- **Android** (7.0 or later, arm64 or x86_64, with Vulkan): [`gt4-r-spec-android.apk`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-android.apk). Open it on the
   phone or tablet (from the browser's downloads or the Files app) and allow installing apps from
   that source when Android asks. Where Android requires verified developers for apps installed
   this way, use its install flow for unverified apps (in Developer options), or install it from a
-  computer with `adb install gt4r-specii-android.apk`. Copy your disc image to the device (or an SD card
-  or USB drive), start GT4 SpecII Revisited, tap **Choose a disc image** and pick the image in Android's
+  computer with `adb install gt4-r-spec-android.apk`. Copy your disc image to the device (or an SD card
+  or USB drive), start GT4 R-Spec, tap **Choose a disc image** and pick the image in Android's
   file picker; it is remembered. A v0.9.7 or newer release installs over the previous release and
   keeps your saves and settings. The original v0.2.1 release used a different signing key: uninstall
   that version before installing v0.9.7 or newer. A copy you built yourself is signed with another key: Android won't update it
   with the release's APK, so uninstall it first, which deletes its storage (move the saves out
-  through the Files app, "GT4 SpecII Revisited", before).
-- **Meta Quest**: [`gt4r-specii-quest.apk`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4r-specii-quest.apk). Install it with `adb install gt4r-specii-quest.apk` or
+  through the Files app, "GT4 R-Spec", before).
+- **Meta Quest**: [`gt4-r-spec-quest.apk`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-quest.apk). Install it with `adb install gt4-r-spec-quest.apk` or
   SideQuest ([android/README.md](android/README.md)). New in 0.9.9 and not yet tried on a headset.
 - **iPhone and iPad** (iOS 16 or later): there is no package, because an iOS app has to be signed for the device it
   runs on. Build it on a Mac and install it with Xcode and your own Apple ID; a free account is enough
@@ -224,7 +226,7 @@ files, and the tools that check them.
 
 ## Support the project
 
-If you enjoy GT4 SpecII Revisited, you can support it through Buy Me a Coffee, Cash App, Venmo or PayPal. Donations help cover hosting for the online races, leaderboards and gtmods.site, and keep development going.
+If you enjoy GT4 R-Spec, you can support it through Buy Me a Coffee, Cash App, Venmo or PayPal. Donations help cover hosting for the online races, leaderboards and gtmods.site, and keep development going.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-Support_the_project-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000)](https://www.buymeacoffee.com/sxdot)
 [![Cash App](https://img.shields.io/badge/Cash_App-$DylanHarkleroad4-00D64F?style=for-the-badge&logo=cashapp&logoColor=white)](https://cash.app/$DylanHarkleroad4)
@@ -233,6 +235,6 @@ If you enjoy GT4 SpecII Revisited, you can support it through Buy Me a Coffee, C
 
 ## License
 
-GT4 SpecII Revisited's own code is released under the [MIT License](LICENSE). The engine and the
+GT4 R-Spec's own code is released under the [MIT License](LICENSE). The engine and the
 third-party components it includes keep their own licenses:
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md), which every package carries.

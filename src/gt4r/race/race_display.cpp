@@ -407,9 +407,10 @@ std::vector<DialFace> read_rev_faces(ByteSpan program, u32 load_address, bool ba
     std::vector<DialFace> out = read_faces(program, load_address, kRevFaces, true, "rev_");
     if (out.empty() && baseline_fallback) {
         // Spec II's executable moved the retail rev-face table, but its display pack still has
-        // these GT4 faces. Their number is also the face's upper RPM scale.
-        for (int rpm : {4000, 5000, 6000, 7000, 8000, 9000, 10000, 12000, 18000})
-            out.push_back({float(rpm), 0.0f, float(rpm), "rev_" + std::to_string(rpm)});
+        // these GT4 faces. Their number is also the face's upper RPM scale; some start at 1 or 2, as the retail table has them.
+        const std::pair<int, int> kFaces[] = {{4000, 0}, {5000, 0}, {6000, 1000}, {7000, 0}, {8000, 1000}, {9000, 1000}, {10000, 0}, {12000, 2000}, {18000, 2000}};
+        for (const auto& [rpm, from] : kFaces) out.push_back({float(rpm), float(from), float(rpm), "rev_" + std::to_string(rpm)});
+        out.back().limit = 1e30f;
     }
     return out;
 }
@@ -429,6 +430,10 @@ std::optional<Bytes> find_dial_face(const std::function<std::optional<Bytes>(con
         if (const menu::ImagePack::Entry* e = pack.find("image/" + picture + ".png")) return pack.read(*e);
     }
     return std::nullopt;
+}
+float rev_counter_end(float dial_maximum) {
+    const float end = std::clamp(dial_maximum, 4000.0f, 18000.0f);
+    return end > 10000 ? std::ceil(end / 2000.0f) * 2000.0f : std::ceil(end / 1000.0f) * 1000.0f;
 }
 float rev_dial_maximum(float rev_limit) { return std::floor((rev_limit + 900.0f) / 1000.0f) * 1000.0f; }
 float needle_angle(float value, float min, float max, float a0, float a1) {

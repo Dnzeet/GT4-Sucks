@@ -11,23 +11,25 @@ struct AppWords {
     const char* leaderboard_help;
     const char* resume_race;
     const char* suspend_exit; // the pause menu's row
+    const char* rspec_settings; // the title's row over Options
 };
 
 constexpr AppWords app_words(std::string_view language) {
     // (The square before the help is the disc's own in these four languages.)
     if (language == "ES")
         return {"Clasificación", "Clasificación", "■ Clasificación: consulta las vueltas más rápidas registradas en línea en cada circuito.",
-                "Reanudar carrera", "Suspender y salir"};
+                "Reanudar carrera", "Suspender y salir", "Ajustes R-Spec"};
     if (language == "FR")
         return {"Classements", "Classements", "■Classements : consultez les tours les plus rapides enregistrés en ligne sur chaque circuit.",
-                "Reprendre la course", "Suspendre et quitter"};
+                "Reprendre la course", "Suspendre et quitter", "Réglages R-Spec"};
     if (language == "IT")
         return {"Classifiche", "Classifiche", "■ Classifiche: guarda i giri più veloci registrati online su ogni circuito.", "Riprendi gara",
-                "Sospendi ed esci"};
+                "Sospendi ed esci", "Impostazioni R-Spec"};
     if (language == "DE")
         return {"Bestenlisten", "Bestenlisten", "■Bestenlisten: Sehen Sie sich die schnellsten online gefahrenen Runden auf jeder Strecke an.",
-                "Rennen fortsetzen", "Unterbrechen & Beenden"};
-    return {"Leaderboards", "Leaderboard", "Leaderboard: See the fastest laps set online on every track.", "Resume Race", "Suspend & Exit"};
+                "Rennen fortsetzen", "Unterbrechen & Beenden", "R-Spec-Einstellungen"};
+    return {"Leaderboards", "Leaderboard", "Leaderboard: See the fastest laps set online on every track.", "Resume Race", "Suspend & Exit",
+            "R-Spec Settings"};
 }
 
 } // namespace gt4r

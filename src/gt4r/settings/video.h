@@ -11,9 +11,11 @@
 //                            ; drawn narrow for a TV that stretches the console's picture to 16:9, each drawn 4/3 wider
 //   split_screen = stacked   ; stacked | side_by_side: a two-player race's halves (side by side needs a picture of 16:9 or wider)
 //   vsync = on               ; on | off
-//   limit_60fps = off        ; on: displays faster than 60 Hz get about 60 frames a second
+//   frame_rate_target = unlimited ; 30, 60, 90, 120 or unlimited
 //   thermal = auto           ; auto | off: phones and tablets, the frame rate stepped down as the device warms and back up as
 //                            ; it cools (Android's thermal headroom; app/app_thermal.cpp), never over what the line above gives
+//   race_display = original  ; original | gt7 (a display after Gran Turismo 7's in the player's own races; app/race_hud.cpp) |
+//                            ; mod:<mod>/<name> (a mod's HUD, race/mod_hud.h; the original while the mod is off or gone)
 //   show_fps = off           ; on: the frames drawn a second in the top left corner
 //   fps_resolution = off     ; on: with show_fps, the 3D resolution now beside them (Developer tools)
 //   msaa = auto              ; auto (the performance benchmark's, else 4; phones and tablets: 2) | 1 | 2 | 4 | 8
@@ -95,14 +97,21 @@ using WeatherEffects = gt3r::render::WeatherEffects;
 // suppressed) and raises the far plane and gadget cull distance.
 enum class DrawDistance { Original, Unlimited };
 
+// The race display: the disc's own, or one after Gran Turismo 7's (ours; a race the player drives alone on the screen: license
+// tests, B-spec, replays and two-player halves keep the disc's), or a mod's (Video::race_display_mod names it).
+enum class RaceDisplay { Original, Gt7, Mod };
+
 struct Video {
-    bool fullscreen = false, vsync = true, limit_60fps = false, show_fps = false;
+    bool fullscreen = false, vsync = true, show_fps = false;
+    gt3r::render::FrameRateTarget frame_rate_target = gt3r::render::FrameRateTarget::Unlimited;
     bool fps_resolution = false; // the frame rate counter shows the 3D resolution too (Developer tools)
     bool thermal = true; // [video] thermal = auto (phones and tablets: the thermal governor) | off
     bool dynamic_resolution = gt3r::platform::is_mobile(), sharp_menu_models = true, texture_packs = true, texture_compression = false;
     // Stretch images to 16:9: a mod's pictures drawn narrow for a TV that stretches the console's picture to 16:9 (4/3 wider in shape
     // than the disc's) drawn 4/3 wider about their middles, in their shape (app/picture_shape.h); the pages and everything else as they are.
     Stretch stretch_16_9 = Stretch::Automatic;
+    RaceDisplay race_display = RaceDisplay::Original; // (taken at each picture)
+    std::string race_display_mod; // (Mod: the HUD, race::ModHud::id; else empty)
     bool wide_menus = true; // the game's menus reach the sides of a picture wider than 4:3 (menu/wide_page.h); off: 4:3 in its middle
     bool quick_loading = true; // the loading pages: quick (a short dip to black) or the original's
     // Race cars' nearest wheels and tires are their showroom models' (race::CarVisual::Options::showroom_car), read as a race
@@ -132,7 +141,7 @@ struct Video {
     void save(gt3r::IniDocument& config) const;
 };
 
-// The settings as config.ini's [video] words, for the log: "fullscreen off, vsync on, msaa 4, ... gpu auto" (show_fps and
+// The settings as config.ini's [video] words, for the log: "fullscreen off, vsync on, msaa 4, ... gpu auto" (show_fps, race_display and
 // loading_page left out: they do not change the 3D picture or its cost).
 std::string describe(const Video& v);
 
@@ -141,10 +150,6 @@ std::string describe(const Video& v);
 // display fill a screen squarer than 4:3); else (the menus' pages) never narrower than 4:3, with bars above and below.
 int picture_width(gt3r::platform::Aspect a, int pw, int ph, bool view);
 constexpr int kNarrowestView = 360; // 1:1
-
-// The frames a second to draw on a display of `hz` with the limit: every second, third ... refresh, as near 60 as that comes from
-// above (144 Hz: 72, 120: 60, 90: 90). 0: every refresh.
-double limited_rate(double hz, bool limit);
 
 // The 3D resolution's choices on a screen: 50% to what it allows (`limit`, platform::supersample_limit), the automatic one at its
 // own place among them. `auto_top`: how far up dynamic resolution may take the automatic one.

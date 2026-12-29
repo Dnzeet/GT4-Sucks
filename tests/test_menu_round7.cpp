@@ -43,6 +43,14 @@ TEST(menu_frame_corner_colors) {
     CHECK(menu::frame_part_colors({{1, 2, 3, 4}}, {0, 0, 1, 1}, 8, 8).size() == 1);
 }
 
+// A clip never begins off the screen: phones' drivers draw nothing then.
+TEST(menu_clip_never_below_zero) {
+    const menu::ScreenClip a = menu::screen_clip(158, -12, 480, 360), b = menu::screen_clip(10, 20, 30, 40), c = menu::screen_clip(-50, -50, 20, 20);
+    CHECK((a.x == 158 && a.y == 0 && a.w == 480 && a.h == 348));
+    CHECK((b.x == 10 && b.y == 20 && b.w == 30 && b.h == 40));
+    CHECK((c.x == 0 && c.y == 0 && c.w == 0 && c.h == 0));
+}
+
 // The program's scissor: place and size in whole lines of a field's 224 (0x4A2DF8).
 TEST(menu_clip_in_whole_lines) {
     // A regulations row, 55 high: 25.66 lines, 25 kept: the next row starts 1.4 to 3.6 below its end.

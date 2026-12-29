@@ -37,13 +37,14 @@ language, and the options' Language changes it.
    focus Select is the board's and the button is hidden: Triangle first goes back to its menu.) The button is drawn as the
    game's own (Gran Turismo 4's dialog button, Prologue's option button), with a PlayStation controller's Select on it, or an
    Xbox controller's button in the same place when yours is one (or Controls' button icons are set to Xbox). The title's own list also has **Leaderboards** (the online leaderboard, as on Gran Turismo
-   mode's map) and, while a race is suspended, **Resume Race** above Arcade Mode (**Suspend & Exit** in a race's pause menu suspends it). Select on the map means the map's own button code can't be entered; the one on the Driving
+   mode's map), **R-Spec Settings** right above Options (GT4 R-Spec's own menu, as the R-Spec button) and, while a race is suspended, **Resume Race** above Arcade Mode (**Suspend & Exit** in a race's pause menu suspends it). Select on the map means the map's own button code can't be entered; the one on the Driving
    Missions page does the same (10,000,000 credits once more than 365 days have passed): Select, R2, Select, R2, L1, L2, L2,
    Select, L1, R1, Select, R1, Select. The home screen: *Play* (the game from the start: the opening movie, then
    the title), *Quick race*, *Saved games*, *Settings*, *Controls*, *Mods*, the *Car database*, the *Save editor*, *Discs...* (the disc library: switch to
    another disc, or add one), *Developer tools* (viewers of the disc's cars, courses, menu pages and files, *Drive*, a
    race set up by hand, and *Resolution beside the frame rate*: the counter shows the 3D resolution too, the dynamic
-   resolution's now) and *Quit*. *Settings > Disc & saves > Starts in* opens the home screen first.
+   resolution's now). The green sign goes back to the game where you left it (its title or Gran Turismo mode's map, the saved game
+   loaded again) and the red one with a cross exits the game. *Settings > Disc & saves > Starts in* opens the home screen first.
    The home screen and the app's own pages take a pad, the keyboard and the mouse (a click chooses, the
    wheel scrolls, the right button goes back) and a touch screen (a tap chooses; **< Back** at the top left of Settings, Controls,
    Saved games, the Save editor and Developer tools goes back, **< Back to game** where the page was opened from the game's).
@@ -73,7 +74,9 @@ language, and the options' Language changes it.
    with any of its arcade's cars, at its three difficulties (no custom race).
    Its first item, *Custom race*, is your own race: any course, the laps, your car and color and your place on the grid, and
    up to as many opponents as the course's field holds, each any car in any color. *Fill the grid like Arcade* draws the
-   opponents as Arcade does for your car at its difficulty level (-10 to +10); then change any of them. The race is Arcade's
+   opponents as Arcade does for your car at its difficulty level (-10 to +10); then change any of them (raising the number of
+   opponents keeps those already there). With more than six cars the race's page shows six places at a time: Up / Down, {L1} /
+   {R1} or the mouse wheel show the others. The race is Arcade's
    single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
    cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. *Save as...* keeps a race under a
    name (the same name replaces it); saved races follow *Custom race* in the list ({Square} deletes one).
@@ -169,7 +172,7 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   middle, black beside it); *Stretch images to 16:9*
   (Automatic, the default: on while an enabled mod has pictures drawn narrow for a TV that stretches the console's picture;
   or On, or Off. Each of the mod's pictures drawn narrow is drawn 4/3 wider about its middle, in its shape; the pages, the
-  race display's layout and course map, the race's menus (pause, pit, results, Race Monitor), the 3D views and every other picture stay as they are); vsync; the frame rate (the display's, or about 60 on a faster one); a frame
+  race display's layout and course map, the race's menus (pause, pit, results, Race Monitor), the 3D views and every other picture stay as they are); vsync; *Frame rate target* (30 fps, 60 fps, 90 fps, 120 fps or Unlimited); a frame
   rate counter; gamma over the whole picture; anti-aliasing; anisotropic filtering; the 3D views' resolution, and
   whether it is lowered while the GPU is too slow; *Tire smoke quality*, the tire smoke on the few courses whose data divides its picture (Tsukuba
   Circuit in the wet among them): Full, or Reduced (a quarter of the view's width and height, less work for
@@ -189,6 +192,18 @@ Every change is applied at once and kept in `config.ini`; the 3D renderer is tak
   default (Full on computers, Reduced on phones and tablets), from the next race; the draw distance in races (Original: the game's own; Unlimited: the rest of the course too, in races and replays, for
   more work each frame); showroom wheels in races (cars up close get the detailed rims and tires of the car menus; off: the race
   wheels, flat rims with painted spokes; on except on phones and tablets); the 3D renderer.
+
+  The 90 and 120 fps targets appear when the display offers the corresponding refresh rate at its current
+  resolution. A target saved on another display stays visible until you change it. On Android, choosing
+  either high target asks the system to switch to that refresh rate.
+
+  On Android phones and tablets, *Thermal control* defaults to *Automatic*. With *Unlimited* the game
+  asks Android for the fastest display mode. Automatic limits drawing to that mode's refresh rate, even
+  with *Lowest input delay*. As the phone warms up, Automatic can lower high targets in steps down to
+  60 fps. It lifts the limit as the device recovers and leaves the 30 and 60 fps targets alone.
+  For uncapped drawing, choose *Off*, *Unlimited* and *Lowest input delay*. Android and the device's
+  performance can still limit the actual frame rate.
+
 - *Audio*: the output device; the music's and the effects' volume, on top of the game's own options (both at 100% to start, so the
   game's own option levels are what plays); whether sounds behind you
   are sent as the console sends them (one side turned over, for a surround decoder) or plain. *Your music* (below).
@@ -220,7 +235,9 @@ aspect = fill            ; fill | 16:9 | 4:3
 wide_menus = on          ; on: the game's menus fill a wide screen | off: 4:3 in the middle
 stretch_images_to_16_9 = auto ; auto (on with a mod drawn for a 16:9 TV) | on | off
 vsync = on               ; on | off
-limit_60fps = off        ; on: about 60 frames a second on a faster display
+frame_rate_target = unlimited ; 30, 60, 90, 120 or unlimited. At 30 fps input still targets 60 Hz.
+thermal = auto           ; auto | off (Android phones and tablets)
+race_display = original  ; original | gt7 | mod:<mod>/<HUD> (a mod's, docs/MODDING.md "Mod HUDs"); license tests, B-spec, replays and two players keep the original
 show_fps = off           ; on | off
 fps_resolution = off     ; on: the frame rate counter shows the 3D resolution too (Developer tools)
 gamma = 1.00             ; 0.50 .. 2.00
@@ -280,14 +297,23 @@ down* on a mod's page write its `priority`). A texture pack's pictures (PNG, any
 the texture they replace: *Save the game's textures* writes every car's, course's and figure's texture under that name
 (`gt4tool textures <disc> <folder> car/lod/fdeu0006` a few of them). Packs change what is loaded from then on. They replace
 the textures of the 3D models, the menus' pictures and the race display's pictures; the fonts are not replaced. A menu or
-race display picture drawn larger than the original takes the original's place on screen. Mods' cars and events are below; their
-liveries are not read.
+race display picture drawn larger than the original takes the original's place on screen. Mods' cars and events are below.
+
+**Liveries** of mods are on the color page when you buy a new car in Gran Turismo mode, after the car's own paints, by name; the
+car on show changes to the one chosen. A livery's chip shows its main colors. The bought car keeps it in the garage, races and replays. It is saved by name beside the
+save (`<save>.modliveries`): with its mod switched off the car is in the paint under the livery, and wears the livery again when
+the mod is back. A repaint at GT Auto takes it off. Arcade and the Quick race do not offer liveries, and online the others see
+the paint.
+
+**Body kits**: a mod car whose kits are cars of their own (the same name with "Kit B", "Race Kit"...) is at its dealer once. On
+its page **L2** and **R2**, or a click or tap on the arrows above the strip of cars, choose the kit; the price, figures and colors
+are that kit's. Choose it before the color. Arcade lists the kits as cars, as before.
 
 **Mod courses** are a course file in a mod's `files/crs/<label>` (and its computer drivers' `crs/<label>.ad`) with a
 text file `courses/<label>.ini`: `[course]` with `name` (shown in the lists; the label without it) and `cars` (the most
-cars on it, the player's included, 1 to 6; 6 without it). The Quick race lists them after the disc's courses, in Arcade's
-Single Race and in a custom race's courses. A label the disc has is left out. The disc's own menus, Gran Turismo mode and
-mod events do not offer them.
+cars on it, the player's included, 1 to 6; 6 without it). They are on Arcade's course pages and in Gran Turismo mode's course
+halls beside the disc's, and after them in the Quick race, the Event creator and the online lobby. A course can bring its own
+photo, logo and map ([MODDING.md](MODDING.md#a-courses-pictures)); the game makes what it lacks. A label the disc has is left out.
 
 **Mod events** are `events/<name>.ini` files in a mod, in GT3 Revisited's format (its modding guide's "Adding events"). A
 series joins the end of the Gran Turismo mode list selected by `[event] league`: `beginner` (default), `professional`
@@ -410,6 +436,11 @@ max_rpm = 8000               ; the rev limit; also idle_rpm, output_pct, sound_i
 drive = FR                   ; FF | FR | MR | RR | AWD; front_torque_pct for AWD
 gears = 3.2 2.1 1.5 1.15 0.92 0.78   ; up to 11
 final_drive = 4.1            ; and reverse
+[parts]                      ; the parts it comes with, and what the tune shop sells (MODDING.md "[parts]")
+stock = muf_racing
+shop = all
+[sounds]                     ; its own engine, exhaust, turbo, blow_off, gear_whine, backfire (MODDING.md "[sounds]")
+blow_off = sounds/bov.wav
 [tires]
 front = 225/40R18            ; rear = ..., or size = ... for both; width and aspect in fives
 grip_pct = 105               ; its tires as sold
@@ -572,8 +603,7 @@ The button then reads *Remove wheels from shop* and takes them out again (a car 
 **Mod courses** are text files, `mods/<name>/courses/<label>.ini` (GT3 Revisited's keys, its MODDING.md "Course recipes";
 the label: a-z, 0-9 and _, not a course of the disc). Each is a recipe: the course it starts from, parts of other courses
 put in, and the road's conditions; the game makes the course's files (`crs/<label>` and its drivers' file
-`crs/<label>.ad`) from the disc when a race reads them. Quick race lists the mods' courses after the disc's, under Arcade's
-Single Race.
+`crs/<label>.ad`) from the disc when a race reads them.
 
 ```ini
 [course]
@@ -656,7 +686,8 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    before that. *Host by address* opens a lobby on the local network (UDP port 47634, or one of the next three); *Join by
    address* takes the host's address. Lobbies found on the local network are listed below the relay server: Cross joins one.
 2. The lobby: the grid of players with their cars, whether they are ready and their round trip; the race rules; your car;
-   and the session. The host chooses the course (every course of the disc, whatever your saved game has open), the laps,
+   and the session. The host chooses the course (every course of the disc, whatever your saved game has open, and the host's
+   mod courses), the laps,
    above which round trip two cars drive through each other, tire wear, the boost for the cars behind, the car rules (a
    power limit, garage cars or not, and every car or each player's favorites alone) and the allowed tires: any of the tire
    kinds, or one alone for everybody. Everyone else sees them.
@@ -666,10 +697,18 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
    not allow, its tires included, is marked, and you cannot ready up with it. On a dirt or snow course every car races on
    dirt or snow tires.
 4. Each guest readies up; the host's *Start race* begins once everyone is ready and every car races on every copy (a car
-   another copy's disc builds differently is named). *Remove a player* is the host's.
+   another copy's disc builds differently is named). A mod course under 32 MB is sent
+   to the players who lack it while the lobby waits; a larger one must be installed by everyone beforehand, and the lobby says
+   who lacks it. *Remove a player* is the host's.
 5. The race goes on for nobody's pause: Start opens the game's dialog box over it, to race on or leave. The names stand over the cars, the map has the
    players' letters, the list at the right the order. A player whose connection goes leaves the race; the others race on.
 6. After the results everyone is back in the lobby for another race.
+7. The race's replay is kept on your machine until the next race: Triangle on the results leaves the race and watches it, and
+   in the lobby your own row (Cross) has *Watch the last race's replay* and *Save the last race's replay*. It shows the race
+   as you saw it, with everybody's cars, colors and names, and then the results, where Square saves it. The lobby goes on
+   while you watch: its news shows over the replay, and a race you are ready for closes the replay and takes you there.
+   Saved ones are in the game's own replay list and play without a connection. A mod car you no longer have is shown as
+   the car it was made from.
 
 A link such as `gt4r://join/ABCD-2345` (opened from a browser, a chat or a web page) joins that session as *Join with a
 code* does, starting the game when it is not running; `?server=relay.example.org:7650` after it joins through that relay
@@ -689,9 +728,15 @@ ghost_ms = 150           ; contact up to this round trip; 0: always
 tire_wear = 0
 boost = 0                ; 0 none, 1 weak, 2 strong
 max_power = 0            ; PS; 0: no limit
+min_weight = 0           ; kg; 0: no limit
+max_weight = 0           ; kg; 0: no limit
+allowed_drivetrains = 31 ; bit 0 FR, 1 FF, 2 4WD, 3 MR, 4 RR (31: all)
+max_downforce_front = -1 ; as on the car settings page; -1: no limit
+max_downforce_rear = -1
 garage_cars = 1          ; 1 | 0: cars as sold alone
 any_car = 1              ; 1 | 0: each player's favorites alone
 allowed_tires = 8191     ; the tire kinds allowed, bit k for kind k (8191: all thirteen)
+record_replays = on      ; on | off: online races kept for their replays
 car = ...                ; your car, its paint, tire (its tire kind; -1 the car's own), gearbox (at | mt), asm, tcs
 ```
 
@@ -843,8 +888,7 @@ The ones a player meets first:
   are Japan's). The European release races at 60 frames a second like the others.
 - Photo Lab: films cannot be developed; the printer page finds no printer, and the USB memory is the data folder's
   `photos/`.
-- Mods: files, textures, texture packs, cars and makers are used; mods' events and liveries are not read yet, and a mod
-  car has no body or electric drive of its own yet.
+- Mods: a mod car has no electric drive; liveries are chosen only when a car is bought in Gran Turismo mode.
 
 ## Scripted play (for checks)
 
@@ -875,11 +919,13 @@ GT4R_DATA_DIR=<a scratch folder> SDL_AUDIODRIVER=dummy gt4r <disc> \
 - `GT4R_MENU` and `GT4R_RACE` set up the menu pages and *Drive* screens for a check (the tops of
   `src/gt4r/app/screen_menu_viewer.cpp` and `screen_race.cpp`).
 - `--screen eventcreator` opens the Event creator.
-- `--screen leaderboard` opens the online leaderboard (Settings > Leaderboard) on the game's menus; `GT4R_DIRECTORY_HOST=<address:port>`
+- `--screen leaderboard` opens the online leaderboard (the title's Leaderboards) on the game's menus; `GT4R_DIRECTORY_HOST=<address:port>`
   has it ask another directory (`server/gt4r-directory` run locally).
 - The online lobby is on the game's menus too (`docs/specs/lobby-pages.md`): `GT4R_LOBBY_PAGES=0` keeps the app's own pages, which also
   take over when a picture or the script cannot be used. `GT4R_MENU_PROJECTS=<folder>` reads `<folder>/lobby/lobby.mproject` and `.adc`
   in place of the built-in ones. `--host` or `--join <code>` opens a lobby at once.
+- The R-Spec Menu, Settings and the pages they open are on the game's menus as well (`docs/specs/rspec-menu-pages.md`):
+  `GT4R_RSPEC_PAGES=0` keeps the app's own pages, `<folder>/rspec/` of `GT4R_MENU_PROJECTS` is theirs.
 - `--screen quickrace` with `GT4R_QUICKRACE="event=am_sunday_0002,car=ford_gt_05,start"` starts a Quick race at once
   (`event=arcade:tsukuba`, `license:l0b0001`, `mission:<label>`; a custom race `page=custom,course=tsukuba,grid=ka_01:2/cobra_67:0,place=1`;
   the top of `src/gt4r/app/screen_quick_race.cpp`).

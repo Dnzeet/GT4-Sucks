@@ -76,6 +76,10 @@ public:
     };
 
 private:
+    // The mods changed (App::mods_generation): what was read before may be another course's, or missing no longer.
+    void follow_mods(App& app);
+    void forget();
+    std::uint32_t mods_ = 0;
     struct Entry {
         Pic map, photo, thumb, logo;
         float length_m = 0;

@@ -1,6 +1,6 @@
 #pragma once
 
-// Discord status: "Playing GT4 SpecII Revisited" on the player's Discord profile with what they are doing ("Arcade race · Tsukuba
+// Discord status: "Playing GT4 R-Spec" on the player's Discord profile with what they are doing ("Arcade race · Tsukuba
 // Circuit", "Honda Civic Type R · Lap 2/3 · 1st of 6").
 //
 // Off unless the player turns it on (Settings > Disc & saves > Show what you're playing: config.ini [discord] status = on). The
@@ -31,7 +31,7 @@ namespace gt4r {
 class App;
 class Screen;
 
-// GT4 SpecII Revisited's Discord application: its name is the "Playing ..." line, and its "logo" art asset the picture.
+// GT4 R-Spec's Discord application: its name is the "Playing ..." line, and its "logo" art asset the picture.
 inline constexpr const char* kDiscordAppId = "1581763777135780033";
 
 using net::PresenceText;

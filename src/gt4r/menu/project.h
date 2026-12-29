@@ -51,6 +51,9 @@ public:
     // page's pack has none. Decoded once. `plain`: with its alpha as it is stored, else as a picture face draws it, which in
     // Prologue is another scale (face_alpha).
     const gt3r::Tex1::Image* image(const std::string& page, const std::string& path, bool plain = false);
+    // A picture of the app's own under a name no pack has, for every page.
+    void add_image(const std::string& path, gt3r::Tex1::Image picture) { own_[path] = std::make_unique<gt3r::Tex1::Image>(std::move(picture)); }
+    bool has_own_image(const std::string& path) const { return own_.count(path) != 0; }
     // Where the art of a picture `image` gave lies, against the disc's; null when it is not a texture pack's, drawn for a 16:9 TV.
     const PicturePlace* place(const gt3r::Tex1::Image* picture) const;
     // Prologue's picture faces draw in a vertex alpha of 63 (0x2B4BA8: half the color's alpha, halved again by 0x1D7240): their
@@ -84,6 +87,7 @@ private:
     TextTable text_;
     std::map<std::string, Pack> packs_;
     std::map<std::string, Pack> extra_; // by the name a script gave
+    std::map<std::string, std::unique_ptr<gt3r::Tex1::Image>> own_; // (add_image)
 };
 
 } // namespace gt4r::menu

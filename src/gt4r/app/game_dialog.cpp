@@ -23,7 +23,9 @@ std::unique_ptr<GameDialog> GameDialog::open(App& app, const menu::DialogText& t
     const Uint64 start = SDL_GetTicksNS();
     try {
         gt3r::Vfs* vfs = app.vfs();
-        d->menus_ = std::make_unique<menu::Runtime>(menu::DialogPage::reader([vfs](const std::string& path) { return vfs->read(path); }), menus_config(app, "arcade"));
+        menu::RuntimeConfig config = menus_config(app, "arcade");
+        config.car_database = false; // (a box of text: it came up seconds late with many mods)
+        d->menus_ = std::make_unique<menu::Runtime>(menu::DialogPage::reader([vfs](const std::string& path) { return vfs->read(path); }), std::move(config));
         d->menus_->on_sound = [&app](const menu::SoundCall& call) { // (the effects alone: the music goes on)
             if (call.object != "sound" || call.method != "play" || call.args.empty()) return;
             if (audio::AppSound* sound = app.sound()) sound->menu().play(call.args[0].to_string());

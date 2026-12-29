@@ -1,4 +1,4 @@
-# Building GT4 SpecII Revisited
+# Building GT4 R-Spec
 
 The general steps are in the [README](../README.md#building): CMake 3.21+, a C++20 compiler, SDL 3.4+
 (found on the system, else fetched and built from source), the `engine/gt3r` submodule checked out.
@@ -14,7 +14,18 @@ This page has the platform details.
 | Windows x64 | MSVC 2022 | builds, no-disc tests pass; package starts; see [Windows](#windows) |
 | Android arm64-v8a + x86_64 | NDK 27 Clang (Gradle) | the APK builds, debug and signed release; see [android/README.md](../android/README.md) |
 | iOS arm64 (iPhone, iPad; and the Simulator) | Apple Clang (Xcode generator) | the app builds unsigned for devices and the Simulator (a signed build ❓ not made here); runs in the Simulator (2D only); see [iOS](#ios) |
-| Meta Quest (Android arm64-v8a, `-Pquest`) | NDK 27 Clang (Gradle), SDL's development branch | debug builds; Quest release packages are not made by the ReSpecII workflow; see [docs/VR.md](VR.md) |
+| Meta Quest (Android arm64-v8a, `-Pquest`) | NDK 27 Clang (Gradle), SDL's development branch | debug builds; Quest release packages are not made by the main workflow; see [docs/VR.md](VR.md) |
+
+### Reading slow-frame warnings
+
+When a frame spends over 250 ms before presentation, `gt4r.log` breaks that time down by phase.
+The race timings give more detail within those phases. Race steps include sound
+updates, and feedback measures sending commands to the controller. Scene setup and drawing measure
+time on the game thread, including any waits for the graphics driver.
+
+The disc read count and time cover calls from that thread to the ISO or CHD reader. They include
+waiting for another reader and decoding CHD hunks. Background reads and unpacking volume files are excluded.
+Presentation and long gaps between frames have their own warnings.
 
 ## Tests
 
@@ -174,8 +185,8 @@ x86_64 and arm64 (GCC 13, Ubuntu 24.04):
 | Build | Compiler | State | Checked |
 |---|---|---|---|
 | Windows x64, native | MSVC 2022 14.44 (Visual Studio 17 2022 generator) | ✅ builds, no-disc tests pass | GitHub Actions `windows-2022`: `gt4r`, `gt4tool`, `gt4r_tests` build; the tests without a disc give the same result as macOS test by test (205 run, 305 skipped, none failing) |
-| Windows x64, release package | MSVC 2022, SDL3.dll, ANGLE | ✅ packaged, starts | `gt4r-specii-windows-x64.zip` (contains `gt4r.exe`, `gt4tool.exe`, SDL3.dll, ANGLE, notices and docs); started from the archive with no disc on the runner, it draws the disc-choice page through ANGLE on Direct3D 11's software adapter (Microsoft Basic Render Driver) |
-| Windows x64, PC VR package | MSVC 2022, `-DGT3R_XR=ON` (SDL's development branch), SDL3.dll, ANGLE, `openxr_loader.dll` | ⚠️ packaged, starts | `gt4r-specii-windows-x64-vr.zip`; started on the runner without a headset; a headset not checked |
+| Windows x64, release package | MSVC 2022, SDL3.dll, ANGLE | ✅ packaged, starts | `gt4-r-spec-windows-x64.zip` (contains `gt4r.exe`, `gt4tool.exe`, SDL3.dll, ANGLE, notices and docs); started from the archive with no disc on the runner, it draws the disc-choice page through ANGLE on Direct3D 11's software adapter (Microsoft Basic Render Driver) |
+| Windows x64, PC VR package | MSVC 2022, `-DGT3R_XR=ON` (SDL's development branch), SDL3.dll, ANGLE, `openxr_loader.dll` | ⚠️ packaged, starts | `gt4-r-spec-windows-x64-vr.zip`; started on the runner without a headset; a headset not checked |
 | Windows x64, with the discs | MSVC 2022 | ❓ not run | the disc tests, a race and the 3D renderer on a real GPU (Vulkan) need a Windows PC with the discs |
 | Windows x64, cross | MinGW-w64 GCC 15 (from macOS) | ✅ builds, all tests pass under Wine | CrossOver's Wine: every test with both discs passes; a race's exact car records (`gt4tool state-hash`, Tsukuba, 6 cars, 60 s) are bit for bit the macOS ones, and the online cars' digests (`gt4tool car-digests`, 722 cars) the same |
 
@@ -284,7 +295,7 @@ names the functions.
 |---|---|---|---|
 | iOS arm64, device (unsigned) | Xcode 27.2, `-G Xcode -DCMAKE_SYSTEM_NAME=iOS` | ✅ builds | `gt4r.app` (Release, iphoneos) built here; CI's `ios` job builds it with Ninja (`-G Ninja -DCMAKE_SYSTEM_NAME=iOS -DCMAKE_OSX_ARCHITECTURES=arm64`), and with the Xcode generator on master's push runs (build only, as GT3 Revisited's) |
 | iOS arm64, device (signed, installed) | Xcode, your own team | ❓ not run on a device | needs an iPhone or iPad and an Apple ID; the device draws with SDL_GPU on Metal |
-| iOS Simulator arm64 | Xcode 27.2 (iOS 26 Simulator, iPhone 17) | ✅ runs, 2D only | the disc opened through the Files app's picker (from On My iPhone › GT4 SpecII Revisited), found again at the next start in the next install's folder; the game boots (copyright, name entry on the game's own keyboard with the system's closed, opening, title), Arcade's pages, Gran Turismo mode's map, the home screen (no Quit), the touch controls, R-Spec Menu clear of the camera housing. SDL_GPU rejects the Simulator's GPU, so it has no 3D: a race says 3D drawing is not available |
+| iOS Simulator arm64 | Xcode 27.2 (iOS 26 Simulator, iPhone 17) | ✅ runs, 2D only | the disc opened through the Files app's picker (from On My iPhone › GT4 R-Spec), found again at the next start in the next install's folder; the game boots (copyright, name entry on the game's own keyboard with the system's closed, opening, title), Arcade's pages, Gran Turismo mode's map, the home screen (no Quit), the touch controls, R-Spec Menu clear of the camera housing. SDL_GPU rejects the Simulator's GPU, so it has no 3D: a race says 3D drawing is not available |
 
 The app is built from the same sources with CMake's Xcode generator (needed: it signs the app and compiles its icon
 catalog; another generator, such as CI's Ninja check, builds it unsigned and without the icon); no Xcode project is kept in the repository. SDL is always built from source (an installed one is a macOS
@@ -316,8 +327,8 @@ xcrun devicectl device install app --device <device> build-ios/RelWithDebInfo-ip
 ```
 
 The app (`packaging/Info-iOS.plist.in`, the icon in an asset catalog made from `packaging/icon.png` at configure time,
-`cmake/Packaging.cmake`) is GT4 SpecII Revisited, `org.gt4revisited.gt4r`. The user data folder (config, saves, mods,
-screenshots, replays, `gt4r.log`) is the app's Documents, which the Files app shows as On My iPhone › GT4 SpecII Revisited and
+`cmake/Packaging.cmake`) is GT4 R-Spec, `org.gt4revisited.gt4r`. The user data folder (config, saves, mods,
+screenshots, replays, `gt4r.log`) is the app's Documents, which the Files app shows as On My iPhone › GT4 R-Spec and
 Finder lists under the iPhone's Files (`UIFileSharingEnabled`); a copy of the disc image can go there too. SDL has no file
 dialog on iOS, so *Choose a disc image* shows the system's document picker (the shared engine's `platform/ios_files.h`):
 the image is read where it is, never copied, and a bookmark of it opens it again at the next start; an image in the GT4
@@ -382,9 +393,9 @@ The key's certificate fingerprint (SHA-256) is in the job's log; it is the same 
 
 ### Each release
 
-For GT4 SpecII Revisited, make the release from the `ReSpecII` branch through GitHub Actions. Update
+For GT4 R-Spec, make the release from the `main` branch through GitHub Actions. Update
 the version in `CMakeLists.txt` (`project(GT4SpecIIRevisited VERSION x.y.z)`) and add a matching
-`# GT4 SpecII Revisited x.y.z` section in `docs/RELEASE_NOTES.md`. Then run the **build** workflow
+`# GT4 R-Spec x.y.z` section in `docs/RELEASE_NOTES.md`. Then run the **build** workflow
 with `platforms=all` and `release_tag=vx.y.z` (for example `v0.9.8`). On this branch, `all` means
 Windows x64 and PC VR, macOS arm64, Linux x86_64 and arm64 (VR), Android arm64-v8a / x86_64 and Meta Quest; not iOS.
 Every platform uses the configured GitHub Actions compiler cache; Android also restores Gradle's
@@ -392,9 +403,10 @@ dependency cache. The Android release uses the same signing key as 0.9.7, so it 
 in place.
 
 The workflow creates a draft release, builds and uploads the packages, checks the signed Android
-APK and adds `SHA256SUMS`. It names packages `gt4r-specii-windows-x64.zip`,
-`gt4r-specii-windows-x64-vr.zip`, `gt4r-specii-macos-arm64.zip`, `gt4r-specii-linux-x86_64.tar.gz`,
-`gt4r-specii-linux-arm64-vr.AppImage`, `gt4r-specii-android.apk` and `gt4r-specii-quest.apk`. Review the draft's files and notes
+APK and adds `SHA256SUMS`. (Up to 1.1.1 the names began `gt4r-specii-`, and those versions ask for them: the relays' URL for
+1.2.0 and later is the release page, `.../releases/latest`, without `{asset}`.) It names packages `gt4-r-spec-windows-x64.zip`,
+`gt4-r-spec-windows-x64-vr.zip`, `gt4-r-spec-macos-arm64.zip`, `gt4-r-spec-linux-x86_64.tar.gz`,
+`gt4-r-spec-linux-arm64-vr.AppImage`, `gt4-r-spec-android.apk` and `gt4-r-spec-quest.apk`. Review the draft's files and notes
 on the Releases page, then publish it. `tools/release/release-notes.sh v0.9.8` previews the notes
 that Actions attaches to the draft.
 
@@ -416,10 +428,10 @@ checks the repository's visibility as it runs, rewrites the same `SHA256SUMS` an
 release's files.
 
 **A test without a tag:** a manual run with `release_tag` set runs the same path into a draft of
-that name and makes no git tag. For the SpecII release platforms, use `ReSpecII` and `platforms=all`:
+that name and makes no git tag. For the SpecII release platforms, use `main` and `platforms=all`:
 
 ```bash
-gh workflow run build.yml --repo sxdot/GT4-SpecII-Revisited --ref ReSpecII -f platforms=all -f release_tag=v0.9.8
+gh workflow run build.yml --repo sxdot/GT4-SpecII-Revisited --ref main -f platforms=all -f release_tag=v0.9.8
 gh release delete v0.9.8 --repo sxdot/GT4-SpecII-Revisited --yes     # only if discarding the draft
 ```
 

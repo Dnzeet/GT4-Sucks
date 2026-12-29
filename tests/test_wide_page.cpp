@@ -129,5 +129,5 @@ TEST(wide_page_lobby_layout) {
     const std::shared_ptr<menu::LiveWidget> room = root->child("Room"), cards = root->child("Cards"), rows = root->child("hidden");
     CHECK(is(*room->child("Players"), -100, 654) && is(*room->child("Players")->child("List"), 0, 646) && is(*rows->child("Player"), 0, 646));
     CHECK(is(*room->child("bg0l"), -100, 60) && is(*room->child("bg0m"), -40, 540) && is(*room->child("bg0r"), 500, 240));
-    CHECK(is(*cards->child("Card0"), -80, 196 + 200.0f / 3) && is(*cards->child("Card2"), 324 + 200.0f / 3 * 2, 196 + 200.0f / 3));
+    CHECK(is(*cards->child("Card0"), -80, 147 + 50) && is(*cards->child("Card3"), 473 + 50, 147 + 50));
 }

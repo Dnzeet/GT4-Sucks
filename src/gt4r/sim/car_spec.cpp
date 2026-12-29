@@ -50,7 +50,8 @@ int interp(int steps, int lo, int hi, int index) {
 void scale_h(Spec& s, u32 o, int pct, bool is_signed = false) { s.set_h(o, u32((is_signed ? int(s.sh(o)) : int(s.h(o))) * pct / 100)); }
 void scale_b(Spec& s, u32 o, int pct) { s.set_b(o, u32(int(s.b(o)) * pct / 100)); }
 // The two engine factors: +0x10A (per mille, the top of the curve) and +0x10C (percent, its start).
-void power_factors(Spec& s, int high, int low) { scale_h(s, 0x10A, high), scale_b(s, 0x10C, low); }
+// (A byte: a supercharger's 225 with a turbo's or an NA tune's passes 255, which the program would wrap to a weak start.)
+void power_factors(Spec& s, int high, int low) { scale_h(s, 0x10A, high), s.set_b(0x10C, scaled_start(s.b(0x10C), low)); }
 
 // 0x442490: a tire block from a compound row C and a force-volume row V.
 void tire_block(Spec& s, u32 t, const Row& c, const Row& v) {

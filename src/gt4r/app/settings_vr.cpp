@@ -103,7 +103,7 @@ void vr_display_rows(App& app, PageRows& rows) {
     // The rows of a screen the headset decides itself.
     if (x)
         for (PageRow& r : rows.rows)
-            if (r.label == "Screen" || r.label == "VSync" || r.label == "Frame rate" || r.label == "Gamma" || r.label == "3D resolution" ||
+            if (r.label == "Screen" || r.label == "VSync" || r.label == "Frame rate target" || r.label == "Gamma" || r.label == "3D resolution" ||
                 r.label == "Dynamic resolution")
                 r.enabled = false, r.value = "The headset's", r.tag.clear();
     rows.rows.insert(rows.rows.begin(), vr.rows.begin(), vr.rows.end());

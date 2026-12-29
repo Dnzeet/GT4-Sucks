@@ -1,6 +1,7 @@
 #include "gt4r/net/time_upload.h"
 
 #include "gt4r/net/relay_directory.h"
+#include "base/log.h"
 #include "base/sha256.h"
 #include "gt4r_scores_key.h"
 #include "net/protocol.h"
@@ -11,8 +12,6 @@
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
-#include <system_error>
-#include <thread>
 
 namespace gt4r::net {
 
@@ -68,11 +67,6 @@ std::string directory_host(const std::string& server) {
     return configured && *configured ? configured : "gtmods.site";
 }
 
-// An address in digits ("127.0.0.1:47640", "[::1]:5"): known without asking anyone.
-bool numeric_host(const std::string& host) {
-    return host.find_first_not_of("0123456789.:") == std::string::npos || (!host.empty() && host[0] == '[');
-}
-
 void begin(rv::Writer& w, u8 kind, u64 cookie) {
     for (char c : kMagic) w.u8_(u8(c));
     w.u8_(kVersion), w.u8_(kind), rv::put_u64(w, cookie);
@@ -101,13 +95,14 @@ std::string lap_signature(const BestLap& lap) {
 void RaceTicket::start(std::string player, std::string course, std::string car) {
     player_ = std::move(player), course_ = std::move(course), car_ = std::move(car);
     ticket_.clear(), state_ = State::Asking, started_ms_ = rv::now_ms();
-    std::string why;
     socket_.close();
-    if ((!address_.valid() && !rv::resolve(directory_host(server_), RelayDirectory::kPort, address_, &why)) || !socket_.open_for(address_, &why)) {
-        state_ = State::Failed;
-        return;
-    }
-    send();
+    if (host_.start(directory_host(server_), RelayDirectory::kPort) != HostLookup::State::Looking) open();
+}
+
+void RaceTicket::open() {
+    std::string why;
+    if (host_.state() == HostLookup::State::Found && socket_.open_for(host_.address(), &why)) return send();
+    state_ = State::Failed;
 }
 
 void RaceTicket::send() {
@@ -115,18 +110,23 @@ void RaceTicket::send() {
     begin(w, kTicketRequest, cookie_);
     w.str(player_), w.str(course_), w.str(car_);
     if (w.data.size() < kRequestSize) w.data.resize(kRequestSize, 0);
-    socket_.send_to(address_, w.data);
+    socket_.send_to(host_.address(), w.data);
     sent_ms_ = rv::now_ms();
 }
 
 void RaceTicket::poll() {
     if (state_ != State::Asking) return;
+    if (!socket_.is_open()) {
+        if (host_.poll() != HostLookup::State::Looking) open();
+        else if (rv::now_ms() - started_ms_ >= TimeUpload::kGiveUpMs) state_ = State::Failed;
+        return;
+    }
     u8 bytes[1400];
     for (int i = 0; i < 8 && state_ == State::Asking; ++i) {
         rv::Address from;
         const size_t n = socket_.recv_from(from, bytes, sizeof bytes);
         if (n == 0) break;
-        if (from != address_ || n < 6 || std::memcmp(bytes, kMagic, 4) != 0 || bytes[4] != kVersion) continue;
+        if (from != host_.address() || n < 6 || std::memcmp(bytes, kMagic, 4) != 0 || bytes[4] != kVersion) continue;
         rv::Reader r(ByteSpan(bytes + 6, n - 6));
         const u64 cookie = rv::get_u64(r);
         if (!r.ok()) continue;
@@ -152,28 +152,12 @@ void BoardQuery::start(std::string course, Filter filter) {
     course_ = std::move(course), filter_ = std::move(filter), detailed_ = false;
     rows_.clear(), state_ = State::Asking, started_ms_ = rv::now_ms();
     socket_.close();
-    if (address_.valid()) return open();
-    const std::string host = directory_host(server_);
-    if (numeric_host(host)) {
-        rv::resolve(host, RelayDirectory::kPort, address_);
-        return open();
-    }
-    // (a name's lookup can take seconds: the menus go on meanwhile, poll() takes its answer up)
-    if (lookup_) return;
-    lookup_ = std::make_shared<Lookup>();
-    try {
-        std::thread([lookup = lookup_, host] {
-            lookup->found = rv::resolve(host, RelayDirectory::kPort, lookup->address);
-            lookup->done.store(true, std::memory_order_release);
-        }).detach();
-    } catch (const std::system_error&) { // (no thread to be had)
-        lookup_.reset(), state_ = State::Failed;
-    }
+    if (host_.start(directory_host(server_), RelayDirectory::kPort) != HostLookup::State::Looking) open();
 }
 
 void BoardQuery::open() {
     std::string why;
-    if (!address_.valid() || !socket_.open_for(address_, &why)) {
+    if (host_.state() != HostLookup::State::Found || !socket_.open_for(host_.address(), &why)) {
         state_ = State::Failed;
         return;
     }
@@ -186,7 +170,7 @@ void BoardQuery::send() {
     w.str(course_), w.u8_(u8(filter_.tune)), w.u16_(u16(rows_.size()));
     w.u8_(1), w.u8_(filter_.car_class), w.u8_(filter_.drivetrain), w.str(filter_.car); // (the details asked for; an older directory reads on no further)
     if (w.data.size() < kRequestSize) w.data.resize(kRequestSize, 0);
-    socket_.send_to(address_, w.data);
+    socket_.send_to(host_.address(), w.data);
     sent_ms_ = rv::now_ms();
 }
 
@@ -213,21 +197,17 @@ bool BoardQuery::read_answer(ByteSpan body, u8& status, u16& total, u16& offset,
 
 void BoardQuery::poll() {
     if (state_ != State::Asking) return;
-    if (lookup_) {
-        if (!lookup_->done.load(std::memory_order_acquire)) {
-            if (rv::now_ms() - started_ms_ >= TimeUpload::kGiveUpMs) state_ = State::Failed; // (its answer is still taken for the next ask)
-            return;
-        }
-        const std::shared_ptr<Lookup> answer = std::exchange(lookup_, nullptr);
-        if (answer->found) address_ = answer->address;
-        return open();
+    if (!socket_.is_open()) {
+        if (host_.poll() != HostLookup::State::Looking) return open();
+        if (rv::now_ms() - started_ms_ >= TimeUpload::kGiveUpMs) state_ = State::Failed; // (its answer is still taken for the next ask)
+        return;
     }
     u8 bytes[1400];
     for (int i = 0; i < 8 && state_ == State::Asking; ++i) {
         rv::Address from;
         const size_t n = socket_.recv_from(from, bytes, sizeof bytes);
         if (n == 0) break;
-        if (from != address_ || n < 14 || std::memcmp(bytes, kMagic, 4) != 0 || bytes[4] != kVersion) continue;
+        if (from != host_.address() || n < 14 || std::memcmp(bytes, kMagic, 4) != 0 || bytes[4] != kVersion) continue;
         rv::Reader r(ByteSpan(bytes + 6, n - 6));
         const u64 cookie = rv::get_u64(r);
         if (!r.ok()) continue;
@@ -260,7 +240,6 @@ void TimeUpload::start(BestLap lap) {
     lap_ = std::move(lap);
     state_ = State::Sending, rank_ = 0, error_.clear(), fresh_ = false;
     started_ms_ = rv::now_ms();
-    std::string why, host = directory_host(server_);
     if (lap_.laps.size() > kMaxLaps) { // (200 of them, the best among them)
         const size_t best = size_t(std::min_element(lap_.laps.begin(), lap_.laps.end()) - lap_.laps.begin());
         const size_t from = std::min(best, lap_.laps.size() - kMaxLaps);
@@ -268,9 +247,14 @@ void TimeUpload::start(BestLap lap) {
     }
     signature_ = lap_signature(lap_);
     socket_.close();
-    if ((!address_.valid() && !rv::resolve(host, RelayDirectory::kPort, address_, &why)) || !socket_.open_for(address_, &why))
-        return end(State::Failed, why.empty() ? "the scoreboard could not be reached" : why);
-    send();
+    if (host_.start(directory_host(server_), RelayDirectory::kPort) != HostLookup::State::Looking) open();
+}
+
+void TimeUpload::open() {
+    std::string why = host_.error();
+    if (host_.state() == HostLookup::State::Found && socket_.open_for(host_.address(), &why)) return send();
+    LOG_WARN("Scoreboard: %s", why.c_str());
+    end(State::Failed, "the scoreboard could not be reached");
 }
 
 void TimeUpload::send() {
@@ -283,7 +267,7 @@ void TimeUpload::send() {
     w.str(signature_);
     w.u8_(lap_.tune);
     if (w.data.size() < kRequestSize) w.data.resize(kRequestSize, 0);
-    socket_.send_to(address_, w.data);
+    socket_.send_to(host_.address(), w.data);
     sent_ms_ = rv::now_ms();
 }
 
@@ -294,12 +278,17 @@ void TimeUpload::end(State s, std::string error) {
 
 void TimeUpload::poll() {
     if (state_ != State::Sending) return;
+    if (!socket_.is_open()) {
+        if (host_.poll() != HostLookup::State::Looking) open();
+        else if (rv::now_ms() - started_ms_ >= kGiveUpMs) end(State::Failed, "the scoreboard could not be reached");
+        return;
+    }
     u8 bytes[1400];
     for (int i = 0; i < 8 && state_ == State::Sending; ++i) {
         rv::Address from;
         const size_t n = socket_.recv_from(from, bytes, sizeof bytes);
         if (n == 0) break;
-        if (from != address_ || n < 6 || std::memcmp(bytes, kMagic, 4) != 0 || bytes[4] != kVersion) continue;
+        if (from != host_.address() || n < 6 || std::memcmp(bytes, kMagic, 4) != 0 || bytes[4] != kVersion) continue;
         rv::Reader r(ByteSpan(bytes + 6, n - 6));
         const u64 cookie = rv::get_u64(r);
         if (!r.ok()) continue;

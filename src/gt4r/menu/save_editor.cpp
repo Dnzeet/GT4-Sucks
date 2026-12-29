@@ -655,7 +655,7 @@ void SaveEditor::clear_record(const CourseRecord& r) {
 void SaveEditor::read_courses() {
     courses_.clear();
     Database& d = natives().db();
-    auto add = [&](const std::string& label, bool photo) {
+    auto add = [&](const std::string& label, bool photo, const char* page = "") {
         if (label.empty() || d.code(kCourseTable, label) == kNoCode) return;
         for (const Course& c : courses_)
             if (c.label == label) return;
@@ -665,13 +665,16 @@ void SaveEditor::read_courses() {
             if (const std::string t = text("PhotoTravelRoot", "CourseName", label); t != label && !t.empty()) name = t;
             name += " (photo travel)";
         }
-        courses_.push_back({label, name});
+        courses_.push_back({label, name, page});
     };
-    for (const char* list : {"RealCircuitList", "RoadTrackList", "CityCourseList", "DirtAndSnowList", "DrivingParkList", "PowerAndSpeedList"})
+    static constexpr struct {
+        const char *list, *page;
+    } kHalls[] = {{"RealCircuitList", "World Circuits"}, {"RoadTrackList", "Original Circuits"}, {"CityCourseList", "City Courses"}, {"DirtAndSnowList", "Dirt & Snow"}, {"DrivingParkList", ""}, {"PowerAndSpeedList", ""}};
+    for (const auto& [list, page] : kHalls)
         if (const std::vector<Value>* rows = lookup(std::string("GTmodeProject::EventData::") + list).items())
             for (const Value& row : *rows)
                 if (const std::vector<Value>* pair = row.items())
-                    for (const Value& label : *pair) add(string_of(label), false);
+                    for (const Value& label : *pair) add(string_of(label), false, page);
     if (const std::vector<Value>* rows = lookup("GTmodeProject::EventData::PhotoStageList").items())
         for (const Value& row : *rows)
             if (const std::vector<Value>* r = row.items(); r && !r->empty()) add(string_of((*r)[0]), true);

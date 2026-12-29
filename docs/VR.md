@@ -1,6 +1,6 @@
 # VR headsets (Meta Quest, PC VR)
 
-GT4 SpecII Revisited runs in a VR headset through the shared engine's OpenXR layer (`engine/gt3r/src/xr`, its
+GT4 R-Spec runs in a VR headset through the shared engine's OpenXR layer (`engine/gt3r/src/xr`, its
 `docs/dev/VR.md` has the session, the swapchains, the colours, the controllers and the runtimes in detail). The game's
 menus, movies, replays and the app's own pages show on a large virtual screen in front of the player; while the player
 drives, the race is drawn in stereo from the tracked head, with the race's display on a panel in front of the car.
@@ -14,9 +14,9 @@ desktop build configured with `-DGT3R_XR=ON`. Every other build compiles none of
 |---|---|
 | Linux + Monado's simulated headset | ✅ the session starts, frames go out, the menus and the app's pages show on the screen (pictures of the canvas: Settings, the opening movie); stereo races in the chase view, the in-car view (the mirror and the display on the panel) and at night (Route 5: the lamps' glows in each eye), the eyes offset from each other; the own car's body round the in-car view sits the player in the car's driver's seat (the NSX-R: on the right) |
 | macOS (a build with `GT3R_XR=ON`) | ✅ compiles; with no OpenXR runtime it opens the normal window (its pictures are the flat build's, byte for byte) |
-| Meta Quest 3 / 3S / Pro / 2 (`-Pquest`) | ⚠️ packaged as `gt4r-specii-quest.apk`; not checked on a headset |
-| Linux arm64 (Steam Frame) | ✅ a local build starts on a Steam Frame; packaged as `gt4r-specii-linux-arm64-vr.AppImage`; races in the headset not yet checked |
-| PC VR (Quest Link, SteamVR) | ⚠️ packaged as `gt4r-specii-windows-x64-vr.zip`; starts without a headset; not checked on one |
+| Meta Quest 3 / 3S / Pro / 2 (`-Pquest`) | ⚠️ packaged as `gt4-r-spec-quest.apk`; not checked on a headset |
+| Linux arm64 (Steam Frame) | ✅ a local build starts on a Steam Frame; packaged as `gt4-r-spec-linux-arm64-vr.AppImage`; races in the headset not yet checked |
+| PC VR (Quest Link, SteamVR) | ⚠️ packaged as `gt4-r-spec-windows-x64-vr.zip`; starts without a headset; not checked on one |
 
 ## How it works
 

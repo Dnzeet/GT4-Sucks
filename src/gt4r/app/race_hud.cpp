@@ -10,8 +10,10 @@
 
 #include "base/log.h"
 #include "disc/core_image.h"
+#include "formats/png_reader.h"
 #include "formats/gs_memory.h"
 #include "formats/text/text_layout.h"
+#include "vfs/vfs.h"
 #include "gt4r/menu/font.h"
 #include "gt4r/menu/image_pack.h"
 #include "gt4r/menu/text_table.h"
@@ -23,6 +25,7 @@
 #include <array>
 #include <map>
 #include <memory>
+#include <tuple>
 
 namespace gt4r {
 
@@ -339,9 +342,11 @@ struct RaceHud::Impl {
 
     void draw_top(const HudState& s);
     void draw_words(const HudState& s);
+    void draw_refuel(const HudState& s);
+    void draw_status(const HudState& s, float sx, float sy);
     void draw_targets(const HudState& s);
     void draw_tires(const HudState& s, const DisplayPlace& place);
-    void draw_map(const HudState& s);
+    void draw_map(const HudState& s, const DisplayRect* box = nullptr); // (`box`: fitted into it, in place of the disc's place)
     // The chase panel's rectangle (L, R, C its middle, B its bottom) in its forms: the whole picture's and a stacked half's, or
     // one of two side by side (its parts tied to no side of the screen).
     struct PanelForm {
@@ -375,7 +380,7 @@ struct RaceHud::Impl {
     void draw_small_parts(const HudState& s, bool driver);
     void draw_steering(const HudState& s);
     void draw_shift_lamp(const HudState& s, bool driver);
-    void draw_odometer(const HudState& s);
+    void draw_odometer(const HudState& s, float x = 320 - 103, float y = 452 - 45);
     void draw_bspec(const HudState& s, const std::string& help);
     void draw_fuel(const HudState& s, const DisplayPlace& place);
     void draw_level(const DisplayPlace& place, float level, u32 tint, float opacity);
@@ -391,6 +396,636 @@ struct RaceHud::Impl {
         char buf[16];
         std::snprintf(buf, sizeof buf, "%3d", int(std::lround(std::fabs(s.speed) * (mph ? 2.2369363f : 3.6f))));
         return buf;
+    }
+    // ---- The display after Gran Turismo 7's (ours, by FLA-FLAN: pull request 64; [video] race_display = gt7) ----
+    // Drawn with the disc's fonts and shapes alone, in place of the disc's layout in a normal race: position/lap top left, the
+    // leaderboard under them, the lap timer in a pill at the top middle, the course
+    // map top right, a digital cluster bottom middle in the chase views and the
+    // analog cluster (white speedometer, red-ring tachometer) in the driver's views.
+    static constexpr u32 kGt7White = 0x80FFFFFFu, kGt7Red = 0x800000E6u, kGt7Black = 0x80000000u;
+    // How far the parts at the left (-) and the right (+) move out on the picture shown.
+    static float gt7_push() { return race::anchor_push(game_area::side()); }
+    // A line no wider than `room`.
+    void gt7_fit(const FontSpec& f, float x, float y, int flags, u32 color, float opacity, const std::string& text, float room) {
+        const float w = text_width(f, text);
+        draw_text(f, x, y, flags, color, opacity, text, w > room && w > 0 ? room / w : 1);
+    }
+    void gt7_rev_segments(float x, float y, float w, const HudState& s) {
+        const float lit = race::rev_bar_fraction(s.rpm, s.red_line);
+        const int n = 40;
+        for (int i = 0; i < n; ++i) {
+            const float sx = x + w * float(i) / n, sw = w / n - 1.2f;
+            const float t = float(i) / float(n - 1);
+            const u8 r = u8(244 - 12 * t), g = u8(114 - 114 * t), b = u8(182 - 164 * t); // pink to red
+            const bool on = float(i) / n < lit;
+            fill({sx, y, sw, 5}, r, g, b, s.opacity * (on ? 1.0f : 0.22f));
+        }
+    }
+    std::string gt7_gear(const HudState& s) const {
+        if (s.gear < 0) return "R";
+        if (s.gear == 0) return "N";
+        if (s.stepless) return "C";
+        return std::to_string(std::clamp(s.gear, 1, 9));
+    }
+    void gt7_cluster(const HudState& s, float cx, float top, float w, float h, int digits) { // (`digits`: the figures' size, %)
+        const float o = s.opacity, x0 = cx - w / 2; // (nothing behind the gauges: the road shows through)
+        gt7_rev_segments(x0 + 14, top - 7, w - 28, s);
+        const FontSpec big = font("FC_48", digits);
+        std::string speed = speed_text(s);
+        speed.erase(0, speed.find_first_not_of(' '));
+        gt7_fit(big, cx - 6, top + h - 17, kEndsAtPen, kGt7White, o, speed, w / 2 - 14);
+        draw_text(big, cx + 14, top + h - 17, 0, kGt7White, o, gt7_gear(s));
+        fill({cx + 2, top + 12, 1.5f, h - 22}, 255, 255, 255, o * 0.5f);
+        draw_text(font("hm_16", 80, 1), cx - 8, top + h - 4, kEndsAtPen, kTextGray, o, mph ? "mph" : "km/h");
+        if (s.suggested_gear > 0 && s.suggested_gear != s.gear)
+            draw_text(font("FC_26", 90), cx + 48, top + h - 17, 0, kGt7Red, o * (s.suggested_blink ? 0.45f : 1.0f),
+                      std::to_string(std::clamp(s.suggested_gear, 1, 9)));
+        if (s.shift_lamp) fill({cx - 3, top + 4, 6, 6}, 232, 0, 18, o);
+        if (s.clutch_shown) draw_clutch({cx - 40, top + h + 3, 80, 3}, s);
+    }
+    void gt7_pedals(const HudState& s, float x, float y, float h) {
+        auto bar = [&](float bx, float v, u8 r, u8 g, u8 b) {
+            fill({bx, y, 5, h}, 255, 255, 255, s.opacity * 0.18f);
+            const float fh = h * std::clamp(v, 0.0f, 1.0f);
+            if (fh > 0) fill({bx, y + h - fh, 5, fh}, r, g, b, s.opacity);
+        };
+        bar(x, s.brake, 232, 0, 18);
+        bar(x + 9, s.throttle, 255, 255, 255);
+    }
+    void gt7_fuel(const HudState& s) {
+        if (!s.fuel_on && !s.nitrous) return;
+        constexpr float w = 64;
+        const DisplayRect at = race::place_rect({0, 84, 448, 64, 28, 4, 1}, w, 28, true);
+        const float x = at.x, y = at.y;
+        if (s.fuel_on) {
+            draw_text(font("hm_16", 75, 1), x, y, 0, kTextGray, s.opacity, "FUEL");
+            fill({x, y + 4, w, 5}, 255, 255, 255, s.opacity * 0.18f);
+            const float f = std::clamp(s.fuel, 0.0f, 1.0f);
+            if (f > 0.25f) fill({x, y + 4, w * f, 5}, 255, 255, 255, s.opacity);
+            else if (f > 0) fill({x, y + 4, w * f, 5}, 232, 0, 18, s.opacity);
+        }
+        if (s.nitrous) {
+            fill({x, y + 13, w, 5}, 255, 255, 255, s.opacity * 0.18f);
+            fill({x, y + 13, w * std::clamp(*s.nitrous, 0.0f, 1.0f), 5}, 244, 114, 182, s.opacity);
+        }
+    }
+    void gt7_signs(const HudState& s, float x, float y) {
+        static const char* kNames[3] = {"ASM", "BRAKE", "OIL"};
+        for (int k = 0; k < 3; ++k)
+            if (s.signs[k] > 0)
+                draw_text(font("hm_16", 75, 1), x + 52 * k, y, 0, k == 0 ? kMeterBlue : kGt7Red, s.opacity, kNames[k]);
+    }
+    void draw_gt7_top(const HudState& s) {
+        const float o = s.opacity, L = -gt7_push(), R = gt7_push();
+        const DisplayRect map_box{498 + R, 14, 128, 104};
+        draw_map(s, &map_box);
+        if (s.show_position && !s.license) {
+            fill({L + 14, 14, 42, 42}, 10, 12, 16, o * 0.88f);
+            gt7_fit(font("FC_48", 58), L + 35, 47, kCentered, kGt7White, o, std::to_string(std::clamp(s.place, 1, 99)), 36);
+            draw_text(font("hm_16", 85, 1), L + 64, 27, 0, kGt7White, o, "POSITION");
+            if (s.field_size > 1)
+                draw_text(font("hn_20R"), L + 64, 50, 0, kGt7White, o, "/ " + std::to_string(s.field_size));
+        }
+        if (s.show_lap && !s.no_lap) {
+            draw_text(font("hm_16", 85, 1), L + 150, 27, 0, kGt7White, o, "LAP");
+            char buf[32];
+            if (s.laps > 0) std::snprintf(buf, sizeof buf, "%d/%d", std::clamp(s.lap, 0, 999), s.laps);
+            else std::snprintf(buf, sizeof buf, "%d", std::clamp(s.lap, 0, 999));
+            draw_text(font("hn_20R", 115), L + 150, 50, 0, kGt7White, o, buf);
+        }
+        if (s.show_time) {
+            const float ty = s.driver_view || !s.touch_controls.empty() ? 84.0f : 16.0f; // (under the car's mirror and the touch controls' top row)
+            draw_text(font("hn_20R", 110), 320, ty + 19, kCentered, kGt7White, o,
+                      race::format_lap_time(s.lap_ms >= 0 ? s.lap_ms : s.total_ms));
+            // Best and last lap (a long race's: the race's time), small dark rows under the map; above an online race's list of players.
+            auto row = [&](float y, const char* label, s64 ms) {
+                fill({R + 498, y, 128, 18}, 10, 12, 16, o * 0.66f);
+                draw_text(font("hm_16", 72, 1), R + 504, y + 13, 0, kTextGray, o, label);
+                draw_text(font("hn_20R", 82), R + 620, y + 14, kEndsAtPen, kGt7White, o, race::format_lap_time(ms));
+            };
+            row(120, "BEST", s.best_ms);
+            if (s.total_display) row(139, "TOTAL", s.total_ms);
+            else row(139, "LAST", s.last_ms);
+        }
+        draw_gt7_leaderboard(s);
+        {
+            const EdgeScope middle(0);
+            draw_words(s);
+        }
+        draw_refuel(s);
+        const EdgeScope bottom(1);
+        draw_status(s, 320, s.driver_view ? 330.0f : 378.0f);
+    }
+    void draw_gt7_leaderboard(const HudState& s) {
+        if (s.standings.size() < 2 || s.license) return;
+        const float o = s.opacity, L = -gt7_push();
+        // GT7's tower: the first three, then the cars around the player.
+        std::vector<const HudState::Standing*> rows;
+        const int me = std::clamp(s.place, 1, int(s.standings.size()));
+        for (const auto& st : s.standings) {
+            const bool keep = st.place <= 3 || (st.place >= me - 2 && st.place <= me + 2) ||
+                              int(s.standings.size()) <= 10;
+            if (keep) rows.push_back(&st);
+        }
+        float y = 66;
+        int last_place = 0;
+        for (const HudState::Standing* st : rows) {
+            if (last_place && st->place > last_place + 1) y += 6; // a break in the tower
+            last_place = st->place;
+            if (st->player) {
+                fill({L + 14, y, 158, 17}, 240, 242, 245, o * 0.95f);
+                if (st->gap_ms > 0) fill({L + 172, y, 52, 17}, 214, 0, 16, o * 0.95f);
+            } else {
+                fill({L + 14, y, 158, 17}, 12, 15, 20, o * 0.62f);
+            }
+            fill({L + 14, y, 22, 17}, 8, 10, 14, o * 0.85f);
+            draw_text(font("hn_20R", 82), L + 25, y + 13, kCentered, kGt7White, o, std::to_string(st->place));
+            const FontSpec names = font("hm_16", 78, 1), gaps = font("hm_16", 70, 1);
+            float room = 126; // (the name's: what the gap leaves of the row)
+            if (st->gap_ms > 0) {
+                char buf[24];
+                std::snprintf(buf, sizeof buf, "+%.3f", double(st->gap_ms) / 1000.0);
+                gt7_fit(gaps, L + (st->player ? 220.0f : 168.0f), y + 13, kEndsAtPen, st->player ? kGt7White : kTextGray, o, buf, 44);
+                if (!st->player) room -= std::min(text_width(gaps, buf), 44.0f) + 5;
+            }
+            gt7_fit(names, L + 42, y + 13, 0, st->player ? kGt7Black : kGt7White, o, st->name, room);
+            y += 19;
+            if (y > 300) break;
+        }
+    }
+    // The part of a glyph's cell that is drawn on, as shares of the cell.
+    struct Ink {
+        float x0 = 0, y0 = 0, x1 = 1, y1 = 1;
+    };
+    std::map<std::tuple<const gt3r::text::LatinFont*, int, u32>, Ink> inks;
+    const Ink& glyph_ink(const menu::PlacedGlyph& g, int variant) {
+        const auto [it, first] = inks.try_emplace({g.font, variant, u32(g.sx) << 16 | g.sy});
+        if (!first) return it->second;
+        const gt3r::Tex1::Image& img = menu::shown_atlas(*g.font, variant);
+        SDL_FRect src{float(g.sx), float(g.sy), float(g.sw), float(g.sh)};
+        scale_to_atlas(src, *g.font, variant);
+        const int left = int(src.x), top = int(src.y), w = int(src.w), h = int(src.h);
+        if (w <= 0 || h <= 0 || left + w > int(img.width) || top + h > int(img.height)) return it->second;
+        int x0 = w, y0 = h, x1 = 0, y1 = 0;
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+                if (reinterpret_cast<const u8*>(&img.rgba[(size_t(top + y) * img.width + size_t(left + x))])[3] >= 96)
+                    x0 = std::min(x0, x), y0 = std::min(y0, y), x1 = std::max(x1, x + 1), y1 = std::max(y1, y + 1);
+        if (x1 > x0 && y1 > y0) it->second = {float(x0) / float(w), float(y0) / float(h), float(x1) / float(w), float(y1) / float(h)};
+        return it->second;
+    }
+    // A number of a dial: every digit `height` high, whatever the font's cells leave round them. Its place is not taken to whole
+    // pixels as the program's texts are (draw_text), so that the numbers of a ring all sit alike.
+    struct DialNumber {
+        menu::TextLayout lay;
+        float middle_x = 0, middle_y = 0; // of what is drawn, in the layout
+        float sx = 1, sy = 1;             // canvas units for one of the layout's
+        float w = 0, h = 0;               // on the canvas
+    };
+    DialNumber dial_number(const FontSpec& f, const std::string& text, float height, float squeeze) {
+        DialNumber n;
+        if (!f.font) return n;
+        const auto box = [&](const menu::TextLayout& lay) {
+            DisplayRect b{1e9f, 1e9f, -1e9f, -1e9f}; // (w, h: the right and the bottom for now)
+            for (const menu::PlacedGlyph& g : lay.glyphs) {
+                if (!g.font || !g.sw || !g.sh) continue;
+                const Ink& ink = glyph_ink(g, f.variant);
+                b.x = std::min(b.x, g.x + g.w * ink.x0), b.w = std::max(b.w, g.x + g.w * ink.x1);
+                b.y = std::min(b.y, g.y + g.h * ink.y0), b.h = std::max(b.h, g.y + g.h * ink.y1);
+            }
+            return b;
+        };
+        const DisplayRect zero = box(layout_line(f, "0")); // (every number's height and middle line)
+        n.lay = layout_line(f, text);
+        const DisplayRect b = box(n.lay);
+        if (zero.h <= zero.y || b.w <= b.x) return n.lay.glyphs.clear(), n;
+        n.sy = height / (zero.h - zero.y), n.sx = n.sy * (448.0f / 480.0f) * squeeze; // (a frame of 448 lines on the canvas' 480)
+        n.middle_x = (b.x + b.w) / 2, n.middle_y = (zero.y + zero.h) / 2;
+        n.w = (b.w - b.x) * n.sx, n.h = height;
+        return n;
+    }
+    void draw_dial_number(const FontSpec& f, const DialNumber& n, float cx, float cy, u32 color, float opacity) {
+        const Rgba8 c = text_color(color, opacity);
+        const shape::Anchor anchor(to_ui(cx, 0).x);
+        for (const menu::PlacedGlyph& g : n.lay.glyphs) {
+            if (!g.font || !g.sw || !g.sh) continue;
+            SDL_Texture*& atlas = atlases[{g.font, f.variant}];
+            if (!atlas) atlas = make_texture(menu::shown_atlas(*g.font, f.variant));
+            if (!atlas) continue;
+            SDL_FRect src{float(g.sx), float(g.sy), float(g.sw), float(g.sh)};
+            scale_to_atlas(src, *g.font, f.variant);
+            SDL_SetTextureColorMod(atlas, c.r, c.g, c.b);
+            SDL_SetTextureAlphaMod(atlas, c.a);
+            const SDL_FRect dst = to_ui({cx + (g.x - n.middle_x) * n.sx, cy + (g.y - n.middle_y) * n.sy, g.w * n.sx, g.h * n.sy});
+            shape::render_texture(r, atlas, &src, &dst);
+        }
+    }
+    // How far a number's middle lies inside the ring its outer edge touches, toward `d` (a unit's way from the dial's middle):
+    // between its box's reach and the oval's in it, as digits have round corners.
+    static float dial_number_reach(const DialNumber& n, const SDL_FPoint& d) {
+        const float a = std::fabs(d.x) * n.w / 2, b = std::fabs(d.y) * n.h / 2;
+        return (a + b + std::hypot(a, b)) / 2;
+    }
+    void gt7_dial(const HudState& s, float cx, float cy, float radius, float value, float min, float max,
+                  float a0, float a1, float step, float red_from, const char* unit, int divide) {
+        const float o = s.opacity;
+        auto dir = [](float degrees) { return SDL_FPoint{std::cos(degrees * kPi / 180), std::sin(degrees * kPi / 180)}; };
+        auto angle_of = [&](float v) { return a0 + 90 + (a1 - a0) * (v - min) / (max - min); };
+        // A part of the ring, from one value to another between two radii.
+        std::vector<SDL_Vertex> v;
+        auto band = [&](float from, float to, float r0, float r1, u8 r, u8 g, u8 b, float alpha) {
+            const int steps = std::max(2, int(std::ceil(72 * (to - from) / (max - min))));
+            for (int i = 0; i < steps; ++i) {
+                const SDL_FPoint d0 = dir(angle_of(from + (to - from) * float(i) / float(steps))), d1 = dir(angle_of(from + (to - from) * float(i + 1) / float(steps)));
+                const SDL_Vertex q[4] = {vertex(cx + d0.x * r0, cy + d0.y * r0, r, g, b, alpha), vertex(cx + d0.x * r1, cy + d0.y * r1, r, g, b, alpha),
+                                         vertex(cx + d1.x * r1, cy + d1.y * r1, r, g, b, alpha), vertex(cx + d1.x * r0, cy + d1.y * r0, r, g, b, alpha)};
+                v.insert(v.end(), {q[0], q[1], q[2], q[0], q[2], q[3]});
+            }
+        };
+        // The ring is white up to the red line and red from there, over a red zone as wide as the original rev counter's.
+        const float red = std::clamp(red_from, min, max);
+        if (red > min) band(min, red, radius - 2.5f, radius, 245, 246, 248, o);
+        if (red < max) {
+            band(red, max, radius * 0.6833f, radius - 2.5f, 200, 0, 12, o * 0.6f);
+            band(red, max, radius - 2.5f, radius, 232, 0, 18, o);
+        }
+        triangles(v);
+        const FontSpec numbers = font("hm_16", 100, 1);
+        for (float val = min; val <= max + 0.01f; val += step) {
+            const SDL_FPoint d = dir(angle_of(val));
+            const SDL_FPoint across{-d.y, d.x};
+            const float tx = cx + d.x * (radius - 7), ty = cy + d.y * (radius - 7);
+            triangles({vertex(tx - across.x, ty - across.y, 255, 255, 255, o), vertex(tx + across.x, ty + across.y, 255, 255, 255, o),
+                       vertex(cx + d.x * radius, cy + d.y * radius, 255, 255, 255, o)});
+            char buf[16];
+            std::snprintf(buf, sizeof buf, "%d", int(std::lround(val)) / divide);
+            // (every number the same size, its edge the same way in from the marks)
+            const DialNumber n = dial_number(numbers, buf, 7.4f, 0.88f);
+            const float at = radius - 7 - 3 - dial_number_reach(n, d);
+            draw_dial_number(numbers, n, cx + d.x * at, cy + d.y * at, kGt7White, o);
+        }
+        draw_text(font("hm_16", 60, 1), cx, cy + 22, kCentered, kTextGray, o, unit); // (under the needle's middle, clear of the numbers)
+        const SDL_FPoint d = dir(race::needle_angle(value, min, max, a0, a1));
+        const SDL_FPoint n{-d.y, d.x};
+        triangles({vertex(cx - d.x * radius * 0.18f - n.x * 2, cy - d.y * radius * 0.18f - n.y * 2, 232, 0, 18, o),
+                   vertex(cx - d.x * radius * 0.18f + n.x * 2, cy - d.y * radius * 0.18f + n.y * 2, 232, 0, 18, o),
+                   vertex(cx + d.x * radius * 0.92f, cy + d.y * radius * 0.92f, 232, 0, 18, o)});
+        fill({cx - 3, cy - 3, 6, 6}, 255, 255, 255, o);
+    }
+    void draw_gt7_chase(const HudState& s) {
+        gt7_cluster(s, 320, 398, 190, 58, 64);
+        draw_tires(s, {0, 26, 456, 40, 68, 4, 1}); // (tied to the left: clear of the touch controls)
+        gt7_fuel(s);
+        gt7_pedals(s, 430, 398, 58);
+        if (s.turbo) {
+            const DialShape boost{.ox = 0, .oy = 0, .radius = 27, .tail = -0.5f, .tip = 0.85f, .base_width = 0.044f, .tip_width = 0.02752f};
+            draw_dial({462, 398, 54, 54}, "boost", boost, s.boost, 0, 2.4f, 0, 216, 1e30f, needle_from[2], s.opacity);
+        }
+        gt7_signs(s, 470, 466);
+    }
+    void draw_gt7_driver(const HudState& s) {
+        const float o = s.opacity;
+        gt7_cluster(s, 320, 344, 146, 50, 50);
+        const float unit = mph ? 2.2369363f : 3.6f;
+        const int steps = std::clamp(int(s.top_speed * 1.1f / 22.2222f) + 1, 2, 4);
+        if (const race::DialFace* f = race::pick_face(speed_faces, float(steps) * (mph ? 50.0f : 80.0f)))
+            gt7_dial(s, 186, 416, 62, std::fabs(s.speed) * unit, f->min, f->max, 56, 276,
+                     f->max >= 240 ? 40.0f : 20.0f, 1e30f, mph ? "mph" : "km/h", 1);
+        const float revs = race::rev_counter_end(s.rev_dial);
+        gt7_dial(s, 454, 416, 62, s.rpm, 0, revs, 84, 304, revs >= 12000 ? 2000.0f : 1000.0f, s.red_line, "x1000 rpm", 1000);
+        needle_set = true;
+        draw_tires(s, {0, 26, 456, 40, 68, 4, 1}); // (tied to the left: clear of the touch controls)
+        gt7_fuel(s);
+        gt7_pedals(s, 313, 402, 50);
+        if (s.turbo) {
+            const DialShape boost{.ox = 0, .oy = 0, .radius = 27, .tail = -0.5f, .tip = 0.85f, .base_width = 0.044f, .tip_width = 0.02752f};
+            draw_dial({552, 398, 54, 54}, "boost", boost, s.boost, 0, 2.4f, 0, 216, 1e30f, needle_from[2], o);
+        }
+        gt7_signs(s, 400, 472);
+        draw_odometer(s, 206, 452); // (in the speedometer's open part)
+    }
+    // ---- A mod's HUD (race/mod_hud.h; docs/MODDING.md "Mod HUDs") ----
+    std::string mod_id;
+    u32 mod_generation = 0;
+    race::HudLayout mod_layout;
+    std::map<std::string, Picture> mod_pictures; // by their paths in the HUD's folder
+    void drop_mod_hud() {
+        for (auto& [name, p] : mod_pictures)
+            if (p.texture) SDL_DestroyTexture(p.texture);
+        mod_pictures.clear(), mod_layout = {}, mod_id.clear();
+    }
+    static SDL_FColor mod_color(const race::HudColor& c, float opacity) {
+        return {float(c.r) / 255, float(c.g) / 255, float(c.b) / 255, std::clamp(float(c.a) / 255 * opacity, 0.0f, 1.0f)};
+    }
+    static u32 mod_text_color(const race::HudColor& c) { return u32(c.r) | u32(c.g) << 8 | u32(c.b) << 16 | u32((c.a * 128 + 127) / 255) << 24; }
+    static SDL_FColor mix(const SDL_FColor& a, const SDL_FColor& b, float t) {
+        return {a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, a.a + (b.a - a.a) * t};
+    }
+    // Four corners of the canvas (in turn round it), with a texture's part `src` (0 .. 1) when there is one.
+    void mod_quad(const SDL_FPoint (&at)[4], const SDL_FColor (&color)[4], SDL_Texture* texture = nullptr, const SDL_FRect& src = {0, 0, 1, 1}) {
+        SDL_Vertex v[4]{};
+        const SDL_FPoint uv[4] = {{src.x, src.y}, {src.x + src.w, src.y}, {src.x + src.w, src.y + src.h}, {src.x, src.y + src.h}};
+        for (int i = 0; i < 4; ++i) v[i].position = to_ui(at[i].x, at[i].y), v[i].color = color[i], v[i].tex_coord = uv[i];
+        static constexpr int kOrder[6] = {0, 1, 2, 0, 2, 3};
+        SDL_RenderGeometry(r, texture, v, 4, kOrder, 6);
+    }
+    void mod_box(const DisplayRect& b, const SDL_FColor& c, SDL_Texture* texture = nullptr, const SDL_FRect& src = {0, 0, 1, 1}) {
+        mod_quad({{b.x, b.y}, {b.x + b.w, b.y}, {b.x + b.w, b.y + b.h}, {b.x, b.y + b.h}}, {c, c, c, c}, texture, src);
+    }
+    static SDL_FPoint mod_direction(float degrees) { return {std::sin(degrees * kPi / 180), -std::cos(degrees * kPi / 180)}; } // (0: up)
+    // A ring's part from `a` to `b` of its way (0 .. 1).
+    void mod_ring(const race::HudPart& p, float cx, float a, float b, const SDL_FColor& c) {
+        if (b <= a || c.a <= 0) return;
+        const float sweep = p.to - p.from;
+        const int n = std::clamp(int(std::ceil(std::fabs(sweep) * (b - a) / 4)), 1, 180);
+        const float inner = std::max(0.0f, p.radius - p.thickness);
+        std::vector<SDL_Vertex> v;
+        v.reserve(size_t(n) * 6);
+        const auto corner = [&](const SDL_FPoint& d, float at) {
+            SDL_Vertex q{};
+            q.position = to_ui(cx + d.x * at, p.y + d.y * at), q.color = c;
+            return q;
+        };
+        for (int i = 0; i < n; ++i) {
+            const SDL_FPoint d0 = mod_direction(p.from + sweep * (a + (b - a) * float(i) / float(n)));
+            const SDL_FPoint d1 = mod_direction(p.from + sweep * (a + (b - a) * float(i + 1) / float(n)));
+            const SDL_Vertex q[4] = {corner(d0, inner), corner(d0, p.radius), corner(d1, p.radius), corner(d1, inner)};
+            v.insert(v.end(), {q[0], q[1], q[2], q[0], q[2], q[3]});
+        }
+        triangles(v);
+    }
+    FontSpec mod_font(const std::string& name, float size) {
+        if (name == "title") return font("hb_24", size, 1);
+        if (name == "times") return font("hn_20R", size);
+        if (name == "digits") return font("FC_26", size);
+        if (name == "big_digits") return font("FC_48", size);
+        if (name == "meter") return font("GT4meter", size, 1);
+        return font("hm_16", size, 1);
+    }
+    // A line no wider than `room` (0: as wide as it is).
+    void mod_line(const FontSpec& f, float x, float y, int flags, const race::HudColor& c, float opacity, const std::string& s, float room, float shadow = 0) {
+        const float w = room > 0 ? text_width(f, s) : 0;
+        draw_text(f, x, y, flags, mod_text_color(c), opacity, s, w > room ? room / w : 1, shadow);
+    }
+    race::HudValues mod_values(const HudState& s) const {
+        using V = race::HudValue;
+        race::HudValues v{};
+        const auto set = [&](V at, float value) { v[size_t(at)] = std::isfinite(value) ? value : 0; };
+        const float unit = mph ? 2.2369363f : 3.6f;
+        const int steps = std::clamp(int(s.top_speed * 1.1f / 22.2222f) + 1, 2, 4); // (as the driver's panel picks its face)
+        const race::DialFace* speed_face = race::pick_face(speed_faces, float(steps) * (mph ? 50.0f : 80.0f));
+        set(V::Speed, std::fabs(s.speed) * unit), set(V::SpeedMax, speed_face ? speed_face->max : s.top_speed * 1.1f * unit);
+        set(V::Rpm, s.rpm), set(V::RedLine, s.red_line), set(V::RpmMax, race::rev_counter_end(s.rev_dial));
+        set(V::Revs, race::rev_bar_fraction(s.rpm, s.red_line));
+        set(V::Gear, float(s.gear)), set(V::SuggestedGear, s.suggested_gear > 0 && s.suggested_gear != s.gear ? float(s.suggested_gear) : 0);
+        set(V::Throttle, s.throttle), set(V::Brake, s.brake), set(V::Clutch, s.clutch), set(V::Steering, s.steering.value_or(0));
+        set(V::SideForce, s.lateral_g), set(V::Boost, s.boost), set(V::Fuel, s.fuel), set(V::Nitrous, s.nitrous.value_or(0));
+        set(V::Place, float(s.place)), set(V::Cars, float(s.field_size)), set(V::Lap, float(s.lap)), set(V::Laps, float(s.laps));
+        set(V::Turbo, s.turbo), set(V::HasNitrous, s.nitrous.has_value()), set(V::HasFuel, s.fuel_on), set(V::HasTires, s.tires_on);
+        set(V::HasClutch, s.clutch_shown), set(V::ShiftLamp, s.shift_lamp);
+        set(V::Asm, s.signs[0] > 0), set(V::BrakeSign, s.signs[1] > 0), set(V::OilSign, s.signs[2] > 0);
+        set(V::Driver, s.driver_view), set(V::Chase, !s.driver_view), set(V::Touch, !s.touch_controls.empty()), set(V::Mph, mph);
+        set(V::Online, !s.letters.empty()), set(V::LongRace, s.total_display), set(V::Leader, s.place == 1);
+        return v;
+    }
+    // A text's words now; empty when one of them has nothing to say (no car ahead, a gap not known): the text is not drawn.
+    std::string mod_words(const HudState& s, const race::HudValues& v, const race::HudPart& p) const {
+        using W = race::HudWord;
+        const auto whole = [&](race::HudValue at) { return std::to_string(int(std::lround(v[size_t(at)]))); };
+        const HudState::Standing* me = nullptr;
+        for (const auto& st : s.standings)
+            if (st.player) me = &st;
+        const auto other = [&](int by) { // (the car `by` places on)
+            const int at = me ? me->place - 1 + by : -1;
+            return at >= 0 && at < int(s.standings.size()) ? &s.standings[size_t(at)] : nullptr;
+        };
+        const auto seconds = [](s64 ms) {
+            char b[24];
+            std::snprintf(b, sizeof b, "%.3f", double(ms) / 1000);
+            return std::string(b);
+        };
+        const auto gap = [&](const HudState::Standing* o) {
+            return o && o->gap_ms >= 0 && me->gap_ms >= 0 ? seconds(std::abs(o->gap_ms - me->gap_ms)) : std::string();
+        };
+        const auto name = [](const HudState::Standing* o) { return o ? o->name : std::string(); };
+        const auto word = [&](W w) -> std::string {
+            switch (w) {
+            case W::Speed: return whole(race::HudValue::Speed);
+            case W::SpeedUnit: return mph ? "mph" : "km/h";
+            case W::Rpm: return whole(race::HudValue::Rpm);
+            case W::Gear: return gt7_gear(s);
+            case W::SuggestedGear: return v[size_t(race::HudValue::SuggestedGear)] > 0 ? whole(race::HudValue::SuggestedGear) : std::string();
+            case W::Place: return std::to_string(s.place);
+            case W::Cars: return std::to_string(s.field_size);
+            case W::Lap: return std::to_string(std::max(s.lap, 0));
+            case W::Laps: return s.laps > 0 ? std::to_string(s.laps) : std::string();
+            case W::LapTime: return race::format_lap_time(s.lap_ms);
+            case W::BestTime: return race::format_lap_time(s.best_ms);
+            case W::LastTime: return race::format_lap_time(s.last_ms);
+            case W::TotalTime: return race::format_lap_time(s.total_ms);
+            case W::Odometer: return std::to_string(s.odometer_m ? int(race::odometer_figure(*s.odometer_m, mph)) : int(s.trip_m / (mph ? 1609.344f : 1000.0f)));
+            case W::Fuel: return std::to_string(int(std::lround(std::clamp(s.fuel, 0.0f, 1.0f) * 100)));
+            case W::Boost: {
+                char b[16];
+                std::snprintf(b, sizeof b, "%.1f", double(s.boost));
+                return b;
+            }
+            case W::GapLeader: return me && me->gap_ms > 0 ? seconds(me->gap_ms) : std::string();
+            case W::GapAhead: return gap(other(-1));
+            case W::GapBehind: return gap(other(1));
+            case W::NameAhead: return name(other(-1));
+            case W::NameBehind: return name(other(1));
+            case W::Count: break;
+            }
+            return {};
+        };
+        std::string out;
+        for (const race::HudPart::Piece& piece : p.text) {
+            if (!piece.word) {
+                out += piece.words;
+                continue;
+            }
+            const std::string w = word(*piece.word);
+            if (w.empty()) return {};
+            out += w;
+        }
+        return out;
+    }
+    void mod_bar(const race::HudPart& p, const DisplayRect& b, const race::HudValues& v, float o) {
+        using Toward = race::HudPart::Toward;
+        const float lo = p.min.of(v), hi = p.max.of(v), lit = race::hud_share(p.value.of(v), lo, hi);
+        const float red = p.red_from ? race::hud_share(p.red_from->of(v), lo, hi) : 2.0f;
+        const bool across = p.toward == Toward::Right || p.toward == Toward::Left, turned = p.toward == Toward::Left || p.toward == Toward::Up;
+        // The bar's piece from `from` to `to` of its way.
+        const auto piece = [&](float from, float to) {
+            if (turned) std::tie(from, to) = std::pair(1 - to, 1 - from);
+            return across ? DisplayRect{b.x + b.w * from, b.y, b.w * (to - from), b.h} : DisplayRect{b.x, b.y + b.h * from, b.w, b.h * (to - from)};
+        };
+        if (!p.picture.empty()) {
+            const Picture& pic = mod_pictures[p.picture];
+            if (p.back.a) mod_box(b, mod_color(p.back, o), pic.texture);
+            if (!pic.texture || lit <= 0) return;
+            const DisplayRect at = piece(0, lit);
+            return mod_box(at, mod_color(p.color, o), pic.texture, {(at.x - b.x) / b.w, (at.y - b.y) / b.h, at.w / b.w, at.h / b.h});
+        }
+        const SDL_FColor start = mod_color(p.color, o), end = mod_color(p.color_to.value_or(p.color), o), past = mod_color(p.red, o), back = mod_color(p.back, o);
+        if (p.segments > 0) {
+            const float gap = std::min(p.gap / (across ? b.w : b.h), 0.9f / float(p.segments));
+            for (int i = 0; i < p.segments; ++i) {
+                const float from = float(i) / float(p.segments), to = float(i + 1) / float(p.segments);
+                const SDL_FColor& c = from >= lit ? back : from >= red ? past : mix(start, end, p.segments > 1 ? float(i) / float(p.segments - 1) : 0);
+                if (c.a > 0) mod_box(piece(from, to - gap), c);
+            }
+            return;
+        }
+        if (back.a > 0) mod_box(b, back);
+        const auto shaded = [&](float from, float to, SDL_FColor c0, SDL_FColor c1) {
+            if (to <= from) return;
+            const DisplayRect q = piece(from, to);
+            if (turned) std::swap(c0, c1);
+            const SDL_FPoint at[4] = {{q.x, q.y}, {q.x + q.w, q.y}, {q.x + q.w, q.y + q.h}, {q.x, q.y + q.h}};
+            if (across) mod_quad(at, {c0, c1, c1, c0});
+            else mod_quad(at, {c0, c0, c1, c1});
+        };
+        const float plain = std::min(lit, red);
+        shaded(0, plain, start, mix(start, end, plain));
+        shaded(red, lit, past, past);
+    }
+    void mod_needle(const race::HudPart& p, float cx, const race::HudValues& v, float o) {
+        const float angle = p.from + (p.to - p.from) * race::hud_share(p.value.of(v), p.min.of(v), p.max.of(v));
+        const SDL_FPoint up = mod_direction(angle), right{-up.y, up.x};
+        const auto at = [&](float across, float along) { return SDL_FPoint{cx + right.x * across + up.x * along, p.y + right.y * across + up.y * along}; };
+        const SDL_FColor c = mod_color(p.color, o);
+        if (!p.picture.empty()) { // (drawn pointing up, turned about its pivot)
+            const Picture& pic = mod_pictures[p.picture];
+            if (!pic.texture) return;
+            const float w = p.w > 0 ? p.w : pic.w, h = p.h > 0 ? p.h : pic.h, l = -p.pivot_x, t = p.pivot_y;
+            return mod_quad({at(l, t), at(l + w, t), at(l + w, t - h), at(l, t - h)}, {c, c, c, c}, pic.texture);
+        }
+        const float half = p.width / 2;
+        mod_quad({at(-half / 3, p.length), at(half / 3, p.length), at(half, -p.tail), at(-half, -p.tail)}, {c, c, c, c});
+    }
+    void mod_scale(const race::HudPart& p, float cx, const race::HudValues& v, float o) {
+        const float lo = p.min.of(v), hi = p.max.of(v), red = p.red_from ? p.red_from->of(v) : 1e30f;
+        const FontSpec f = mod_font(p.font, p.size);
+        for (const float mark : race::hud_marks(lo, hi, p.step.of(v))) {
+            const SDL_FPoint d = mod_direction(p.from + (p.to - p.from) * race::hud_share(mark, lo, hi)), n{-d.y * 0.6f, d.x * 0.6f};
+            const race::HudColor& color = mark >= red ? p.red : p.color;
+            const SDL_FColor c = mod_color(color, o);
+            const float r0 = p.radius - p.tick, r1 = p.radius;
+            if (p.tick > 0)
+                mod_quad({{cx + d.x * r0 - n.x, p.y + d.y * r0 - n.y}, {cx + d.x * r1 - n.x, p.y + d.y * r1 - n.y}, {cx + d.x * r1 + n.x, p.y + d.y * r1 + n.y}, {cx + d.x * r0 + n.x, p.y + d.y * r0 + n.y}},
+                         {c, c, c, c});
+            if (p.inset <= 0) continue; // (no numbers)
+            char words[16];
+            std::snprintf(words, sizeof words, "%d", int(std::lround(mark / p.divide)));
+            mod_line(f, cx + d.x * (p.radius - p.inset), p.y + d.y * (p.radius - p.inset) + 4 * p.size / 78, kCentered, color, o, words, 0);
+        }
+    }
+    void mod_leaderboard(const race::HudPart& p, float x, float y, const HudState& s) {
+        if (s.standings.size() < 2) return;
+        const float o = s.opacity, h = p.row_height, line = h * 0.75f;
+        const FontSpec names = mod_font(p.font, p.size);
+        const float number = std::min(h * 1.3f, p.w * 0.25f), gap_room = p.w * 0.3f;
+        int last = 0;
+        for (const int place : race::hud_board(int(s.standings.size()), std::clamp(s.place, 1, int(s.standings.size())), p.rows)) {
+            const HudState::Standing& st = s.standings[size_t(place - 1)];
+            if (last && place > last + 1) y += h * 0.3f; // (places left out)
+            last = place;
+            const race::HudColor& words = st.player ? p.own_text : p.text_color;
+            if (const race::HudColor& row = st.player ? p.own_color : p.color; row.a) mod_box({x, y, p.w, h - 1}, mod_color(row, o));
+            mod_line(names, x + number / 2, y + line, kCentered, words, o, std::to_string(place), number - 2);
+            float room = p.w - number - 4;
+            if (st.gap_ms > 0) {
+                char b[24];
+                std::snprintf(b, sizeof b, "+%.3f", double(st.gap_ms) / 1000);
+                mod_line(names, x + p.w - 4, y + line, kEndsAtPen, words, o, b, gap_room);
+                room -= std::min(text_width(names, b), gap_room) + 6;
+            }
+            if (room > 0) mod_line(names, x + number, y + line, 0, words, o, st.name, room);
+            y += h;
+        }
+    }
+    void draw_mod(const HudState& s) {
+        using Kind = race::HudPart::Kind;
+        using Option = race::HudPart::Option;
+        using Side = race::HudPart::Side;
+        using Edge = race::HudPart::Edge;
+        using Align = race::HudPart::Align;
+        const race::HudValues v = mod_values(s);
+        const float o = s.opacity;
+        const bool mirror = s.driver_view || !s.touch_controls.empty(), blinked_out = std::fmod(s.time, 0.5) >= 0.25;
+        for (const race::HudPart& given : mod_layout.parts) {
+            const bool on = given.option == Option::Position ? s.show_position
+                            : given.option == Option::Lap    ? s.show_lap && !s.no_lap
+                            : given.option == Option::Time   ? s.show_time
+                            : given.option == Option::Meter  ? s.show_meter
+                            : given.option == Option::Map    ? s.show_map
+                                                             : true;
+            if (!on || (given.blink && blinked_out) || !given.shown(v)) continue;
+            std::optional<race::HudPart> moved; // (only a part with another place under the mirror is copied)
+            if (mirror && given.y_under_mirror) moved = given, moved->y = *given.y_under_mirror;
+            const race::HudPart& p = moved ? *moved : given;
+            const EdgeScope edge(p.edge == Edge::Top ? -1.0f : p.edge == Edge::Bottom ? 1.0f : p.edge == Edge::Middle ? 0.0f : p.y < 240 ? -1.0f : 1.0f);
+            // The part's box, tied to its side of the screen (and there clear of the touch controls, as the disc's own parts are).
+            const bool round = p.kind == Kind::Needle || p.kind == Kind::Arc || p.kind == Kind::Scale;
+            float w = p.w, h = p.h, left = p.x;
+            if (p.kind == Kind::Picture)
+                if (const Picture& pic = mod_pictures[p.picture]; w <= 0 || h <= 0) w = w > 0 ? w : pic.w, h = h > 0 ? h : pic.h;
+            std::string words;
+            FontSpec f;
+            if (p.kind == Kind::Text) {
+                words = mod_words(s, v, p);
+                if (words.empty()) continue;
+                f = mod_font(p.font, p.size);
+                w = text_width(f, words);
+                if (p.w > 0) w = std::min(w, p.w);
+                left = p.align == Align::Center ? p.x - w / 2 : p.align == Align::Right ? p.x - w : p.x;
+            } else if (round) {
+                const float reach = p.kind == Kind::Needle ? p.length : p.radius;
+                left = p.x - reach, w = h = reach * 2;
+            }
+            const u8 anchor = p.side == Side::Left ? 4 : p.side == Side::Right ? 12 : 0;
+            const DisplayPlace place{0, int(std::floor(left)), int(p.y), std::max(1, int(w)), std::max(1, int(h)), anchor, 0};
+            if (p.kind == Kind::Tires) {
+                draw_tires(s, place);
+                continue;
+            }
+            const float dx = race::place_rect(place, w, h, true).x - float(place.x), x = p.x + dx;
+            switch (p.kind) {
+            case Kind::Box: mod_box({x, p.y, w, h}, mod_color(p.color, o)); break;
+            case Kind::Picture:
+                if (const Picture& pic = mod_pictures[p.picture]; pic.texture) mod_box({x, p.y, w, h}, mod_color(p.color, o), pic.texture);
+                break;
+            case Kind::Text: mod_line(f, x, p.y, p.align == Align::Center ? kCentered : p.align == Align::Right ? kEndsAtPen : 0, p.color, o, words, p.w, p.shadow); break;
+            case Kind::Bar: mod_bar(p, {x, p.y, w, h}, v, o); break;
+            case Kind::Needle: mod_needle(p, x, v, o); break;
+            case Kind::Arc: {
+                const float lo = p.min.of(v), hi = p.max.of(v), lit = race::hud_share(p.value.of(v), lo, hi);
+                const float red = p.red_from ? race::hud_share(p.red_from->of(v), lo, hi) : 2.0f;
+                mod_ring(p, x, lit, 1, mod_color(p.back, o));
+                mod_ring(p, x, 0, std::min(lit, red), mod_color(p.color, o));
+                mod_ring(p, x, red, lit, mod_color(p.red, o));
+                break;
+            }
+            case Kind::Scale: mod_scale(p, x, v, o); break;
+            case Kind::Map: {
+                const DisplayRect box{x, p.y, w, h};
+                draw_map(s, &box);
+                break;
+            }
+            case Kind::Leaderboard: mod_leaderboard(p, x, p.y, s); break;
+            case Kind::Tires: break;
+            }
+        }
+        // The race's own words (the count, FINISH, section times, penalties, the wrong way, refuelling) are the game's in every HUD.
+        {
+            const EdgeScope middle(0);
+            draw_words(s);
+        }
+        draw_refuel(s);
+        const EdgeScope bottom(1);
+        draw_status(s, 320, s.driver_view ? 330.0f : 378.0f);
     }
 };
 
@@ -480,7 +1115,34 @@ void RaceHud::set_language(App& app, const std::string& language) {
     if (const std::optional<Bytes> t = app.vfs()->read("rtext/race" + language + ".rt2"); t && menu::TextTable::is_table(*t)) m.words.emplace(menu::TextTable::parse(*t));
 }
 
+void RaceHud::use_mod_hud(const race::ModHud* hud, u32 generation) {
+    Impl& m = *impl_;
+    if (hud ? m.mod_id == hud->id && m.mod_generation == generation : m.mod_id.empty()) return;
+    m.drop_mod_hud();
+    if (!hud) return;
+    m.mod_id = hud->id, m.mod_generation = generation, m.mod_layout = hud->layout;
+    for (const race::HudPart& p : m.mod_layout.parts) {
+        if (p.picture.empty() || m.mod_pictures.contains(p.picture)) continue;
+        Impl::Picture& pic = m.mod_pictures[p.picture];
+        try {
+            const std::optional<Bytes> file = gt3r::read_mod_folder_file(hud->folder, p.picture);
+            if (!file) throw FormatError("it is not there");
+            const gt3r::PngImage img = gt3r::decode_png(*file, race::kHudPictureSide, race::kHudPicturePixels);
+            pic.texture = SDL_CreateTexture(m.r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, int(img.width), int(img.height));
+            if (!pic.texture) throw FormatError(SDL_GetError());
+            SDL_UpdateTexture(pic.texture, nullptr, img.rgba.data(), int(img.width * 4));
+            SDL_SetTextureBlendMode(pic.texture, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(pic.texture, SDL_SCALEMODE_LINEAR);
+            pic.w = float(img.width), pic.h = float(img.height);
+        } catch (const std::exception& e) {
+            LOG_WARN("HUD %s: picture %s: %s", hud->id.c_str(), p.picture.c_str(), e.what());
+        }
+    }
+    LOG_INFO("Race display: the HUD %s (%zu parts, %zu pictures)", hud->id.c_str(), m.mod_layout.parts.size(), m.mod_pictures.size());
+}
+
 RaceHud::~RaceHud() {
+    impl_->drop_mod_hud();
     for (auto& [name, p] : impl_->pictures)
         if (p.texture) SDL_DestroyTexture(p.texture);
     for (auto& [key, t] : impl_->atlases)
@@ -504,12 +1166,17 @@ void RaceHud::set_course_logo(ByteSpan set) {
         gt3r::GsMemory gs;
         tex.upload(set, gs);
         auto replacement = gt3r::texture_pack::pcsx2_ui_picture(tex, gs, 0);
-        const gt3r::Tex1::Image img = replacement ? std::move(*replacement) : tex.decode(gs, 0);
-        m.course_logo.texture = m.make_texture(img);
-        m.course_logo.w = float(img.layout_width()), m.course_logo.h = float(img.layout_height());
+        set_course_logo(replacement ? *replacement : tex.decode(gs, 0));
     } catch (const std::exception& e) {
         LOG_WARN("Race display: the course's logo: %s", e.what());
     }
+}
+
+void RaceHud::set_course_logo(const gt3r::Tex1::Image& img) {
+    Impl& m = *impl_;
+    if (m.course_logo.texture) SDL_DestroyTexture(m.course_logo.texture), m.course_logo = {};
+    m.course_logo.texture = m.make_texture(img);
+    m.course_logo.w = float(img.layout_width()), m.course_logo.h = float(img.layout_height());
 }
 
 SDL_FRect RaceHud::canvas(float edge) {
@@ -903,18 +1570,7 @@ void RaceHud::Impl::draw_top(const HudState& s) {
         const EdgeScope middle(0); // (the lines in the middle stay there)
         draw_words(s);
     }
-    // The refuel bar (RaceRefuelMeter::vf6 0x3A59D8): a 256 x 26 plate at (320, 58), both ways centered, the bar from x + 15 by the
-    // share of 155 in the meters' blue, the scale 157 x 12 over it at (x + 14, y + 7), "fuel/tank" ending at x + 241.
-    if (s.refuel && s.refuel_tank > 0) {
-        const DisplayRect at{320 - 128, 58 - 13, 256, 26};
-        draw_picture(picture("refuel_bg"), at, kNeutral, o);
-        const float share = std::clamp(s.refuel_fuel / s.refuel_tank, 0.0f, 1.0f);
-        if (share > 0) draw_picture(picture("refuel_bar"), {at.x + 15, at.y, 155 * share, 26}, kRefuelTint, o, 1, true);
-        draw_picture(picture("refuel_scale"), {at.x + 14, at.y + 7, 157, 12}, kNeutral, o);
-        char b[32];
-        std::snprintf(b, sizeof b, "%d/%d", int(s.refuel_fuel + 0.5f), int(s.refuel_tank + 0.5f));
-        draw_text(font("hn_20R"), at.x + 14 + 227, at.y + 18, kEndsAtPen, kRefuelTint, o, b);
-    }
+    draw_refuel(s);
     // The status line (member 0x228C): over the driver's panel at (320, 348), over the chase views'
     // at (320, 430); `hn_20R`.
     std::optional<EdgeScope> bottom; // (the upper half's line stays by the middle)
@@ -927,6 +1583,28 @@ void RaceHud::Impl::draw_top(const HudState& s) {
     }
     const float sx = s.split == 2 ? 203.0f - race::anchor_push(game_area::side()) : 320.0f;
     const float sy = s.split == 1 ? 430.0f - 240 : s.split == 2 ? 380.0f : s.driver_view ? 348.0f : 430.0f;
+    draw_status(s, sx, sy);
+}
+
+void RaceHud::Impl::draw_refuel(const HudState& s) {
+    const float o = s.opacity;
+    // The refuel bar (RaceRefuelMeter::vf6 0x3A59D8): a 256 x 26 plate at (320, 58), both ways centered, the bar from x + 15 by the
+    // share of 155 in the meters' blue, the scale 157 x 12 over it at (x + 14, y + 7), "fuel/tank" ending at x + 241.
+    if (s.refuel && s.refuel_tank > 0) {
+        const DisplayRect at{320 - 128, 58 - 13, 256, 26};
+        draw_picture(picture("refuel_bg"), at, kNeutral, o);
+        const float share = std::clamp(s.refuel_fuel / s.refuel_tank, 0.0f, 1.0f);
+        if (share > 0) draw_picture(picture("refuel_bar"), {at.x + 15, at.y, 155 * share, 26}, kRefuelTint, o, 1, true);
+        draw_picture(picture("refuel_scale"), {at.x + 14, at.y + 7, 157, 12}, kNeutral, o);
+        char b[32];
+        std::snprintf(b, sizeof b, "%d/%d", int(s.refuel_fuel + 0.5f), int(s.refuel_tank + 0.5f));
+        draw_text(font("hn_20R"), at.x + 14 + 227, at.y + 18, kEndsAtPen, kRefuelTint, o, b);
+    }
+}
+
+// The status line's words or the wrong-way sign, about (sx, sy).
+void RaceHud::Impl::draw_status(const HudState& s, float sx, float sy) {
+    const float o = s.opacity;
     const int h = s.half & 1;
     const float dt = since(s.time, wrong_way_time[h]);
     race::Blinker& wb = wrong_way_blinkers[h];
@@ -970,11 +1648,12 @@ void RaceHud::Impl::draw_words(const HudState& s) {
 }
 
 // The course map with the cars on it; it neither turns nor scrolls.
-void RaceHud::Impl::draw_map(const HudState& s) {
+void RaceHud::Impl::draw_map(const HudState& s, const DisplayRect* box) {
     const DisplayPlace* p = cur->find(element::kMap);
-    if (!p || !map_texture || !s.show_map) return;
-    const float k = s.split ? 0.75f : 1.0f; // (0x39B714: the two-player halves')
-    const DisplayRect at = race::place_rect(*p, float(map.image.width) * k, float(map.image.height) * k, true);
+    if ((!p && !box) || !map_texture || !s.show_map || map.image.width <= 0 || map.image.height <= 0) return;
+    const float mw = float(map.image.width), mh = float(map.image.height);
+    const float k = box ? std::min(box->w / mw, box->h / mh) : s.split ? 0.75f : 1.0f; // (0x39B714: the two-player halves')
+    const DisplayRect at = box ? DisplayRect{box->x + (box->w - mw * k) / 2, box->y + (box->h - mh * k) / 2, mw * k, mh * k} : race::place_rect(*p, mw * k, mh * k, true);
     auto marker = [&](const Picture& pic, const HudState::Dot& d, u32 tint, float opacity) {
         float mx, my;
         map.map(d.x, d.z, mx, my);
@@ -1283,12 +1962,11 @@ void RaceHud::Impl::draw_shift_lamp(const HudState& s, bool driver) {
 }
 
 // The driver's views' odometer, six digits: the car's (race::odometer_figure); without one, the miles or kilometers of this race.
-void RaceHud::Impl::draw_odometer(const HudState& s) {
-    const int C = 320, B = 452;
+void RaceHud::Impl::draw_odometer(const HudState& s, float x, float y) {
     char buf[16];
     const int whole = s.odometer_m ? race::odometer_figure(*s.odometer_m, mph) : int(s.trip_m / (mph ? 1609.344f : 1000.0f));
     std::snprintf(buf, sizeof buf, "%06d", std::clamp(whole, 0, 999999));
-    draw_text(font("GT4meter", 60, 1), float(C - 103), float(B - 45), kCentered, kMeterBlue, s.opacity, buf);
+    draw_text(font("GT4meter", 60, 1), x, y, kCentered, kMeterBlue, s.opacity, buf);
 }
 
 // A round meter: the red zone behind the face (from `red_from` in the value's units; past the
@@ -1574,8 +2252,16 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
     // The map, the place, the laps and the times by the options' parts; a replay's display draws them too (its list 0x39F878
     // by the display's parts +0x58: the options' word when the replay's display is on, RaceDisplay::vf56 0x3A2040), without
     // the REPLAY sign (its message is set up hidden, 0x39B6D4: ✔ the original's replay in Display shows none).
-    impl_->draw_map(s);
-    impl_->draw_top(s);
+    const bool gt7 = s.gt7 && !s.bspec && !s.license && !s.replay; // (ours; the halves of two players are drawn above)
+    const bool mod = s.mod && !impl_->mod_id.empty() && !s.bspec && !s.license && !s.replay; // (a mod's HUD: the whole of it here)
+    if (mod) {
+        impl_->draw_mod(s);
+    } else if (gt7) {
+        impl_->draw_gt7_top(s);
+    } else {
+        impl_->draw_map(s);
+        impl_->draw_top(s);
+    }
     draw_plate();
     edge.reset(), edge.emplace(1);
     draw_car_name(s.show_meter);
@@ -1586,7 +2272,10 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
     if (!s.tooltip.empty() && !s.replay) impl_->draw_tooltip(s.tooltip, s.opacity);
     if (!s.show_meter) return;
     if (s.steering && !s.split) impl_->draw_steering(s);
+    if (mod) return;
     if (s.hybrid) impl_->draw_hybrid_panel(s);
+    else if (gt7 && s.driver_view) impl_->draw_gt7_driver(s);
+    else if (gt7) impl_->draw_gt7_chase(s);
     else if (s.driver_view) impl_->draw_driver_panel(s);
     else impl_->draw_chase_panel(s);
 }

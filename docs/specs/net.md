@@ -309,6 +309,13 @@ moment during the race is eased in (the race at most 5 % fast or slow).
 `GT4R_NET_DEBUG=1` logs where every car is by the race's clock, twice a second: the logs of two
 machines compare.
 
+### The replay
+
+Each machine keeps the race as it showed it, sends nothing for it and waits for nothing
+(`race/shown_race.*`, docs/formats/race_flow.md "Saved replays"). It is given to the lobby as the race is left. Watched from
+there it is a screen over the lobby, which goes on under it (`RaceStart::below`): when a race loads for us the lobby leaves
+it waiting (`Lobby::race_waiting`), closes the replay, and takes the race on its next frame.
+
 ### Tests
 
 `tests/net_machines.h` (machines in one process, states with delay, jitter and loss):
@@ -443,11 +450,16 @@ must update ("The host has version 0.2.0 (you have 0.1.0): update to join."; tes
 relay server that asks for a newer version is answered on the page by a text of ours with no other name and no download;
 the relay's own update notices are not used.
 
-Every Spec II disc (v1.10, and v1.10 with the PSP cars patch) has the one id `gt4-specii`: their 742 cars that are alike
-build alike (compared by digest). The patch adds 33 cars and changes two (`hsr2_concept_89`, `slr_mclaren_03`); these 35
-(`net/psp_cars.*`) race only while every player of the lobby has the patch. A player's record says which disc it is
-(`u8 'S'`, u8 1 plain or 2 patched, right after the car); with both in the lobby, the car pages leave the 35 out, a car already
-chosen is named with the reason, and the race does not start. The same holds for the host's CPU cars.
+Every Spec II disc has the one id `gt4-specii`: v1.10, and v1.10 with the PSP cars patch, the NTSC-J intro and combined music
+patch (its cars are all v1.10's), LM Restoration V2.4, or two or all three of these together. The cars that are alike build alike (compared by digest).
+The PSP cars patch adds 33 cars and changes two (`hsr2_concept_89`, `slr_mclaren_03`); LM Restoration adds none and changes 13,
+those two the same way. A car races only when every player's disc has the same make of it (`net/psp_cars.*`, `car_version`):
+the PSP patch's 33 while every player has that patch, LM Restoration's other 11 while every player has it or nobody has, the two
+while nobody has a disc without either patch, or everybody has. A player's record says which disc it is (`u8 'S'`, u8 1 plain
+or with the music patch, 2 PSP cars, 3 LM Restoration, 4 PSP cars and LM Restoration, right after the car; an older version reads 3 and 4 as no Spec II disc and
+goes by the car's digest alone); the car pages leave out the cars that may not race, a car already chosen is named with the
+reason, and the race does not start. The same holds for the host's CPU cars. ❓ A changed car does not cross to another disc:
+every machine builds it, its parts and its tuning from its own database, which the other disc's car is not in.
 
 ### The car
 
@@ -477,6 +489,26 @@ installed as `mods/dl-<the hash's first 12 digits>/` with the pictures (the bodi
 and the database read again; the car is then checked as any other (its digest the owner's). Until then the panel says
 its files are on their way, or why they were refused.
 
+### Mod courses
+
+`net/mod_course_id.*`, `net/mod_course_package.*`, `app/online_mod_courses.cpp`. The host's record ends with `u8 'M'`, 32 bytes,
+str its name (48 bytes at most), u32 the size of its files, u8 1 and 32 bytes, or u8 0. The first digest is the SHA-256 of the
+course file, the drivers' file, the course's database row and its weather, as this machine reads them (a recipe's files as built
+from its disc); the second is its package's, when it can be sent. A guest's record ends with the digest of its own course of the
+host's label (no name, 0, 0), or without the tag when it has none (or a version before the tag). While the digests differ
+`course_problem` names the player and why, and `waiting_for` keeps the race from starting. A course of the disc has no digest.
+
+The package is the mod's own files for the course, never what a recipe takes from the disc: the INI, the course and drivers' files,
+the files the recipe names and the pictures; `GT4CRS1\0`, u32 the size unpacked, a zstd frame of str the label, u8 the count and
+each file's str path, u32 size and bytes. Files of 32 MB or more together are not sent (the size counted unpacked), nor a
+recipe that takes parts of a mod's course. A guest without the course, or with an earlier copy from a lobby, asks the host for it
+(the shared session's package transfer; the mod server has none), checks it (`validate_course_package`: the label, only files the
+INI names, the course made with this disc and read as a race reads it, PNG pictures of at most 2048 a side), installs it as
+`mods/dl-<the hash's first 12 digits>/` and compares the digest again. A player's own other version is left alone and named.
+
+A spectator's card carries the host's digest after the cars (`WatchCard::course_digest`); a spectator without that very course
+is told so, and is not sent it.
+
 ### Finding a lobby
 
 `net/discovery.*`: the host of a lobby on the local network answers on the first free UDP port of 47640 .. 47643; a guest's
@@ -491,7 +523,7 @@ IPv6 socket is refused and the next one tried).
 ### The relay server
 
 The shared engine's (`Session::host_via`, `join_code`, its `docs/dev/ONLINE.md` "Server"), named in `config.ini` `[online]
-server`. For SpecII Revisited the default is `gtmods.site` (`online_server`), so a new copy creates and joins sessions
+server`. For GT4 R-Spec the default is `gtmods.site` (`online_server`), so a new copy creates and joins sessions
 without asking. Existing configs that still contain the shared engine's former default, `gt3r.gameversions.com`, are
 migrated to `gtmods.site`; a player's custom relay is kept. The lobby's first page and Settings can change it to a name
 typed or to none (an empty value), and with none the first thing that needs one asks, offering `gtmods.site` or a name
@@ -503,7 +535,8 @@ The Online Battle start page puts **Browse internet lobbies** directly between *
 code**. Choosing it scans the SpecII public directory on `gtmods.site` (UDP 47632), lists active sessions for the same
 disc, and lets the player join a selected lobby through the relay and code it advertises. Hosts publish their name, track,
 player count, and whether a race is underway. The list can be refreshed and paged; LAN discoveries remain on the start
-page. The lobby directory and the relay are separate services (UDP 47632 and 47631 respectively).
+page. The lobby directory and the relay are separate services (UDP 47632 and 47631 respectively). A listed race whose host lets
+people watch is watched instead of joined: `docs/specs/spectate.md`.
 
 ### Versions and updates
 
@@ -530,10 +563,10 @@ game** it announces:
   check counts them as their x.y.z, and older than that release: the notice shows once the relay's latest is x.y.z or
   newer. Nightly builds are the next patch version ([BUILDING.md](../BUILDING.md) "Nightly builds"), so the relay's latest,
   always a release, tells their players when that release is out and never tells a release's players about a nightly.
-- **The dialog**, drawn by the app over any screen, as the engine's: *Update available* ("GT4 SpecII Revisited x.y.z is
-  available. You have a.b.c.") or *Update required to play online* ("Online play needs GT4 SpecII Revisited x.y.z or newer. You
-  have a.b.c. Offline play is not affected."); *Download update* (this platform's package: `gt4r-specii-windows-x64.zip`,
-  `gt4r-specii-linux-x86_64.tar.gz` or `gt4r-specii-android.apk` in place of the page's `{asset}`), *Later*, *Release notes*. At
+- **The dialog**, drawn by the app over any screen, as the engine's: *Update available* ("GT4 R-Spec x.y.z is
+  available. You have a.b.c.") or *Update required to play online* ("Online play needs GT4 R-Spec x.y.z or newer. You
+  have a.b.c. Offline play is not affected."); *Download update* (this platform's package: `gt4-r-spec-windows-x64.zip`,
+  `gt4-r-spec-linux-x86_64.tar.gz` or `gt4-r-spec-android.apk` in place of the page's `{asset}`), *Later*, *Release notes*. At
   startup it shows once per release over the home screen or the game's title (Arcade's `TopRoot`); Later remembers the
   release.
 - **Enforcement**: every request of our online session to the relay carries the same game tag (`net::name_the_game`: the

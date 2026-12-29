@@ -1,6 +1,6 @@
 # Modding
 
-GT4 SpecII Revisited reads every file through a layered file system: **the enabled mods, highest priority first, then the
+GT4 R-Spec reads every file through a layered file system: **the enabled mods, highest priority first, then the
 disc**. A mod can replace a file of the disc or add new ones without touching the disc image. On top of plain file
 replacement, the game reads text files for new cars, makers, wheels, courses and events.
 
@@ -12,9 +12,13 @@ different is how *this* game reads it.
 | Kind of mod | Folder in the mod | Section |
 |---|---|---|
 | Replaced or added disc files | `files/` | [Replacing disc files](#replacing-disc-files) |
+| One mod car's own sounds: engine, exhaust, turbo, blow-off, gear whine, backfire | `cars/` | [`[sounds]`](#sounds-a-cars-own-sounds) |
+| Car sounds, turbo and other race effects for the game's cars | `files/sound/` | [Sound packs](#sound-packs) |
 | Texture packs | `textures/` | [Texture packs](#texture-packs) |
+| Race displays (HUDs) | `huds/` | [Mod HUDs](#mod-huds) |
 | PCSX2 texture packs | `replacements/` | [PCSX2 texture packs](#pcsx2-texture-packs) |
 | New cars | `cars/` | [Mod cars](#mod-cars) |
+| The parts a mod car comes with, and the parts its owner can buy | `cars/` | [`[parts]`](#parts-the-parts-a-car-comes-with-and-can-buy) |
 | Liveries and paint colors | `liveries/` | [Liveries](#liveries) |
 | New makers and dealers | `makers/` | [Mod makers](#mod-makers) |
 | New wheels at GT Auto | `wheels/` | [Mod wheels](#mod-wheels) |
@@ -31,7 +35,7 @@ Mods are folders in `mods/` in the game's data folder. **Settings → Mods** lis
 
 - **Install a mod** takes a `.zip` (dropping a `.zip` on the game's window does the same). A `.zip` can hold one mod or
   several. A mod is a folder with a `mod.ini`. A `.zip` without one is still a mod when its top level (or its only top
-  folder) has `files/`, `cars/`, `makers/`, `events/`, `wheels/`, `courses/`, `textures/` or `replacements/`.
+  folder) has `files/`, `cars/`, `makers/`, `events/`, `wheels/`, `courses/`, `huds/`, `textures/` or `replacements/`.
 - A mod already installed under the same name is replaced after asking.
 - Each mod is turned on or off **for each disc**. Where two mods change the same file, the one higher in the list wins:
   **Move up** and **Move down** write its `priority`.
@@ -106,6 +110,77 @@ pictures, a texture pack (below) is far easier: plain PNGs at any size, no PS2 f
 
 ---
 
+## Sound packs
+
+A car's engine and exhaust are two banks of short loops, each recorded at steady revs. The game speeds the loops up and
+down with the revs and crossfades between neighbours ([formats/sound.md](formats/sound.md) "A car's sounds").
+`tools/soundpack.py` makes the banks from WAV files. It needs Python 3.9 or newer and ffmpeg.
+
+| Sound | File in `files/` | Changes |
+|---|---|---|
+| Engine | `sound/engine/<number>` | the cars with that number |
+| Exhaust | `sound/normal0..3/<number>` and `sound/turbo0..3/<number>` | the cars with that number |
+| Turbo spool, gearbox whine, backfires | `sound/gt4race2.ins`, programs 11, 12, 0 and 5 | every car |
+| Blow-off, nitrous | `sound/gt4race.ins`, programs 1 and 33 | every car |
+
+Always use `sound/`, on Spec II too: the disc keeps these files in `carsound/` and `sound_gt/`, but the game asks for
+them in `sound/`.
+
+**GT4 R-Spec gives each mod car its own sounds, not only its engine and exhaust.** With [`[sounds]`](#sounds-a-cars-own-sounds)
+in its car file, a mod car also has its own turbo whistle, blow-off valve, gear whine and backfire. The files are inside
+the car's mod, and no other car changes.
+
+| | Engine and exhaust | Turbo whistle, blow-off, gear whine, backfire |
+|---|---|---|
+| **GT4 R-Spec** (1.2.0 and later) | per car | per car |
+| **GT4 SpecII Revisited** (the game's old name, up to 1.1.1) | per car, with a `sound_id` of its own | one set for every car |
+
+Nitrous and the race's other effects are still shared by every car. The rest of this section is about the game's own
+numbered banks and shared effects.
+
+**A numbered sound.** Put the loops in two folders, each file's name ending in its revs (`exhaust_03000.wav`):
+
+```text
+my_sound/
+  engine/    engine_00900.wav   engine_02000.wav   ...
+  exhaust/   exhaust_00900.wav  exhaust_02000.wav  ...
+```
+```bash
+python3 tools/soundpack.py build my_sound mods/my_mod --id 61234 --fade 40
+```
+
+`--fade` blends each loop's end into its start (milliseconds); leave it out for loops that repeat cleanly. Then name the
+number in the car's file:
+
+```ini
+[powertrain]
+sound_id = 61234
+```
+
+- A number the disc lacks touches no other car (the highest on the Spec II 1.10 disc is 60185). With a number of the disc, every
+  car that has it changes.
+- The exhaust's folder follows the turbo kit and the muffler fitted, so `build` fills all eight.
+- `gt4tool sound <disc> car <label>` names a disc car's banks. `soundpack.py info`, `unpack` and `preview` show a bank, write its
+  loops as WAV files and render it swept through its revs.
+- `soundpack.py fsb` writes the sounds of an Xbox 360 Forza `.fsb` file (Motorsport 2 to 4, Horizon 1 and 2) as WAV files.
+
+**The shared effects.** `effect` replaces one program of a bank taken from the disc. A loop stays a loop, and a sound
+played once stays one:
+
+```bash
+gt4tool extract game.iso sound/gt4race2.ins work
+```
+```bash
+python3 tools/soundpack.py effect work/sound/gt4race2.ins 11 spool.wav mods/my_mod/files/sound/gt4race2.ins
+```
+
+To change two sounds of one bank, give the first result as the second one's input. On Spec II your own car's spool and
+blow-off are heard from the in-car views only: the disc's mix has them at 0 in the chase view.
+
+Only publish recordings you have the right to share.
+
+---
+
 ## Texture packs
 
 A texture pack's pictures go in `textures/`. Each is a PNG (any size up to 4096 a side) named by the texture it
@@ -175,6 +250,9 @@ power_ps = 280
 
 Find donor labels with `gt4tool db <disc> cars`, or `gt4tool cardb <disc> list`.
 
+To choose the parts the car is sold with and what the tune shop sells for it, add a
+[`[parts]`](#parts-the-parts-a-car-comes-with-and-can-buy) section.
+
 ### [car]
 
 | Key | Values | What it does |
@@ -206,7 +284,7 @@ scale the springs and brakes for the new weight.
 | `curve` | your own curve: `rpm:Nm` pairs, up to 24 (`1000:200 4000:260 7000:240`) |
 | `max_rpm`, `idle_rpm` | the rev limit and idle |
 | `output_pct` | the engine's output factor |
-| `sound_id` | another engine sound of the disc |
+| `sound_id` | another engine sound: a number of the disc, or a new one a mod brings ([Sound packs](#sound-packs)) |
 | `layout`, `aspiration`, `displacement` | the spec texts the menus show |
 
 `type = electric` is refused (see [What is not supported yet](#what-is-not-supported-yet)). The electric-only keys
@@ -227,6 +305,117 @@ reverse = 3.4
 front = 225/40R18       ; rear = ..., or size = ... for both; width and aspect in steps of 5
 grip_pct = 105          ; the grip of its tires as sold
 ```
+
+### [parts]: the parts a car comes with and can buy
+
+Without this section a car has its donor's parts, as sold and in the tune shop. With it you say exactly what it gets:
+
+```ini
+[parts]
+stock = muf_racing, tbk_2, tir_s2      ; fitted when the car is bought; every other kind of part stays the donor's
+shop = muf_*, tbk_*, bkt_racing, tir_* ; what the tune shop sells, and nothing else
+donor = supra_rz_97                    ; optional: a disc car whose parts are used where the donor has none
+
+[parts.prices]
+tbk_3 = 12500                          ; credits, optional
+```
+
+| Key | What it does |
+|---|---|
+| `stock` | the parts on the car as sold. The owner has them from the start |
+| `shop` | the whole list the tune shop sells. `all`: the donor's (as when left out), `none`: nothing. `all, tbk_5` adds to the donor's |
+| `not_sold` | parts taken out of that list |
+| `donor` | where a part named above comes from when the car's own donor has none |
+| `[parts.prices]` | a part's own price: up to 65535 (`nat_*` and `tbk_*` up to 99999999) |
+
+Some common cases, each a whole `[parts]` section:
+
+```ini
+; A finished race car: sold with these parts, and the tune shop has none to sell for it
+[parts]
+stock = muf_racing, bkt_racing, sus_racing, tir_r3
+shop = none
+donor = rx8_03          ; brings the parts the car's own donor lacks
+```
+
+```ini
+; Everything the donor can buy, plus the NA tunes, turbo kits and supercharger that it or the RX-8 has
+[parts]
+shop = all, nat_*, tbk_*, spc_on
+donor = rx8_03
+```
+
+```ini
+; Everything the donor can buy, except turbo kits and the supercharger
+[parts]
+not_sold = tbk_*, spc_on
+```
+
+`gt4tool modcar <disc> <mod folder>` lists what the car comes with and what the shop sells, so you can check the section
+without starting the game.
+
+The names to use, by the tune shop's pages:
+
+| Shop page | Parts |
+|---|---|
+| Exhaust | `muf_sports` `muf_semi_racing` `muf_racing` |
+| Brakes | `bkt_racing` `bbl_on` (brake balance controller) |
+| Engine | `nat_1` `nat_2` `nat_3` (NA tune) `ptp_on` (port polish) `egb_on` (balancing) `dsp_on` (displacement) `cpu_on` (computer) `nos_on` (nitrous) |
+| Drivetrain | `tms_close` `tms_super_close` `tms_variable` `clt_high` `clt_twin` `clt_triple` `fly_light` `fly_cr_mo` `fly_light_cr_mo` `lsd_1` `lsd_15` `lsd_2` `lsd_variable` `lsd_ayc` `prp_on` (carbon propeller shaft) |
+| Turbo | `tbk_1` .. `tbk_5` `icl_sports` `icl_racing_big` `spc_on` (supercharger, Spec II) |
+| Suspension | `sus_sports` `sus_semi_racing` `sus_racing` `sus_original` |
+| Tires | `tir_n1` .. `tir_n3` `tir_s1` .. `tir_s3` `tir_r1` .. `tir_r5` `tir_dirt` `tir_snow` (front and rear together) |
+| Other | `wtr_1` `wtr_2` `wtr_3` (weight reduction) `vcd_on` (variable center differential) `rig_on` (body stiffness) |
+
+`sms_on` and `tcs_on` (the driving aids) can be named too. In `shop` and `not_sold`, `muf_*` means every muffler and
+`tir_s*` the numbered ones, `tir_s1` to `tir_s3`; in `stock`,
+`muf_stock` means the standard one, or none.
+
+- A maker's own tune shop never lists `tbk_5` and `sus_original`: Spec II sells those at the tuners' shops only.
+- The standard parts are always the car's: they cost nothing and are not listed. Standard tires are parts like any other,
+  so `shop` must name them to sell them.
+- `stock` may name an NA tune, a turbo kit and a supercharger together (`stock = nat_2, tbk_3, spc_on`): the car comes with all
+  of them and their power gains multiply. Naming only some of them takes the donor's other kits off; a turbo the donor has from the factory stays.
+- The tune shop fits them together too: an owner who buys one keeps the others. The car's settings page takes each off.
+- With a `wtr_2` in `stock`, `wtr_1` is done already and is not sold.
+- `[drivetrain]`, `[raw.GEAR]` and the like write the standard part. If `stock` fits another gearbox, that one's own ratios are used.
+- Parts from `donor` keep that car's figures (springs and brakes are scaled with this car's weight), so choose a car of a
+  similar size. Tires are never taken from another car.
+- A name the game does not know, or a part neither donor has, is passed over with a warning in the log and in `gt4tool modcar`.
+- The save editor, the Car database, races and online use the same list. Online, a car with a part its file does not allow is
+  refused. Cars already in a garage keep the parts they have.
+- Not possible yet: your own figures for one stage of a part (except with `[raw.<TABLE>.<n>]`), a price for `rig_on`, and taking
+  the shop's services (oil change, rigidity refresh) away. The dealer's power and weight figures are the engine's and the body's,
+  without the parts in `stock`.
+
+### [sounds]: a car's own sounds
+
+**Needs GT4 R-Spec 1.2.0 or later.** Older versions ignore this section and play the car's usual sounds.
+
+Files in the car's own mod, so they are in its zip and change no other car. Each key is optional; one left out keeps the
+usual sound. In a car pack each car names its own files, and cars may share one.
+
+```ini
+[sounds]
+engine = sounds/engine.engn          ; banks of loops by revs (below)
+exhaust = sounds/exhaust.engn
+exhaust_3 = sounds/exhaust_race.engn ; optional: with the sports (_1), semi-racing (_2) or racing (_3) muffler fitted
+turbo = sounds/whistle.wav           ; the turbo's whistle, a loop
+blow_off = sounds/bov.wav            ; the blow-off valve, played once
+gear_whine = sounds/straight_cut.wav ; the gears' whine, a loop
+backfire = sounds/pop.wav            ; the exhaust's pop (backfire), played once
+backfire_2 = sounds/pop2.wav         ; optional: a second pop; each time the game plays one of the two by chance
+```
+
+- `turbo`, `blow_off`, `gear_whine` and `backfire` are WAV, FLAC, Ogg or MP3 files of up to 20 seconds and 8 MB. The game changes the
+  whistle's and the whine's pitch with the turbo and the speed; record or cut them so that the end runs into the start.
+- `engine` and `exhaust` are banks made from WAV loops, each file named by its revs ([Sound packs](#sound-packs)):
+  `python3 tools/soundpack.py bank my_sound/exhaust mods/my_mod/sounds/exhaust.engn --fade 40`
+- The whistle and the valve need a turbo: the donor's, or one in `[parts] stock`. `gear_whine` makes any gearbox whine.
+- The pop is heard when the exhaust spits a flame. How often that happens is the game's own rule (more power and a
+  turbo make it likelier, a weak car never does it); `backfire` changes the sound only.
+- On Spec II your own car's whistle and valve are heard from the in-car views only: the disc's mix has them at 0 in the chase view.
+- `[sounds]` wins over `[powertrain] sound_id`. A file that is missing or cannot be read gives a warning and the usual sound.
 
 ### [dealer]
 
@@ -417,6 +606,30 @@ and their glow on the road. Only a body of your own reads it; a borrowed body ke
 
 This needs a build made after 1.0.0-rc2.
 
+#### Exhaust smoke
+
+```ini
+[exhaust_smoke]
+color = black   ; black (sooty), gray, white, #RRGGBB, or three numbers of 0 to 1
+amount = 1.0    ; how thick: 0 to 4
+idle = 0.08     ; the share of it off the throttle: 0 (none) to 1 (always smoking)
+size = 1.0      ; how big the puffs grow: 0.25 to 3
+rpm = 1400:0 1500:25 3000:80 3400:100   ; optional: how much smoke at which revs, rpm:percent
+```
+
+With this section the car smokes from its exhaust ends, a diesel's black smoke for one: thickest when the throttle opens
+and at low revs under load, thinner at high revs, a haze at idle.
+
+`rpm` replaces that rule with your own: up to 24 points, straight lines between them. Below the first point the smoke keeps
+the first point's percent, above the last the last's, so start with a point of 0 for no smoke at low revs (above: none up to
+1,400 rpm, 25% at 1,500, 80% at 3,000, all of it from 3,400). The percent is of `amount` at full throttle; less throttle gives
+less, down to `idle`'s share of it with the throttle closed. Two points at the same rpm make a sudden step.
+
+Every key may be left out. The smoke comes from the
+`exhaust` ends above, or from the disc car's own with a borrowed body; a car without any has none. It is only a picture:
+it changes nothing of how the car drives. A value that cannot be read gives a warning and keeps its default. Older builds
+do not know the section: the car loads there without smoke.
+
 #### The driver
 
 ```ini
@@ -430,6 +643,11 @@ driver is drawn as before. This needs a build made after 1.0.0-rc2.
 
 `driver = left` or `driver = right` seats the figure on that side of a body of your own (`[car] driver_side`, GT3 Revisited's
 key, does the same); the body car's side without it. This needs a build made after 1.1.1.
+
+`driver = center` (or `[car] driver_side = center`; `centre` too) seats the figure in the middle, for a single-seater made
+from a car with its driver on a side. The seat, steering wheel, pedals and gear lever move together, and a co-driver is left
+out. This needs a build made after 1.2.0-rc1: an older one leaves a car with `driver_side = center` out of the game, and
+`driver = center` changes nothing there. A car whose donor is a single-seater needs neither line.
 
 #### Wings and moving parts
 
@@ -453,7 +671,7 @@ same with braking. This moves the model only: it does not change downforce.
 
 ### Keys this game ignores
 
-`[arcade]`, `[sound]` and `[reference]` are accepted and ignored: they are GT3 Revisited's or
+`[arcade]`, `[sound]` (not `[sounds]`) and `[reference]` are accepted and ignored: they are GT3 Revisited's or
 the checking tool's. `[dealer] picture_paint` is accepted and ignored too.
 
 ### Checking a car
@@ -463,7 +681,7 @@ gt4tool modcar game.iso mods/my_mod
 ```
 
 It loads the mod's cars as the game does and prints each car's weight, power, gears and tires as the race builds them,
-next to its donor's, with any error. Add `disc:<label>` arguments to compare disc cars too. `gt4tool cardb <disc> <label>
+next to its donor's, the parts it comes with and the tune shop sells, and whether its sounds play, with any error. Add `disc:<label>` arguments to compare disc cars too. `gt4tool cardb <disc> <label>
 [specs | curve | parts | events]` prints a car's database rows.
 
 ### Exporting a disc car
@@ -623,9 +841,49 @@ layout layer.
 
 ### Where mod courses show up
 
-The Quick race lists them after the disc's courses, in Arcade's Single Race and in a custom race. A label the disc
-already has is left out. The disc's own menus, Gran Turismo mode and mod events do not offer them, and they are not
-offered online.
+| Place | How |
+|---|---|
+| Arcade's course pages | at the end of the page of its `category` |
+| Gran Turismo mode's course halls | the same: free run, practice, race event and photo drive, as for the disc's courses |
+| Quick race, Event creator | after the disc's courses |
+| Mod events | `course = <label>` |
+| Online lobbies | after the disc's courses, for the host to choose ([Online](#online)) |
+
+```ini
+[course]
+category = circuit     ; circuit, city, road or dirt: its page in Arcade and its hall in GT Mode
+description = A short ring through the woods.   ; GT Mode's course page
+height = 24            ; metres between its lowest and highest point (else measured on the road)
+short_name = My Ring   ; under its small picture in Arcade, about 14 letters (else the name, cut short)
+```
+
+Without `category` it goes where its `base` is, else with the dirt and snow courses if its surface is one, else with the
+original courses. A course needs `cars` of 2 or more for Arcade and online. A label the disc already has is left out.
+**A reverse course** is a second course named `r_<label>`: Arcade and GT Mode then ask for the direction, as for the disc's.
+Mod courses do not count toward the game's completion.
+
+### A course's pictures
+
+```ini
+[pictures]             ; PNG files of the mod
+photo = pictures/ring.png        ; 640 x 448 or larger, the same shape
+logo = pictures/ring-logo.png    ; its name as a logo, see-through behind; shown 170 x 60 at most
+map = pictures/ring-map.png      ; square, see-through behind
+thumb = pictures/ring-small.png  ; 88 x 44, for lists
+```
+
+They show wherever the disc's do: Arcade, GT Mode, the replay's logo, the Quick race and the online lobby. Each is
+optional. Without one the game makes it:
+
+| Missing | Shown instead |
+|---|---|
+| `photo` | the photo and movie of its `base`; without a base, its map on a plain ground |
+| `logo` | the course's name in the game's font |
+| `map` | the course file's own map |
+| `thumb` | the middle of the photo |
+
+A reverse course uses the forward one's pictures. Add a `thumb` when the photo is large: lists then open faster. A picture that
+cannot be read is named in the log, and the made one is shown.
 
 ---
 
@@ -696,15 +954,132 @@ beside the save, in `<save>.modevents`.
 
 ---
 
+## Mod HUDs
+
+*(New after version 1.2.0, which cannot show them.)*
+
+A mod can bring a race display of its own: its layout, its pictures, its colors. Each one is an entry of
+**Settings > Display > Race display**, beside *Original* and *Gran Turismo 7 style*, so a player chooses it; installing the mod
+changes nothing by itself. It is drawn in the races the player drives alone on the screen, single player and online. License
+tests, B-spec, replays and two players on one screen keep the original display. If the mod is switched off or removed, the
+original is back.
+
+A HUD is a text file. Nothing of it runs as a program: it says what goes where, and the game draws it. No disc files are needed.
+
+```
+my-hud/
+  mod.ini
+  huds/
+    my-hud/
+      hud.ini        <- the layout
+      dial.png       <- its pictures, beside it
+```
+
+`huds/my-hud.ini` works too, its pictures then in `huds/`. A mod can hold several. **Start from the example,
+[docs/examples/club-racer-hud](examples/club-racer-hud):** copy the folder into the mods folder, choose *Club Racer* and change
+`hud.ini`. After a change, open the Mods page once: the mods are read again. The mod's own page there lists what could not be read,
+part by part; so does the log.
+
+### The screen
+
+The screen is 640 units across and 480 down, 0,0 its top left corner, whatever the real resolution. On a wide screen the picture
+goes on past 0 and 640; `side = left` or `side = right` moves a part out to that side, and in the lower half keeps it clear of a
+phone's touch controls. Parts are drawn in the file's order, the later ones over the earlier.
+
+### The file
+
+`[hud]` has `name`, `author` and `description`. Every other section is a part: its kind, then a name of your choice
+(`[text speed]`, `[box behind the speed]`). Two parts need two names. A comment starts with `;`.
+
+| Part | What it draws | Needs | Can have |
+|---|---|---|---|
+| `[box ...]` | a plain rectangle | `w`, `h` | |
+| `[picture ...]` | a PNG | `picture` | `w`, `h` (else its size in pixels); `color` tints it |
+| `[text ...]` | a line of words | `text` | `font`, `size`, `align` (`left`, `center`, `right`), `w` (squeezed to fit), `shadow` (pixels) |
+| `[bar ...]` | a bar that fills | `value`, `w`, `h` | `min`, `max`, `toward` (`right`, `left`, `up`, `down`), `color_to`, `segments`, `gap`, `back`, `red_from`, `red`, `picture` (shown as far as it is filled) |
+| `[needle ...]` | a needle | `value` | `min`, `max`, `from`, `to`, `length`, `tail`, `width`; or `picture`, `w`, `h`, `pivot_x`, `pivot_y` |
+| `[arc ...]` | a ring that fills, or a whole one without `value` | | `value`, `min`, `max`, `from`, `to`, `radius`, `thickness`, `back`, `red_from`, `red` |
+| `[scale ...]` | a dial's marks and numbers | | `min`, `max`, `step`, `divide`, `from`, `to`, `radius`, `tick`, `inset` (the numbers', 0 none), `font`, `size`, `red_from`, `red` |
+| `[map ...]` | the course map with the cars | `w`, `h` | |
+| `[tires ...]` | the tire diagram, in races that wear tires | `w`, `h` | |
+| `[leaderboard ...]` | places, names and gaps to the leader | `w` | `rows`, `row_height`, `font`, `size`, `color` (a row), `text_color`, `own_color`, `own_text` |
+
+Every part can have:
+
+- `x`, `y`: its top left corner. A text's is the start (or the middle, or the end: `align`) of the line its letters stand on; a
+  needle's, an arc's and a scale's is the middle of the dial.
+- `y_under_mirror`: its `y` in the driver's views and with touch controls, where the mirror or the top buttons are in the way.
+- `color`: `#RRGGBB`, or `#RRGGBBAA` with how solid it is.
+- `side`: `left`, `middle` or `right`.
+- `when`: shown only while it holds. Several, with commas between them, must all hold: `when = has_fuel, fuel < 0.25, !driver`.
+  `!` is not; `<`, `<=`, `>`, `>=` and `=` compare values and numbers.
+- `blink = yes`: twice a second.
+- `option`: which of the game's own display options hides it: `position`, `lap`, `time`, `meter`, `map` or `none`. Left out, it
+  follows from what the part shows; give it to the boxes and pictures behind one.
+- `edge`: `top`, `middle` or `bottom`, for screens narrower than 4:3; else the upper half is tied to the top and the lower half to
+  the bottom.
+
+Angles (`from`, `to`) are degrees clockwise from straight up: -130 to 130 is a usual dial. A needle's picture points straight up;
+`pivot_x` and `pivot_y` are the point it turns about, from the picture's top left corner, and may lie outside it.
+
+Fonts are the disc's: `text`, `title` (large words), `times`, `digits`, `big_digits` (these two have little more than numbers) and
+`meter`. `size` is in percent.
+
+### Values
+
+For `value`, `min`, `max`, `step`, `red_from` and `when`. A number can stand in place of any.
+
+| Value | |
+|---|---|
+| `speed`, `speed_max` | in the player's unit; the end of the car's speedometer |
+| `rpm`, `red_line`, `rpm_max` | `rpm_max`: the end of the car's rev counter |
+| `revs` | 0 to 1, as the original's rev bar fills |
+| `gear`, `suggested_gear` | -1 reverse, 0 neutral; 0 when no other gear is suggested |
+| `throttle`, `brake`, `clutch` | 0 to 1 |
+| `steering`, `side_force` | -1 to 1; in g |
+| `boost`, `fuel`, `nitrous` | bar (0 to 2.4 on the original's gauge); 0 to 1; 0 to 1 |
+| `place`, `cars`, `lap`, `laps` | `laps` is 0 in a race without a number of laps |
+| `turbo`, `has_nitrous`, `has_fuel`, `has_tires`, `has_clutch` | yes or no: what the car and the race have |
+| `shift_lamp`, `asm`, `brake_sign`, `oil_sign` | yes or no: the lamps |
+| `driver`, `chase`, `touch`, `mph`, `online`, `long_race`, `leader` | yes or no: the view, touch controls on the screen, the unit, an online race, a race shown with its total time, first place |
+
+### Words
+
+In a text's `text`, in braces: `{speed}`, `{speed_unit}`, `{rpm}`, `{gear}` (R, N, 1 ...), `{suggested_gear}`, `{place}`, `{cars}`,
+`{lap}`, `{laps}`, `{lap_time}`, `{best_time}`, `{last_time}`, `{total_time}`, `{odometer}`, `{fuel}` (percent), `{boost}`,
+`{gap_leader}`, `{gap_ahead}`, `{gap_behind}` (seconds), `{name_ahead}`, `{name_behind}`. A text with a word that has nothing to say
+(no car ahead, a gap not known yet) is not drawn at all.
+
+### What the game always draws
+
+The countdown, FINISH, section times, penalties, the wrong-way sign and refueling are drawn over every HUD, so a race can always be
+followed.
+
+### Limits
+
+400 parts, a file of 256 KB, PNGs up to 2048 pixels a side and about 16 million pixels in all. HUDs are each player's own: online
+they are not sent or checked. In the settings file the choice is `race_display = mod:<mod folder>/<HUD's name>`.
+
+---
+
 ## Mods online
 
 - **Mod cars travel.** In an online lobby, a player who lacks another player's mod car, but has its donor, receives the
-  car's file and pictures. They are checked and installed as a mod of their own, `mods/dl-<number>/`. Anything the car
+  car's file, its pictures and its `[sounds]`. They are checked and installed as a mod of their own, `mods/dl-<number>/`. Anything the car
   file sets, such as `[model] exhaust` or `driver = no`, comes with it.
 - **Exported disc cars are never sent** (see [Exporting a disc car](#exporting-a-disc-car)).
 - **The host's car rules apply to mod cars too**: the power limit, garage cars, allowed tires and the Nitrous rule.
-- **Mod courses are not offered online.** The lobby's course list is the disc's.
-- `files/` mods and texture packs are each player's own: they are not sent or checked.
+- **Mod courses under 32 MB travel.** That is the size of the course's own files together: its `.ini`, course file, drivers'
+  file, the files its recipe names and its pictures. A player who lacks the course gets it in the lobby, before the race; it is
+  checked and installed as `mods/dl-<number>/`. Through the relay server a lobby carries about 32 KB a second, so a course of
+  10 MB can take a few minutes.
+- **A course of 32 MB or more must be installed beforehand** by everyone, and so must one whose recipe takes parts of another
+  mod's course. The lobby says who lacks it.
+- **Everyone races the same version.** The lobby compares the course file, the drivers' line, the surface and the weather, and
+  starts only when all are the same. Name and pictures may differ. Spectators must have the course installed.
+- `files/` mods, texture packs and HUDs are each player's own: they are not sent or checked. So a `sound_id` of
+  your own does not travel: a player without the mod hears no engine from that car. `[sounds]` files do; the banks must end in
+  `.engn`.
 
 ---
 
@@ -729,6 +1104,8 @@ All are `gt4tool <command> <disc> ...`. Run `gt4tool` alone for the full list.
 | `course-recipe <disc> <mod>/courses/<label>.ini <out>` | the course file and drivers' file a recipe makes |
 | `sweep <disc> courses [filter]` | race computer cars round courses to check them |
 
+`tools/soundpack.py` (Python 3.9 and ffmpeg, no disc) makes and unpacks car sounds: [Sound packs](#sound-packs).
+
 The in-game **Model viewer** and the Mods page's lists are the quickest way to look at a car or a course's status.
 
 ---
@@ -738,5 +1115,4 @@ The in-game **Model viewer** and the Mods page's lists are the quickest way to l
 - **Electric cars** (`[powertrain] type = electric`, makers with `type = electric`): refused. The game has no drive
   without an engine. One gear and a curve of your own come closest.
 - **Menu music recordings** (`files/music/*.flac`): not read.
-- **Mod courses online**, and mod courses in Gran Turismo mode or mod events.
 - **Gran Turismo 4 Prologue** takes no mod cars.

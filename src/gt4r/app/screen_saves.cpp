@@ -4,6 +4,7 @@
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/app/screen_saves.h"
 
 #include "base/file.h"
@@ -45,18 +46,28 @@ public:
         list(app);
     }
 
-    void update(App& app, double) override {
+    bool follows_aspect() const override { return NativePage::on(); }
+    bool holds_dynamic_resolution() const override { return NativePage::on(); }
+
+    void update(App& app, double dt) override {
         if (std::exchange(stale_, false)) list(app); // (back from the editor)
+        NativePage::ready(app);
         if (window_.waiting()) {
             std::string path, error;
-            if (!window_.take(path, error)) return;
+            if (!window_.take(path, error)) return still(app, dt);
             if (!path.empty()) take_file(app, path);
             else if (!error.empty()) say(error, true);
             return;
         }
+        if (question_.open()) {
+            question_.update(app, dt);
+            if (!go_) return still(app, dt);
+        }
         build(app);
         const int before = rows_.selected;
-        rows_.update(app);
+        bool back = false;
+        if (!go_ && NativePage::on()) back = native_.update(app, dt, look(), rows_).back;
+        else if (!go_) rows_.update(app);
         if (rows_.selected != before) sure_ = false;
         if (go_) {
             const std::function<void()> go = std::exchange(go_, {});
@@ -64,7 +75,7 @@ public:
             go();
             if (!closing_) list(app);
         }
-        if (app.menu().pressed(PadButton::Triangle)) {
+        if (NativePage::on() ? back : app.menu().pressed(PadButton::Triangle)) {
             sure_ = false;
             if (chosen_ >= 0) rows_.selected = first_game() + chosen_, chosen_ = -1;
             else app.pop();
@@ -73,6 +84,11 @@ public:
     }
 
     void render(App& app, Ui& ui) override {
+        if (NativePage::on()) {
+            native_.render(app, ui);
+            if (question_.open()) question_.render(ui);
+            return;
+        }
         // (Opened from the game's pages, the title's Save Game: Triangle on the list goes back to them.)
         page_header(app, ui, "SAVED GAMES", prologue_ ? "Gran Turismo 4 Prologue" : "Gran Turismo 4", chosen_ < 0 && hooks_.load ? "< Back to game" : "< Back");
         build(app);
@@ -89,6 +105,26 @@ public:
     }
 
 private:
+    // On the game's own page (app/rspec_face.h).
+    void still(App& app, double dt) {
+        if (!NativePage::on()) return;
+        build(app);
+        native_.update(app, dt, look(), rows_, false);
+    }
+    NativePage::Look look() const {
+        NativePage::Look l;
+        const bool one = chosen_ >= 0 && chosen_ < int(games_.size());
+        l.place = one ? "saves/one" : "saves", l.title = "Saved Games", l.side = prologue_ ? "Gran Turismo 4 Prologue" : "Gran Turismo 4";
+        l.back = !one && hooks_.load ? "Back to game" : "Back", l.window = "Your games";
+        if (one) {
+            const save::SavedGame& g = games_[size_t(chosen_)];
+            l.window = (g.name.empty() ? std::string("(no name)") : g.name) + "   " + date_text(g.when);
+        }
+        l.message = note_, l.bad = bad_;
+        if (window_.waiting()) l.work = "Choose a file in the window that opened";
+        return l;
+    }
+
     void list(App& app) {
         games_.clear();
         try {
@@ -122,14 +158,16 @@ private:
             });
             // (Not while a game runs: it saves by itself.)
             if (g.readable && !hooks_.load) row("Edit", "the save editor", "open", [this, g, ap] { ap->push(make_save_editor(*ap, g.card)), stale_ = true; });
-            row(sure_ ? "Delete: press again to delete this game" : "Delete", "", "delete", [this, g] {
+            row(sure_ && !NativePage::on() ? "Delete: press again to delete this game" : "Delete", "", "delete", [this, g] {
+                if (NativePage::on() && !sure_) { // (asked in the game's dialog)
+                    question_.ask("Delete this game?", {(g.name.empty() ? std::string("(no name)") : g.name) + "   " + date_text(g.when), "It cannot be brought back."}, "Delete", "Keep",
+                                  [this] { sure_ = true, go_ = [this] { erase(); }; });
+                    return;
+                }
                 if (!sure_) return void(sure_ = true);
-                sure_ = false;
-                if (g.current && hooks_.load) say("The game being played cannot be deleted: load another first.", true);
-                else if (library_->remove(g.card)) say("Deleted."), chosen_ = -1, rows_.selected = 0;
-                else say("The game could not be deleted: " + g.card, true);
+                erase();
             });
-            row("Back", "", "back to the list", [this] { rows_.selected = first_game() + chosen_, chosen_ = -1; });
+            if (!NativePage::on()) row("Back", "", "back to the list", [this] { rows_.selected = first_game() + chosen_, chosen_ = -1; });
             return;
         }
         if (hooks_.save_now)
@@ -143,12 +181,24 @@ private:
             else ap->push(make_game_screen(*ap, library_->new_card()));
         });
         row("Import from a PS2 memory card image", "", "choose the file", [this, ap] { ask(*ap, false, {}); });
+        if (NativePage::on() && games_.empty())
+            rows_.info(prologue_ ? "No game is saved yet: the first progress in the School makes one." : "No game is saved yet: Gran Turismo mode starts one.", "");
         for (size_t i = 0; i < games_.size(); ++i) {
             const save::SavedGame& g = games_[i];
             std::string label = g.readable ? (g.name.empty() ? std::string("(no name)") : g.name) : std::string("(cannot be read)");
             if (g.readable && !prologue_) label += "   Cr. " + grouped(g.money) + "   day " + std::to_string(g.day) + "   " + std::to_string(g.cars) + (g.cars == 1 ? " car" : " cars");
             row(label, (g.current ? "being played   " : "") + date_text(g.when), "open", [this, i] { chosen_ = int(i), rows_.selected = 0; });
         }
+    }
+
+    // The chosen game is taken away.
+    void erase() {
+        sure_ = false;
+        if (chosen_ < 0 || chosen_ >= int(games_.size())) return;
+        const save::SavedGame g = games_[size_t(chosen_)];
+        if (g.current && hooks_.load) say("The game being played cannot be deleted: load another first.", true);
+        else if (library_->remove(g.card)) say("Deleted."), chosen_ = -1, rows_.selected = 0;
+        else say("The game could not be deleted: " + g.card, true);
     }
 
     // A file to write or read, chosen in the system's window.
@@ -185,6 +235,8 @@ private:
     FileWindow window_;
     std::string note_, from_;
     PageRows rows_;
+    NativePage native_;
+    PageQuestion question_;
     std::function<void()> go_;
     int chosen_ = -1;
 };

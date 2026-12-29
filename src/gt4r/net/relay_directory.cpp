@@ -54,8 +54,11 @@ bool RelayDirectory::open() {
     const char* configured = std::getenv("GT4R_DIRECTORY_HOST");
     const std::string host = configured && *configured ? configured : "gtmods.site";
     std::string why;
-    // (The address is looked up once: a lookup may take long, and a race may be on.)
-    if ((!server_address_.valid() && !rv::resolve(host, kPort, server_address_, &why)) || !socket_.open_for(server_address_, &why)) {
+    // (The address is looked up once, on a thread: a lookup may take long, and a race may be on.)
+    const HostLookup::State found = host_.start(host, kPort);
+    looking_ = found == HostLookup::State::Looking;
+    if (looking_) return false;
+    if (found != HostLookup::State::Found || !socket_.open_for(host_.address(), &why)) {
         error_ = why.empty() ? "The lobby directory could not be reached" : why;
         return false;
     }
@@ -68,7 +71,7 @@ void RelayDirectory::send(u8 type, const std::vector<u8>& body) {
     rv::Writer w = begin(type, cookie_);
     w.bytes(ByteSpan(body.data(), body.size()));
     if (w.data.size() < kRequestSize) w.data.resize(kRequestSize, 0);
-    if (!socket_.send_to(server_address_, w.data)) error_ = "Could not contact the lobby directory";
+    if (!socket_.send_to(host_.address(), w.data)) error_ = "Could not contact the lobby directory";
     if (asked_ms_ < 0) asked_ms_ = rv::now_ms();
 }
 
@@ -174,7 +177,7 @@ void RelayDirectory::receive() {
         gt3r::net::Address from;
         const size_t n = socket_.recv_from(from, bytes, sizeof bytes);
         if (n == 0) break;
-        if (from != server_address_ || n < 6 || std::memcmp(bytes, kMagic, 4) != 0 || bytes[4] != kVersion) continue;
+        if (from != host_.address() || n < 6 || std::memcmp(bytes, kMagic, 4) != 0 || bytes[4] != kVersion) continue;
         asked_ms_ = -1;
         const u8 type = bytes[5];
         rv::Reader r(ByteSpan(bytes + 6, n - 6));
@@ -206,7 +209,8 @@ void RelayDirectory::receive() {
             lobby.relay = r.str(), lobby.code = r.str(), lobby.name = r.str(), lobby.track = r.str(), lobby.track_name = r.str();
             const int players = r.u8_();
             lobby.player_limit = r.u8_();
-            lobby.racing = r.u8_() != 0;
+            const u8 race = r.u8_(); // (bit 0 a race is on, bit 1 it can be watched)
+            lobby.racing = race != 0, lobby.watchable = race & 2;
             lobby.disc = disc_filter_;
             if (players < 0 || players > gt3r::net::kMaxPlayers || lobby.player_limit < 2 ||
                 lobby.player_limit > gt3r::net::kMaxPlayers || !rv::valid_code(lobby.code)) {
@@ -225,6 +229,15 @@ void RelayDirectory::receive() {
 }
 
 void RelayDirectory::poll() {
+    if (looking_ && host_.poll() != HostLookup::State::Looking) {
+        looking_ = false;
+        if (host_.state() == HostLookup::State::Found) {
+            if (have_publish_) send_publish();
+            if (browsing_) send_browse();
+        } else {
+            error_ = "The lobby directory could not be reached"; // (looked up again with the next request)
+        }
+    }
     if (have_publish_ && rv::now_ms() - last_publish_ms_ >= kPublishEveryMs) send_publish();
     if (browsing_ && rv::now_ms() - last_browse_ms_ >= kBrowseEveryMs) send_browse();
     if (socket_.is_open()) receive();

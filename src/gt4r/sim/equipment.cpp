@@ -1,5 +1,7 @@
 #include "gt4r/sim/equipment.h"
 
+#include "gt4r/formats/db/mod_car_parts.h"
+
 #include <algorithm>
 #include <cstring>
 
@@ -75,6 +77,15 @@ bool parts_equipment(db::SpecDb& db, const db::CarParts& car_parts, Equipment& e
         {Equipment::Tcsc, PartTable::Tcsc},
     };
     for (const auto& [slot, table] : kPlaces) eq.set_part(slot, car->part(table));
+    // Ours: what a mod car comes with that its set has no place for ([parts]: formats/db/mod_car_parts.h).
+    if (const db::ModCarExtraParts* x = db.extra_parts(car->car_id)) {
+        if (x->nos != db::ModCarExtraParts::kNone) {
+            eq.set_part(Equipment::Nos, db::PartId(x->nos));
+            if (const ByteSpan r = db::part_row(db, eq.part(Equipment::Nos)); r.size() > 5) eq.set_b(Equipment::NosSetting, r[5]);
+        }
+        if (x->supercharger != db::ModCarExtraParts::kNone) eq.set_part(Equipment::Supercharger, db::PartId(x->supercharger));
+        if (x->stiffness) eq.set_b(Equipment::GripAdd, 1);
+    }
     // The car's row of the paint table and its first paint.
     if (const db::Table* v = db.table("CAR_VARIATION_american"))
         if (const ByteSpan row = v->row(car->car_id); row.size() >= 8) {

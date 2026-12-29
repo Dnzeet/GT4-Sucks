@@ -1437,7 +1437,7 @@ std::optional<std::pair<float, float>> picture_size(Runtime* r, LiveWidget& w) {
             }
         } catch (const std::exception&) {
         }
-        return std::nullopt;
+        return name.empty() ? std::nullopt : mod_course_picture_size(*r, name); // (a mod course's logo)
     }
     if (const gt3r::Tex1::Image* image = project && !path.empty() ? project->image(page->name, path) : nullptr)
         return std::pair{float(image->layout_width()), float(image->layout_height())};

@@ -2,6 +2,7 @@
 // the scripts see it. The members are the program's (registered at 0x141B90 and 0x14EF00);
 // docs/formats/save.md ("The car record") and docs/formats/menu.md ("A car") say what each does.
 
+#include "gt4r/formats/db/mod_car_parts.h"
 #include "gt4r/menu/game_internal.h"
 #include "gt4r/menu/faces_car.h"
 #include "gt4r/menu/runtime.h"
@@ -205,10 +206,11 @@ void part_settings(Database& d, u8* eq, int type, ByteSpan row) {
 // count, then {u64 part code, u8 category, 7 bytes} each (0x449E10).
 void load_parts(Database& d, CarHandle& c) {
     if (c.parts_for == c.label) return;
-    c.parts.clear(), c.parts_for = c.label;
+    c.parts.clear(), c.parts_for = c.label, c.stiffness = true;
     if (!d.db || c.label.empty()) return;
     const u64 car = d.code(kCarTable, c.label);
     if (car == kNoCode) return;
+    if (const db::ModCarExtraParts* x = d.db->extra_parts(u32(car))) c.stiffness = x->stiffness_sold || x->stiffness;
     char name[40];
     std::snprintf(name, sizeof name, "CARS/%016llX", static_cast<unsigned long long>(car));
     std::optional<Bytes> file = d.db->mod_car_file(car); // (a mod car's: mod_cars.h)
@@ -217,12 +219,13 @@ void load_parts(Database& d, CarHandle& c) {
     const u64 n = r64(file->data());
     for (u64 i = 0; i < n && 8 + (i + 1) * 16 <= file->size(); ++i) {
         const u8* e = file->data() + 8 + i * 16;
+        if (e[9] == db::FitEntry::kNotSold) continue; // (a mod car's: for a course's surface alone)
         c.parts.emplace_back(r64(e), int(e[8]));
     }
 }
 
 u64 find_part(const CarHandle& c, int type, int category) {
-    if (type == 31) return kStiffness;
+    if (type == 31) return c.stiffness ? kStiffness : kNoCode;
     for (const auto& [code, cat] : c.parts)
         if (code != kNoCode && int(code >> 32) == type && cat == category) return code;
     return kNoCode;
@@ -317,7 +320,7 @@ void entry_from_record(Database& d, GarageEntry& e) {
     if (!e.record) return;
     s32 p, t, w;
     car_figures(d, *e.record, p, t, w);
-    e.power = u32(std::max(p, 0)) & 0x3FFFF, e.weight = u32(std::max(w, 0)) & 0x1FFF;
+    e.power = u32(std::clamp(p, 0, 0x3FFFF)), e.weight = u32(std::max(w, 0)) & 0x1FFF;
     e.paint = e.record->sheet(0)[0x18];
     e.odometer = e.record->odometer();
 }
@@ -385,7 +388,7 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     car->method("setCarCode", [set_label](Vm&, const Value&, Args a) { return number(set_label(arg_text(a, 0))); });
     car->method("isVacant", [c](Vm&, const Value&, Args) { return number(c->label.empty()); });
     // name, short_name (CAR_NAME_<language> +0x00, +0x08), short_name_no_year (cut at the
-    // year's backquote).
+    // year's backquote; Spec II's Garage page cuts the year itself: specii_garage_name).
     auto name_at = [c, db](size_t at) {
         Database& dd = db();
         const db::Labels* labels = dd.db ? dd.db->labels("GENERIC_CAR") : nullptr;
@@ -398,8 +401,12 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
     };
     car->property("name", [name_at] { return text(name_at(0)); });
     car->property("short_name", [name_at] { return text(name_at(8)); });
-    car->property("short_name_no_year", [name_at] {
+    car->property("short_name_no_year", [name_at, c, db] {
         std::string s = name_at(8);
+        if (db().program.specii()) {
+            const ByteSpan row = db().car_row(c->label);
+            return text(specii_garage_name(std::move(s), row.size() >= 0x0E ? row[0x0C] | row[0x0D] << 8 : 0));
+        }
         const size_t q = s.rfind('`');
         if (q != std::string::npos && q + 2 < s.size() + 0 && std::isdigit(u8(s[q + 1])) && std::isdigit(u8(s[q + 2]))) {
             s.erase(q);
@@ -529,10 +536,12 @@ Value make_car_value(GameNatives& n, std::shared_ptr<CarHandle> c) {
         update();
         return Value{};
     });
-    // getCurrentPower (0x1412A8): the power x 100 (+0x178) / 100 (0x1465D8) + 0.5, truncated.
-    car->method("getCurrentPower", [c](Vm&, const Value&, Args) {
-        return number(gt3r::ee::to_int(gt3r::ee::int_to_f(s32(c->power100)) / sim::F(100.0f) + sim::F(0.5f)));
+    // getCurrentPower (current_power): PS in Gran Turismo 4, the player's unit in Spec II, whose garage and settings pages
+    // write it with the unit's name; getCurrentPowerUnitPS: Spec II's in PS (its events' power limits).
+    car->method("getCurrentPower", [c, st, db](Vm&, const Value&, Args) {
+        return number(current_power(u32(c->power100), st->power_unit(), db().program.specii()));
     });
+    car->method("getCurrentPowerUnitPS", [c, st](Vm&, const Value&, Args) { return number(current_power(u32(c->power100), st->power_unit(), false)); });
     car->method("getCurrentWeight", [c](Vm&, const Value&, Args) { return number(c->weight); });
     car->method("getCurrentPs", [c, spec, st](Vm& vm, const Value&, Args a) {
         const GameState::Unit unit = st->power_unit();

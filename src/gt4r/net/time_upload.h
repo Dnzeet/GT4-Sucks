@@ -6,10 +6,9 @@
 // (RaceTicket), every lap of the run, and an official build's signature (lap_signature).
 
 #include "gt4r/base/types.h"
+#include "gt4r/net/host_lookup.h"
 #include "net/socket.h"
 
-#include <atomic>
-#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -44,16 +43,17 @@ class RaceTicket {
 public:
     enum class State { Idle, Asking, Ready, Failed };
     void set_server(std::string server) { server_ = std::move(server); }
-    void start(std::string player, std::string course, std::string car);
+    void start(std::string player, std::string course, std::string car); // never waits (HostLookup), as the others here
     void poll(); // every frame
     State state() const { return state_; }
     const std::string& ticket() const { return ticket_; } // Ready
     bool is_for(const std::string& course, const std::string& car) const { return course == course_ && car == car_; }
 
 private:
+    void open(); // once the address is known
     void send();
     std::string server_, player_, course_, car_, ticket_;
-    gt3r::net::Address address_;
+    HostLookup host_;
     gt3r::net::UdpSocket socket_;
     State state_ = State::Idle;
     double started_ms_ = 0, sent_ms_ = 0;
@@ -112,17 +112,11 @@ private:
     Filter filter_;
     bool detailed_ = false;
     std::vector<Row> rows_;
-    gt3r::net::Address address_;
+    HostLookup host_;
     gt3r::net::UdpSocket socket_;
     State state_ = State::Idle;
     double started_ms_ = 0, sent_ms_ = 0;
     u64 cookie_ = 0;
-    struct Lookup { // shared with its thread, which may outlive this
-        std::atomic<bool> done{false};
-        gt3r::net::Address address;
-        bool found = false;
-    };
-    std::shared_ptr<Lookup> lookup_;
 };
 
 class TimeUpload {
@@ -142,11 +136,12 @@ public:
     bool take_answer() { return std::exchange(fresh_, false); }
 
 private:
+    void open(); // once the address is known
     void send();
     void end(State s, std::string error = {});
 
     std::string server_, error_, signature_;
-    gt3r::net::Address address_;
+    HostLookup host_;
     gt3r::net::UdpSocket socket_;
     BestLap lap_;
     State state_ = State::Idle;

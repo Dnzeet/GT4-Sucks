@@ -323,14 +323,28 @@ module LobbyProject::LobbyRoot
         Listing::Pane::line1.y = at + 17;
         Listing::Pane::line2.y = at + 34;
         Listing::Pane::line3.y = at + 51;
+        Listing::Pane::name.visible = pane == 1;
+        Listing::Pane::Info.visible = pane == 2;
+        if (pane == 2)
+            showInfo(Listing::Pane::Info, "pane_", 0.57);
+    }
+
+    // A car's box: its name, its facts (`thin`: how wide their letters are) and its bars, by the names that begin with `of`.
+    function showInfo(info, of, thin)
+    {
+        var lobby = main::lobby;
+        setLabel(info["car"], lobby.text(of + "car"));
+        for (var i = 0; i < 6; i++)
+        {
+            info["fact" + i.toString()].text = lobby.text(of + "fact" + i.toString());
+            info["fact" + i.toString()].scale_x = thin;
+            info["lfact" + i.toString()].scale_x = thin;
+        }
         for (var i = 0; i < 4; i++)
         {
-            var part = lobby.number("bar" + i.toString()); // of 100; -1: not known
-            var on = pane == 2 && lobby.number("bars") > 0;
-            Listing::Pane["lbar" + i.toString()].visible = on;
-            Listing::Pane["sbar" + i.toString()].visible = on;
-            Listing::Pane["bar" + i.toString()].visible = on && part > 0;
-            Listing::Pane["bar" + i.toString()].w = part > 0 ? 108 * part / 100 : 0;
+            var part = lobby.number(of + "bar" + i.toString()); // of 100; 0: none, or not known
+            info["bar" + i.toString()].visible = part > 0;
+            info["bar" + i.toString()].w = info["sbar" + i.toString()].w * part / 100;
         }
     }
 
@@ -574,10 +588,11 @@ module LobbyProject::LobbyRoot
         setLabel(Cards::Subtitle, lobby.text("subtitle"));
         Cards::Previous.visible = lobby.number("pages") > 1;
         Cards::Next.visible = lobby.number("pages") > 1;
-        if (fresh || lobby.listSerial("cards") != cards_serial)
+        if (fresh || LobbyRoot.wide_side != side || lobby.listSerial("cards") != cards_serial)
         {
+            side = LobbyRoot.wide_side; // (the bars are as long as their boxes)
             cards_serial = lobby.listSerial("cards");
-            for (var i = 0; i < 6; i++)
+            for (var i = 0; i < 4; i++)
             {
                 var card = Cards["Card" + i.toString()];
                 card.visible = i < lobby.count("cards");
@@ -585,10 +600,14 @@ module LobbyProject::LobbyRoot
                     continue;
                 setLabel(card["name"], lobby.getLabel("cards", i));
                 setLabel(card["state"], lobby.getExtra("cards", i));
-                setLabel(card["car"], lobby.getValue("cards", i));
-                card["car"].color = lobby.warns("cards", i) ? ink(255, 110, 90) : ink(235, 235, 235);
-                setLabel(card["stats"], lobby.getDetail("cards", i));
-                setLabel(card["detail"], lobby.getNote("cards", i));
+                setLabel(card["paint"], lobby.getDetail("cards", i));
+                card["aids"].text = lobby.getNote("cards", i);
+                card["Info"].visible = lobby.isEnabled("cards", i);
+                if (lobby.isEnabled("cards", i))
+                {
+                    showInfo(card["Info"], "card" + i.toString() + "_", side < 40 ? 0.51 : 0.6);
+                    card["Info"]["car"].color = lobby.warns("cards", i) ? ink(255, 110, 90) : ink(235, 235, 235);
+                }
                 card["mine"].visible = lobby.isMarked("cards", i);
                 card["none"].visible = !lobby.isEnabled("cards", i);
                 card["none"].text = "Choosing a car";
@@ -661,7 +680,7 @@ module LobbyProject::LobbyRoot
 
     function onTick(context)
     {
-        if (leaving || (main::lobby.serial == serial && (page != "list" || LobbyRoot.wide_side == side)))
+        if (leaving || (main::lobby.serial == serial && ((page != "list" && page != "view") || LobbyRoot.wide_side == side)))
             return;
         var now = main::lobby.word("page");
         if (now != page)

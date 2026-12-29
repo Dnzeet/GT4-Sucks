@@ -23,19 +23,29 @@ public:
         float x = 0, y = 0, distance = 0;
         bool seen = false;
     };
+    // A player's name over a car.
+    struct Name {
+        std::string player;
+        bool shown = true, ghost = false;
+    };
+    static void draw_names(Ui& ui, const std::vector<Label>& labels, const std::vector<Name>& names);
     // Each frame: the race's messages taken, the old ones gone.
     void frame(net::NetRace& net, double dt);
     // Over the race display. `places`: each car's place (1 the leader), `laps` done.
     void draw_race(Ui& ui, const net::NetRace& net, const std::vector<Label>& labels, const std::vector<int>& places);
     // Before the start: the players the race waits for.
     void draw_waiting(Ui& ui, const net::NetRace& net);
-    // Under the results: what they wait for, and the keys.
-    void draw_results_hint(Ui& ui, const net::NetRace& net, bool host);
+    // A race watched: whose car it is, and the keys.
+    void draw_watching(Ui& ui, const net::NetRace& net, size_t car, bool tv);
+    void toggle_hints() { hints_ = !hints_; }
+    // Under the results: what they wait for, and the keys (`replay`: the race's replay can be watched).
+    void draw_results_hint(Ui& ui, const net::NetRace& net, bool host, bool replay);
     // A race left before its end: the others' list, until the host goes back.
-    void draw_left(Ui& ui, const net::NetRace& net, bool host);
+    void draw_left(Ui& ui, const net::NetRace& net, bool host, bool replay);
 
 private:
     net::RaceMessages messages_;
+    bool hints_ = true;
 };
 
 } // namespace gt4r

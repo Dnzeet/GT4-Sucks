@@ -37,6 +37,8 @@ public:
     static std::optional<net::BestLap> candidate(App& app, const std::string& sequence, const std::string& course, const menu::RaceResult& r,
                                                  const std::vector<u32>& laps);
     static void upload(App& app, net::BestLap lap);
+    // A lap whose upload failed (no connection, or no answer), once: to ask whether to try again. Its race ticket is good for a day.
+    static std::optional<net::BestLap> take_failed();
     // How the car driven differs from the car as sold (net::kTune* bits: settings, parts, tires), by its parts and settings as
     // the race ran it. Driving aids (TCS, ASM) do not count.
     static u8 tuning(App& app, const std::string& car, const sim::Equipment& eq);

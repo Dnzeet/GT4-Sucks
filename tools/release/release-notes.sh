@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Prints a version's release notes, the section of docs/RELEASE_NOTES.md headed
-# "# GT4 SpecII Revisited x.y.z":
+# "# GT4 R-Spec x.y.z":
 #
 #   tools/release/release-notes.sh <tag> [<owner/repository>]
 #
@@ -13,10 +13,10 @@ notes="$(dirname "$0")/../../docs/RELEASE_NOTES.md"
 
 version=${tag#v}
 version=${version%-specii}
-head="# GT4 SpecII Revisited $version"
-awk -v head="$head" '
-  $0 == head { on = 1; next }
-  on && /^# GT4 SpecII Revisited / { exit }
+# (up to 1.1.1 the game was GT4 SpecII Revisited, and those sections keep that name)
+awk -v version="$version" '
+  $0 == "# GT4 R-Spec " version || $0 == "# GT4 SpecII Revisited " version { on = 1; next }
+  on && /^# GT4 (R-Spec|SpecII Revisited) / { exit }
   on' "$notes" |
   sed -e '/./,$!d' | # (no blank lines before the first line)
   if [ -n "$repo" ]; then

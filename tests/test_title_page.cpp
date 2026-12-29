@@ -83,6 +83,19 @@ TEST(title_page_has_the_leaderboards) {
     CHECK(page->find("last_focused_name")->value.as_string() == "Leaderboards");
 }
 
+TEST(title_page_has_rspec_settings_above_options) {
+    menu::Runtime rt(nothing);
+    const Widget page = title(rt);
+    menu::dress_title(rt, *page->project(), true, true);
+    rt.open_page(page, true);
+    rt.settle();
+    CHECK(rows(page) == "Arcade GTmode Leaderboards RspecSettings Option ");
+    for (int i = 0; i < 3; ++i) rt.key(menu::Key::Down), rt.settle();
+    CHECK(!rt.take_rspec_asked());
+    rt.key(menu::Key::Accept), rt.settle();
+    CHECK(rt.take_rspec_asked() && !rt.take_rspec_asked() && !rt.take_leaderboard_asked() && !rt.finished());
+}
+
 TEST(title_page_offers_a_suspended_race) {
     menu::Runtime rt(nothing);
     rt.title_resume = true;

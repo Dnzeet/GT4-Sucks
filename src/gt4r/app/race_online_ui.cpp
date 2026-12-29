@@ -32,20 +32,26 @@ void OnlineRaceUi::frame(net::NetRace& net, double dt) {
     messages_.tick(dt);
 }
 
-void OnlineRaceUi::draw_race(Ui& ui, const net::NetRace& net, const std::vector<Label>& labels, const std::vector<int>& places) {
-    const std::vector<net::NetRace::Standing> cars = net.standings();
-    // The names, the far ones first.
+void OnlineRaceUi::draw_names(Ui& ui, const std::vector<Label>& labels, const std::vector<Name>& names) {
+    // (the far ones first)
     std::vector<Label> order = labels;
     std::stable_sort(order.begin(), order.end(), [](const Label& a, const Label& b) { return a.distance > b.distance; });
     for (const Label& l : order) {
-        if (!l.seen || l.car >= cars.size() || cars[l.car].ours || cars[l.car].retired || l.distance > 150) continue;
-        const net::NetRace::Standing& c = cars[l.car];
+        if (!l.seen || l.car >= names.size() || !names[l.car].shown || l.distance > 150) continue;
+        const Name& c = names[l.car];
         const float fade = std::clamp((150 - l.distance) / 40, 0.0f, 1.0f);
         const float w = Ui::text_width(c.player) + 8;
         const u8 a = u8((c.ghost ? 110 : 220) * fade);
         ui.fill_round(l.x - w / 2, l.y - 13, w, 13, 3, Color{0, 0, 0, u8(a / 2)});
         ui.text(l.x - w / 2 + 4, l.y - 12, c.player, Color{255, 255, 255, a});
     }
+}
+
+void OnlineRaceUi::draw_race(Ui& ui, const net::NetRace& net, const std::vector<Label>& labels, const std::vector<int>& places) {
+    const std::vector<net::NetRace::Standing> cars = net.standings();
+    std::vector<Name> names;
+    for (const net::NetRace::Standing& c : cars) names.push_back({c.player, !c.ours && !c.retired, c.ghost});
+    draw_names(ui, labels, names);
     // The players in race order.
     std::vector<size_t> by_place(cars.size());
     std::iota(by_place.begin(), by_place.end(), size_t(0));
@@ -58,7 +64,7 @@ void OnlineRaceUi::draw_race(Ui& ui, const net::NetRace& net, const std::vector<
         std::string line = std::to_string(k + 1) + "  " + Ui::elide(c.player, 92) + (by_place[k] < net.seats().size() ? std::string("  ") + char('A' + std::min<size_t>(net.seats()[by_place[k]], 25)) : std::string());
         if (c.retired) line += "  out";
         else if (c.finished) line += "  finished";
-        else if (const std::string why = c.ghost ? c.ghost_reason : ""; !why.empty() && why != "the start" && why != "finished") line += why.rfind("round trip", 0) == 0 ? "  (slow link)" : "  (" + why + ")";
+        else if (const std::string why = c.ghost ? c.ghost_reason : ""; !why.empty() && why != "the start" && why != "finished" && !(net.watching() && why == "no state yet")) line += why.rfind("round trip", 0) == 0 ? "  (slow link)" : "  (" + why + ")";
         shadowed(ui, ui.width() - 8 - Ui::text_width(line), y, line, color);
         y += 12;
     }
@@ -71,24 +77,36 @@ void OnlineRaceUi::draw_race(Ui& ui, const net::NetRace& net, const std::vector<
     }
 }
 
+void OnlineRaceUi::draw_watching(Ui& ui, const net::NetRace& net, size_t car, bool tv) {
+    if (net.phase() != net::NetRace::Phase::Racing || !hints_) return;
+    const std::vector<net::NetRace::Standing> cars = net.standings();
+    if (car >= cars.size()) return;
+    const std::string line = Ui::expand_prompts("Watching " + Ui::elide(cars[car].player, 140) + "    {L1}/{R1}: car   {Cross}: " + (tv ? "chase view" : "TV view") + "   {Square}: hide   {Start}: leave");
+    const float w = Ui::text_width(line) + 20;
+    ui.fill_round((ui.width() - w) / 2, Ui::kHeight - 21, w, 17, 4, Color{0, 0, 0, 140});
+    ui.text_center(Ui::kHeight - 18, line, colors::kText);
+}
+
 void OnlineRaceUi::draw_waiting(Ui& ui, const net::NetRace& net) {
     if (net.phase() == net::NetRace::Phase::Racing || net.phase() == net::NetRace::Phase::Over || (net.phase() == net::NetRace::Phase::Ready && net.start_in() < 0.3)) return;
-    const char* text = net.phase() == net::NetRace::Phase::Loading ? "Waiting for the other players..." : "Everyone is here.";
+    const char* text = net.watching() ? "Joining the race..." : net.phase() == net::NetRace::Phase::Loading ? "Waiting for the other players..." : "Everyone is here.";
     const float w = Ui::text_width(text) + 24;
     ui.fill_round((ui.width() - w) / 2, 250, w, 20, 5, Color{0, 0, 0, 160});
     ui.text_center(254, text, colors::kText);
 }
 
-void OnlineRaceUi::draw_results_hint(Ui& ui, const net::NetRace& net, bool host) {
+void OnlineRaceUi::draw_results_hint(Ui& ui, const net::NetRace& net, bool host, bool replay) {
+    const std::string watch = replay ? "   {Triangle}: replay" : "";
     std::string line;
-    if (net.lost()) line = "The connection was lost.   {Cross}: back to the menus";
-    else if (net.all_done()) line = host ? "{Cross}: everyone back to the lobby" : "The host takes everyone back to the lobby.   {Cross}: wait in the menus";
-    else line = "Still racing: " + racing_names(net) + (host ? "   {Square}: end the race now" : "   {Cross}: wait in the menus");
+    if (net.watching()) line = "The race is over.   {Cross}: back to the lobby list";
+    else if (net.lost()) line = "The connection was lost.   {Cross}: back to the menus" + watch;
+    else if (net.all_done()) line = (host ? "{Cross}: everyone back to the lobby" : "The host takes everyone back to the lobby.   {Cross}: wait in the menus") + watch;
+    else line = "Still racing: " + racing_names(net) + (host ? "   {Square}: end the race now" : "   {Cross}: wait in the menus" + watch);
     ui.fill(0, Ui::kHeight - 18, ui.width(), 18, Color{0, 0, 0, 170});
     ui.text_center(Ui::kHeight - 14, line, colors::kText);
 }
 
-void OnlineRaceUi::draw_left(Ui& ui, const net::NetRace& net, bool host) {
+void OnlineRaceUi::draw_left(Ui& ui, const net::NetRace& net, bool host, bool replay) {
     std::vector<net::NetRace::Standing> cars = net.standings();
     std::stable_sort(cars.begin(), cars.end(), [](const auto& a, const auto& b) {
         if (a.finished != b.finished) return a.finished;
@@ -102,7 +120,7 @@ void OnlineRaceUi::draw_left(Ui& ui, const net::NetRace& net, bool host) {
         ui.text(x + 14, ry, cars[i].player, cars[i].ours ? colors::kAccent : colors::kText);
         ui.text_right(x + w - 14, ry, cars[i].finished ? race::format_lap_time(cars[i].time_units / 3) : cars[i].retired ? std::string("out") : std::string("racing"), colors::kDim);
     }
-    draw_results_hint(ui, net, host);
+    draw_results_hint(ui, net, host, replay);
 }
 
 } // namespace gt4r

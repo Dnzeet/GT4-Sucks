@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the GT4 SpecII Revisited application icon from packaging/icon-source.png (the R-Spec logo on black).
+"""Makes the GT4 R-Spec application icon from packaging/icon-source.png (the R-Spec logo on black).
 
 The logo in the middle of a black rounded square, the shape of the shared engine's own icon. Writes packaging/icon.png
 (1024x1024: the window, Linux, macOS, iOS), packaging/icon.ico (Windows) and the Android launcher icons

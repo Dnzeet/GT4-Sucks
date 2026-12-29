@@ -107,10 +107,21 @@ void move_to_other_side(Cockpit& c) {
     for (V3* p : {&c.lever, &c.place_6c, &c.place_third}) p->x = -p->x;
 }
 
-bool seat_driver(std::vector<Cockpit>& seats, bool left) {
+void move_to_middle(Cockpit& c) {
+    const V3 move{-c.seat.x, f(0), f(0)};
+    for (V3* p : {&c.wheel, &c.pedal[0], &c.pedal[1], &c.seat, &c.lever, &c.place_6c, &c.place_third}) *p = *p + move;
+}
+
+bool seat_driver(std::vector<Cockpit>& seats, int side) {
     if (seats.empty()) return false;
     const Cockpit& driver = seats[0];
-    if (driver.handlebars || driver.seat.x == f(0) || (driver.seat.x < f(0)) == left) return false;
+    if (driver.handlebars || driver.seat.x == f(0)) return false;
+    if (side == 0) {
+        seats.resize(1);
+        move_to_middle(seats[0]);
+        return true;
+    }
+    if ((driver.seat.x < f(0)) == (side < 0)) return false;
     for (Cockpit& c : seats) move_to_other_side(c);
     return true;
 }

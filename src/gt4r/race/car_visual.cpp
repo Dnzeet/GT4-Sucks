@@ -1750,8 +1750,8 @@ void CarVisual::build_driver(ByteSpan file, const Options& opt, const std::strin
         const posture::FigureClass cls = posture::figure_class(cockpit.kind);
         if (cls == posture::FigureClass::None) return;
         for (int seat = 0; seat < (cockpit.co_driver ? 2 : 1); ++seat) cockpits_.push_back(posture::read_posture_cockpit(file, seat == 1));
-        // A mod car's own body with its driver on the other side ([model] driver, [car] driver_side): the seats moved across.
-        if (const ModCarBody* mb = opt.mod_body.get(); mb && mb->driver_left) posture::seat_driver(cockpits_, *mb->driver_left);
+        // A mod car's own body with its driver on the other side or in the middle ([model] driver, [car] driver_side): the seats moved.
+        if (const ModCarBody* mb = opt.mod_body.get(); mb && mb->driver_side) posture::seat_driver(cockpits_, *mb->driver_side);
         driver_models_ = std::make_unique<DriverModels>(*ctx_, set, name, opt.frame_alpha, t_unuploaded ? &unuploaded_ : nullptr);
         moving_driver_ = cls != posture::FigureClass::Board;
         if (moving_driver_) return;

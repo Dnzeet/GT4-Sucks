@@ -40,4 +40,8 @@ void driving_aids(const GameState& g, net::CarChoice& c);
 // menus ended. The app's online lobby then answers it.
 void ask_for_lan_battle(Runtime& rt);
 
+// The game opened where it was left for the app's own menu (App::left_game_at): Gran Turismo mode's map ("gtmode") or the title
+// ("arcade"), the saved game loaded, without the opening movie. The title too when no game is there for the map.
+void ask_for_place(Runtime& rt, const std::string& project);
+
 } // namespace gt4r::menu

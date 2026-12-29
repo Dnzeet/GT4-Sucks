@@ -1,0 +1,75 @@
+--- a/src/net/socket.cpp
++++ b/src/net/socket.cpp
+@@ -2,7 +2,14 @@
+ 
+ #include <atomic>
+ #include <chrono>
++#include <condition_variable>
+ #include <cstring>
++#include <map>
++#include <memory>
++#include <mutex>
++#include <system_error>
++#include <thread>
++#include <utility>
+ 
+ #if defined(_WIN32)
+ #ifndef WIN32_LEAN_AND_MEAN
+@@ -138,7 +145,47 @@
+ } // namespace
+ 
+ bool resolve(const std::string& text, u16 default_port, Address& out, std::string* error) {
++    if (lookup_address(text, default_port, AI_NUMERICHOST | AI_NUMERICSERV, out, nullptr)) return true; // (digits: nobody is asked)
++#if defined(__EMSCRIPTEN__)
+     return lookup_address(text, default_port, 0, out, error);
++#else
++    // Without a connection the system may look a name up for minutes: it is given kResolveMs on a thread of its own, and a name
++    // found before keeps its address.
++    struct Work {
++        std::mutex mutex;
++        std::condition_variable ready;
++        bool done = false, found = false;
++        Address address;
++        std::string error;
++    };
++    static std::mutex known_mutex;
++    static std::map<std::pair<std::string, u16>, Address> known;
++    const auto work = std::make_shared<Work>();
++    try {
++        std::thread([work, text, default_port] {
++            Address address;
++            std::string why;
++            const bool found = lookup_address(text, default_port, 0, address, &why);
++            const std::lock_guard lock(work->mutex);
++            work->done = true, work->found = found, work->address = address, work->error = std::move(why);
++            work->ready.notify_all();
++        }).detach();
++    } catch (const std::system_error&) { // (no thread to be had)
++        return lookup_address(text, default_port, 0, out, error);
++    }
++    bool found = false;
++    std::string why = "cannot resolve " + text + ": no answer";
++    {
++        std::unique_lock lock(work->mutex);
++        if (work->ready.wait_for(lock, std::chrono::milliseconds(kResolveMs), [&] { return work->done; })) found = work->found, out = work->address, why = work->error;
++    }
++    const std::lock_guard lock(known_mutex);
++    if (found) return known[{text, default_port}] = out, true;
++    if (const auto it = known.find({text, default_port}); it != known.end()) return out = it->second, true;
++    out = Address{};
++    if (error) *error = why;
++    return false;
++#endif
+ }
+ 
+ bool parse_address(const std::string& text, u16 default_port, Address& out) {
+--- a/src/net/socket.h
++++ b/src/net/socket.h
+@@ -35,6 +35,7 @@
+ };
+ 
+ // "host", "host:port", "[v6]:port", "1.2.3.4". Blocking DNS lookup.
++constexpr int kResolveMs = 5000; // resolve() waits no longer for a name's address
+ bool resolve(const std::string& text, u16 default_port, Address& out, std::string* error = nullptr);
+ // The same for an address written as numbers only: never a DNS lookup (addresses other players' games sent).
+ bool parse_address(const std::string& text, u16 default_port, Address& out);

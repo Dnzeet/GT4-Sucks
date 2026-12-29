@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <random>
+#include <utility>
 
 namespace gt4r {
 
@@ -25,6 +26,7 @@ namespace {
 constexpr const char* kSection = "scoreboard";
 constexpr double kStatusMs = 6000;
 double answered_ms = -1e9, told_ms = -1e9;
+std::optional<net::BestLap> failed; // take_failed()
 std::string told; // a notice of status()'s, shown from told_ms
 
 // (stock and tuned laps are kept apart on the board)
@@ -34,12 +36,15 @@ std::string sent_key(const net::BestLap& lap) { return "sent." + lap.course + ".
 bool laps_modded(App& app) {
     for (const gt3r::ModInfo& m : app.vfs()->mods()) {
         if (!m.active()) continue;
-        if (!m.courses.empty()) return true;
+        // (a course of the mod's own is no course of the disc's and changes none: a lobby may have brought it. Its own laps are
+        // left out in on_mod_course)
         for (const std::string& f : m.files)
-            if (f.starts_with("specdb") || f.starts_with("crs/")) return true;
+            if (f.starts_with("specdb") || (f.starts_with("crs/") && app.disc() && app.disc()->volume().find(f))) return true;
     }
     return false;
 }
+
+bool on_mod_course(App& app, const std::string& course) { return app.db() && app.db()->mod_course(course); }
 
 // A car whose specifications LM Restoration changes: its laps would stand among those of v1.10's car. (The two it changes as
 // the PSP cars patch does are taken, as from that patch's disc.)
@@ -93,7 +98,7 @@ bool Scoreboard::may_upload(App& app) {
 }
 
 void Scoreboard::start_run(App& app, const std::string& course, const std::string& car) {
-    if (course.empty() || car.empty() || !may_upload(app) || app.db()->mod_cars().def(car) || other_make(app, car)) return;
+    if (course.empty() || car.empty() || !may_upload(app) || app.db()->mod_cars().def(car) || on_mod_course(app, course) || other_make(app, car)) return;
     net::race_ticket().start(player_id(app), course, car);
 }
 
@@ -116,6 +121,7 @@ std::optional<net::BestLap> Scoreboard::candidate(App& app, const std::string& s
     for (const menu::RaceResult::Finisher& f : r.order)
         if (f.entry == 0) lap.car = f.car;
     if (course.empty() || lap.car.empty()) return no("its track or car is not known");
+    if (on_mod_course(app, course)) return no("a mod course", "Not for the leaderboard: mod courses cannot go on it");
     if (app.db()->mod_cars().def(lap.car)) return no("a mod car", "Not for the leaderboard: mod cars cannot go on it");
     if (other_make(app, lap.car)) return no("a car LM Restoration changes", "Not for the leaderboard: the LM Restoration patch changes this car");
     lap.disc = "gt4:" + app.disc()->info().digest; // (by the disc's files: the website keeps it with the time)
@@ -141,8 +147,11 @@ std::optional<net::BestLap> Scoreboard::candidate(App& app, const std::string& s
 
 void Scoreboard::upload(App&, net::BestLap lap) {
     LOG_INFO("Scoreboard: sending %s on %s with %s", race::format_lap_time(lap.time_ms).c_str(), lap.course.c_str(), lap.car.c_str());
+    failed.reset();
     net::time_upload().start(std::move(lap));
 }
+
+std::optional<net::BestLap> Scoreboard::take_failed() { return std::exchange(failed, std::nullopt); }
 
 void Scoreboard::poll(App& app) {
     net::TimeUpload& up = net::time_upload();
@@ -151,6 +160,7 @@ void Scoreboard::poll(App& app) {
     if (!up.take_answer()) return;
     answered_ms = gt3r::net::now_ms();
     LOG_INFO("Scoreboard: %s", status().c_str());
+    if (up.state() == net::TimeUpload::State::Failed) failed = up.lap();
     if (up.state() != net::TimeUpload::State::Saved && up.state() != net::TimeUpload::State::Held) return;
     app.config().set(kSection, sent_key(up.lap()), std::to_string(up.lap().time_ms) + " " + up.lap().name);
     app.save_config();

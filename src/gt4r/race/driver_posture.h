@@ -49,10 +49,13 @@ Cockpit read_posture_cockpit(ByteSpan car_file, bool co_driver);
 // the seat goes beside the new seat. The hand that changes gear follows the lever's side (set_places). A lever's throw (its
 // pivot, place_7c) stays as it is: a car's gate is the same with the driver on either side.
 void move_to_other_side(Cockpit& c);
-// The car's seats (the driver's first, then a co-driver's) moved to the other side when the driver's is not on the side
-// wanted (`left`: the car's x < 0). A centered seat (a single-seater, the handlebar cockpits) has no side and stays.
-// Returns whether they moved.
-bool seat_driver(std::vector<Cockpit>& seats, bool left);
+// A seat moved to the car's centerline (a single-seater made from a car with its driver on a side): the seat, steering wheel,
+// pedals and the levers' places straight across by the seat's distance from it, so the driver reaches all of them as before.
+void move_to_middle(Cockpit& c);
+// The car's seats (the driver's first, then a co-driver's) moved so that the driver's is where it is wanted: `side` -1 left
+// (the car's x < 0), 1 right, 0 the middle, where the car has no co-driver's seat left. A centered seat (a single-seater, the
+// handlebar cockpits) has no side and stays. Returns whether they moved.
+bool seat_driver(std::vector<Cockpit>& seats, int side);
 
 // What the driver does in a step: the program's 64 floats (0x402320 makes them, 0x403260 moves them on), by byte offset.
 // Those the posture reads: +0x00 head roll, +0x04 head pitch, +0x08 lean, +0x0C the body's pitch, +0x10 .. +0x18 heave,

@@ -7,7 +7,9 @@
 #include "net_ports.h"
 #include "test_framework.h"
 
+#include <chrono>
 #include <functional>
+#include <thread>
 
 using namespace gt4r;
 using gt4r::menu::scoreboard_run;
@@ -207,4 +209,33 @@ TEST(board_query_looks_a_name_up_without_waiting) {
     CHECK(board.state() == net::BoardQuery::State::Asking);
     for (int i = 0; i < 500 && !server.socket.wait_readable(10); ++i) board.poll();
     CHECK(server.receive() && server.packet[5] == 12);
+}
+
+// As the board's: neither an upload nor a race ticket holds the game up while the server's name is looked up.
+TEST(uploads_and_tickets_look_a_name_up_without_waiting) {
+    Clock clock;
+    Server server;
+    CHECK(server.socket.open_local(0));
+    const std::string name = "localhost:" + std::to_string(server.socket.local_port());
+    net::TimeUpload up;
+    up.set_server(name);
+    up.start(lap());
+    CHECK(up.state() == net::TimeUpload::State::Sending);
+    for (int i = 0; i < 500 && !server.socket.wait_readable(10); ++i) up.poll();
+    CHECK(server.receive() && server.packet[5] == 8);
+    net::RaceTicket ticket;
+    ticket.set_server(name);
+    ticket.start(std::string(32, 'a'), "tsukuba", "some_car_00");
+    CHECK(ticket.state() == net::RaceTicket::State::Asking);
+    for (int i = 0; i < 500 && !server.socket.wait_readable(10); ++i) ticket.poll();
+    CHECK(server.receive() && server.packet[5] == 10);
+}
+
+TEST(host_lookup_knows_digits_at_once_and_fails_without_waiting) {
+    net::HostLookup digits;
+    CHECK(digits.start("127.0.0.1:47640", 5) == net::HostLookup::State::Found && digits.address().port() == 47640);
+    net::HostLookup unknown; // (no such name can exist: refused without asking anyone)
+    CHECK(unknown.start("no such name.invalid", 5) == net::HostLookup::State::Looking);
+    for (int i = 0; i < 1000 && unknown.poll() == net::HostLookup::State::Looking; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    CHECK(unknown.state() == net::HostLookup::State::Failed && !unknown.error().empty());
 }
