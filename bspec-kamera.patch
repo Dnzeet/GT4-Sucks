@@ -1,0 +1,106 @@
+diff --git a/src/gt4r/app/screen_race.cpp b/src/gt4r/app/screen_race.cpp
+index 90324ae..28c5851 100644
+--- a/src/gt4r/app/screen_race.cpp
++++ b/src/gt4r/app/screen_race.cpp
+@@ -3692,8 +3692,9 @@ public:
+     void next_view() {
+         // Nothing while the opening shots run (a standing start's shots round the car, a rolling start's course cameras).
+         if (opening() || opening_tv()) return;
+-        // B-spec's Cross: the course's cameras or the car's own, its nose (0x374618).
+-        if (watched_) {
++        // B-spec's Cross in a watched replay: the course's cameras or the car's own, its nose (0x374618).
++        // (Ours: a B-spec race being run steps through every view the driver has, and the course's cameras.)
++        if (watched_ && replaying_) {
+             mount_ = mount_ == kTvView ? race::DriveCamera::kInCar : kTvView;
+             view_cut_ = true, replay_camera_.reset();
+             return;
+@@ -3702,8 +3703,8 @@ public:
+         std::vector<int> views(std::begin(DriveCamera::kViews), std::end(DriveCamera::kViews));
+         if (specii_) {
+             views = DriveCamera::specii_views(*specii_);
+-            const std::vector<race::CameraMount>& mounts = world_->visual(0).mounts(); // (a few cars have no interior place)
+-            std::erase_if(views, [&](int v) { return v == DriveCamera::kInterior && (size_t(v) >= mounts.size() || mounts[size_t(v)].flags == 0); });
++            // (a few cars have no interior place; B-spec may follow another car than the player's)
++            std::erase_if(views, [&](int v) { return v == DriveCamera::kInterior && !has_interior(watched_ ? focus() : 0); });
+         }
+         if (gt3_road_) views.assign(std::begin(DriveCamera::kPrologueViews), std::end(DriveCamera::kPrologueViews));
+         if (all_views_) {
+@@ -3712,6 +3713,10 @@ public:
+         }
+         // Then the player's own cameras.
+         for (const gt3r::race::CustomCamera& c : customs_) views.push_back(DriveCamera::kCustom + c.id);
++        if (watched_) { // (B-spec: the course's cameras last, so the first press from them goes to the car's views)
++            std::erase(views, kTvView);
++            views.push_back(kTvView);
++        }
+         size_t at = views.size() - 1;
+         for (size_t i = 0; i < views.size(); ++i)
+             if (views[i] == mount_) at = i;
+@@ -3719,6 +3724,12 @@ public:
+         if (mount_ == kTvView) replay_camera_.reset();
+         view_cut_ = true;
+     }
++    bool has_interior(size_t car) const {
++        const std::vector<race::CameraMount>& mounts = world_->visual(car).mounts();
++        return size_t(race::DriveCamera::kInterior) < mounts.size() && mounts[size_t(race::DriveCamera::kInterior)].flags != 0;
++    }
++    // Ours: a B-spec race shown from one of the car's views, which can be looked round from.
++    bool bspec_can_look() const { return watched_ && !replaying_ && !menu_scene_ && mount_ != kTvView; }
+     // [cameras] race_views: the game's three views, or ours as well; in_car_shake; chase_distance.
+     void set_view_options(bool all, bool shake, float chase_scale = 1.0f) { all_views_ = all, camera_.set_shake(shake), camera_.set_chase_scale(chase_scale); }
+     // Looking aside: the controller's left and right views, and a free right stick.
+@@ -4624,6 +4635,7 @@ public:
+     void follow(size_t car) {
+         if (car == focus_) return;
+         focus_ = car;
++        if (watched_ && mount_ == race::DriveCamera::kInterior && !has_interior(car)) mount_ = race::DriveCamera::kInCar;
+         event_steps_ = split_steps_ = gap_line_steps_ = -1, license_line_ms_ = -1, machine_line_.clear();
+         name_steps_ = watched_ && !replaying_ && !menu_scene_ ? 0 : -1;
+         camera_.reset(world_->cars()[car]);
+@@ -6027,7 +6039,19 @@ public:
+             const bool free_stick = (touch_look_ || (!app.input().wheel_steering(0) && !input::console_layout(app.input(), 0))) && !vr::head_looks(app);
+             race_->set_look((player_input_.views & input::RaceInput::kLeftView) != 0, (player_input_.views & input::RaceInput::kRightView) != 0, free_stick ? player_input_.stick[2] : 0,
+                             free_stick ? player_input_.stick[3] : 0);
++        } else if (race_->bspec_can_look() && !race_->viewing() && !paused_ && !pit_open_ && !vr::head_looks(app)) {
++            float x = 0, y = 0;
++            if (bspec_finger_) { // (as the driving controls' look: straight ahead at the touch, sideways by the drag)
++                const float a = std::clamp((bspec_finger_x_ - bspec_finger_from_) / 160.0f, -2.0f, 2.0f) * 1.5707964f;
++                x = std::sin(a), y = std::cos(a);
++            } else if (!app.input().wheel_steering(0)) {
++                const auto& stick = app.input().race_pad(0);
++                const float rx = stick.axis_fine(gt3r::PadAxis::RX), ry = -stick.axis_fine(gt3r::PadAxis::RY);
++                if (rx * rx + ry * ry > 0.09f) x = rx, y = ry;
++            }
++            race_->set_look(false, false, x, y);
+         } else {
++            bspec_finger_.reset();
+             race_->set_look(false, false, 0, 0);
+         }
+         look_back_ = mine ? (player_input_.views & (input::RaceInput::kBackView | input::RaceInput::kRearView)) != 0 : gt3r::race::look_back_held(app.input().race_pad(0), false);
+@@ -6095,6 +6119,17 @@ public:
+             if (race_) editor_->event(e, editor_scene());
+             return;
+         }
++        // Ours: in a B-spec race, fingers the on-screen controls leave (the open screen) drag to look round.
++        if (e.type == SDL_EVENT_FINGER_DOWN && e.tfinger.touchID != SDL_MOUSE_TOUCHID) {
++            if (race_ && race_->bspec_can_look() && !paused_ && !pit_open_)
++                bspec_finger_ = e.tfinger.fingerID, bspec_finger_from_ = bspec_finger_x_ = e.tfinger.x;
++        } else if (e.type == SDL_EVENT_FINGER_MOTION && bspec_finger_ == e.tfinger.fingerID) {
++            bspec_finger_x_ = e.tfinger.x;
++        } else if ((e.type == SDL_EVENT_FINGER_UP || e.type == SDL_EVENT_FINGER_CANCELED) && bspec_finger_ == e.tfinger.fingerID) {
++            bspec_finger_.reset();
++        } else if (e.type == SDL_EVENT_WILL_ENTER_BACKGROUND) {
++            bspec_finger_.reset();
++        }
+         if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+             bg_episode_.foreground();
+             return;
+@@ -9363,6 +9398,8 @@ private:
+     HudState hud_state_;
+     HudOptions hud_opts_; // Settings > Views & replays > Race display: the parts of the display left on
+     std::string error_;
++    std::optional<SDL_FingerID> bspec_finger_; // the finger looking round in a B-spec race
++    float bspec_finger_from_ = 0, bspec_finger_x_ = 0;
+     bool paused_ = false, look_back_ = false, from_menus_ = false;
+     bool touch_look_ = false; // a finger on the on-screen controls' open screen looks around (read_controls)
+     bool attract_ = false; // a recorded race the title's time-out plays (RaceStart::attract)
