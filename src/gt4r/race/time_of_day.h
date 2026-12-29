@@ -60,6 +60,12 @@ public:
     // How a race keeps its time in its options (app/race_world.h WorldSetup::options), and so in its replays.
     static constexpr const char* kHourOption = "gt4r_day_hour";   // the hour it starts at (none: the course's own)
     static constexpr const char* kSpeedOption = "gt4r_day_speed"; // the clock's speed
+    // A named time and a time speed (time_name's and speed_name's indices) into those options; nothing for the course's own.
+    template <class Options> static void put(Options& options, int time, int speed) {
+        if (time == 0 && speed == 0) return;
+        options[kHourOption] = time_hour(time);
+        options[kSpeedOption] = float(speed_value(speed));
+    }
 
 private:
     bool active_ = false;

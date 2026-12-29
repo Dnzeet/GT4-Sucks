@@ -109,6 +109,24 @@ TEST(net_lobby_records_cpu_tire_rule) {
             r.limits = m.limits;
             const Bytes without = net::encode_member(r, true);
             CHECK(with.size() == without.size() + 11 && std::equal(without.begin(), without.end(), with.begin()));
+            // The time of day after them (or alone), the same way; a time this build has no name for is the course's own.
+            net::Member d = r;
+            d.rules.day_time = 5, d.rules.day_speed = 3;
+            const Bytes alone = net::encode_member(d, true);
+            CHECK(alone.size() == without.size() + 4 && std::equal(without.begin(), without.end(), alone.begin()));
+            std::optional<net::Member> sky = net::decode_member(alone);
+            CHECK(sky && *sky == d && sky->rules.day_time == 5 && sky->rules.day_speed == 3 && sky->lobby_name == "A cup");
+            d.limits = back->limits;
+            const Bytes both = net::encode_member(d, true);
+            CHECK(both.size() == with.size() + 4 && std::equal(with.begin(), with.end(), both.begin()));
+            sky = net::decode_member(both);
+            CHECK(sky && *sky == d && sky->limits == d.limits && sky->rules.day_time == 5);
+            Bytes unknown = both;
+            unknown[unknown.size() - 2] = 200;
+            sky = net::decode_member(unknown);
+            CHECK(sky && sky->rules.day_time == 0 && sky->rules.day_speed == 3 && sky->limits == d.limits);
+            const std::optional<net::Member> guest = net::decode_member(net::encode_member(d, false));
+            CHECK(guest && guest->rules.day_time == 0 && guest->rules.day_speed == 0); // (the host's alone)
             // Each rule on its own.
             net::LobbyLimits l;
             const net::CarBuilder::Build mr{3, {10, 40}};

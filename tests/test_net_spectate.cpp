@@ -215,6 +215,17 @@ TEST(net_spectate_card) {
     modded.course_digest = std::string(64, 'c');
     const std::optional<net::WatchCard> on_mod = net::decode_card(net::encode_card(modded));
     CHECK(d->course_digest.empty() && on_mod && on_mod->course_digest == modded.course_digest && on_mod->cars.size() == 3);
+    // The host's time of day last, on the disc's course or a mod's; without one the card is as it was.
+    for (net::WatchCard dusk : {c, modded}) {
+        const size_t plain = net::encode_card(dusk).size();
+        dusk.rules.day_time = 6, dusk.rules.day_speed = 2;
+        const Bytes with = net::encode_card(dusk);
+        const std::optional<net::WatchCard> seen = net::decode_card(with);
+        CHECK(with.size() > plain && seen && seen->rules.day_time == 6 && seen->rules.day_speed == 2 && seen->course_digest == dusk.course_digest);
+        CHECK(net::race_of(*seen, {}).rules.day_time == 6);
+        CHECK(!net::decode_card(ByteSpan(with.data(), with.size() - 1)));
+    }
+    CHECK(d->rules.day_time == 0 && d->rules.day_speed == 0);
     // Cut anywhere: nothing, and no crash. A course that would leave its folder: nothing.
     for (size_t n = 0; n < b.size(); ++n) CHECK(!net::decode_card(ByteSpan(b.data(), n)));
     c.course = "../secret";
