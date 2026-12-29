@@ -1,5 +1,6 @@
 #include "gt4r/app/picture_shape.h"
 #include "gt4r/app/race_hud.h"
+#include "gt4r/app/race_hud_gt7.h"
 #include "gt4r/app/race_hybrid_monitor.h"
 #include "formats/pcsx2_textures.h"
 #include "gt4r/app/kanji_cells.h"
@@ -1582,6 +1583,28 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
         return draw_plate();
     }
     if (s.replay && s.replay_shown <= 0) return draw_plate();
+    if (s.gt7_style && !s.bspec && !s.hybrid) {
+        edge.reset();
+        Gt7HudContext gt7;
+        gt7.r = impl_->r;
+        gt7.mph = impl_->mph;
+        gt7.side = game_area::side();
+        gt7.top = game_area::top();
+        gt7.scale = scale();
+        gt7.map = impl_->map.valid() ? &impl_->map : nullptr;
+        gt7.map_texture = impl_->map_texture;
+        gt7.draw_text = [this](const char* font_name, float percent, int variant, float x, float y, int flags, u32 color, float opacity,
+                               const std::string& text) {
+            impl_->draw_text(impl_->font(font_name, percent, variant), x, y, flags, color, opacity, text);
+        };
+        gt7.fill = [this](const DisplayRect& at, u8 red, u8 green, u8 blue, float alpha) { impl_->fill(at, red, green, blue, alpha); };
+        gt7.draw_words = [this, &s] { impl_->draw_words(s); };
+        draw_gt7_hud(gt7, s);
+        draw_plate();
+        draw_car_name(s.show_meter);
+        if (!s.tooltip.empty() && !s.replay) impl_->draw_tooltip(s.tooltip, s.opacity);
+        return;
+    }
     edge.reset(), edge.emplace(-1);
     // The map, the place, the laps and the times by the options' parts; a replay's display draws them too (its list 0x39F878
     // by the display's parts +0x58: the options' word when the replay's display is on, RaceDisplay::vf56 0x3A2040), without

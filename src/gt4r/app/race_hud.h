@@ -126,6 +126,7 @@ struct HudState {
     // Ours: the panel's parts showing (Settings > Views & replays > Race display; HudOptions below).
     bool show_gauges = true, show_gear = true, show_signs = true, show_shift_lamp = true, show_pedals = true,
          show_tires = true, show_fuel = true, show_odometer = true;
+    bool gt7_style = false; // Ours: experimental GT7-style vector HUD ([cameras] hud_style = gt7)
     // The steering display (RaceSteeringDisplay): the player's steering, -1 full left .. 1 full right; none when it is off. It
     // takes the G meter's place and puts the small panel on in every view.
     std::optional<float> steering;
@@ -139,7 +140,7 @@ struct HudState {
 // every part (the words in the middle, the replay's plates and the tooltips stay).
 struct HudOptions {
     bool all = true, map = true, time = true, lap = true, position = true, gauges = true, gear = true, signs = true, shift_lamp = true,
-         g_meter = true, pedals = true, tires = true, fuel = true, odometer = true;
+         g_meter = true, pedals = true, tires = true, fuel = true, odometer = true, gt7 = false;
 
     // `word(key, otherwise)` is a [cameras] word, in lower case.
     template <class Word>
@@ -149,6 +150,7 @@ struct HudOptions {
         o.all = on("hud_all"), o.map = on("hud_map"), o.time = on("hud_time"), o.lap = on("hud_lap"), o.position = on("hud_position");
         o.gauges = on("hud_gauges"), o.gear = on("hud_gear"), o.signs = on("hud_signs"), o.shift_lamp = on("hud_shift_lamp");
         o.g_meter = on("g_meter"), o.pedals = on("hud_pedals"), o.tires = on("hud_tires"), o.fuel = on("hud_fuel"), o.odometer = on("hud_odometer");
+        o.gt7 = word("hud_style", "gt4") == "gt7";
         return o;
     }
 
@@ -157,7 +159,7 @@ struct HudOptions {
         h.show_position = h.show_position && all && position, h.show_meter = h.show_meter && all, h.show_car_name = h.show_car_name && all;
         h.show_gauges = all && gauges, h.show_gear = all && gear, h.show_signs = all && signs, h.show_shift_lamp = all && shift_lamp;
         h.show_g_meter = h.show_g_meter && all && g_meter, h.show_pedals = all && pedals, h.show_tires = all && tires, h.show_fuel = all && fuel;
-        h.show_odometer = all && odometer;
+        h.show_odometer = all && odometer, h.gt7_style = gt7;
     }
 };
 

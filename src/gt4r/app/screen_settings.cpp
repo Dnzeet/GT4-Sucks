@@ -793,6 +793,7 @@ private:
         config_row(app, "Effect", "video", "backfire", {{"original", "Original"}, {"realistic", "Advance"}}, "realistic");
         // Each part of the race display, shown or hidden (the game's own display options still apply: a part the options hide stays hidden).
         rows_.heading("Race display");
+        config_row(app, "HUD style", "cameras", "hud_style", {{"gt4", "Gran Turismo 4 (original)"}, {"gt7", "Gran Turismo 7 (modern)"}}, "gt4");
         const std::vector<std::pair<std::string, std::string>> shown{{"on", "Shown"}, {"off", "Hidden"}};
         config_row(app, "All of it", "cameras", "hud_all", shown, "on");
         config_row(app, "Map", "cameras", "hud_map", shown, "on");
