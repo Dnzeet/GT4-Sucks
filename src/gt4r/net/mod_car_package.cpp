@@ -1,7 +1,9 @@
 #include "gt4r/net/mod_car_package.h"
 
+#include "gt4r/audio/mod_car_sound.h"
 #include "gt4r/formats/db/mod_cars.h"
 
+#include "audio/music_file.h"
 #include "base/config.h"
 #include "base/file.h"
 #include "formats/model/gltf.h"
@@ -31,13 +33,23 @@ std::string lower_ext(const std::string& p) {
     return e;
 }
 
-// The files of a car file a package carries, as written (paths from the mod's folder): its pictures and its bodies of its own.
+// The files of a car file a package carries, as written (paths from the mod's folder): its pictures, its bodies of its own
+// and its sounds.
 std::vector<std::string> named_files(const db::ModCarDef& d) {
     std::vector<std::string> out;
     for (const std::string* s : {&d.thumb, &d.picture, &d.logo, &d.tire, &d.tire_blur, &d.tire_front, &d.tire_rear, &d.tire_blur_front,
                                  &d.tire_blur_rear, &d.model_file, &d.model_menu, &d.model_race, &d.model_time[0], &d.model_time[1], &d.model_time[2]})
         if (!s->empty() && std::find(out.begin(), out.end(), *s) == out.end()) out.push_back(*s);
+    for (const std::string* s : d.sounds.files())
+        if (std::find(out.begin(), out.end(), *s) == out.end()) out.push_back(*s);
     return out;
+}
+
+// A sound of a car file: whether `path` is one, and an engine's or exhaust's bank rather than a recording.
+bool sound_file(const db::ModCarDef& d, const std::string& path, bool& bank) {
+    const db::ModCarDef::Sounds& s = d.sounds;
+    bank = path == s.engine || path == s.exhaust || std::find(s.exhaust_by.begin(), s.exhaust_by.end(), path) != s.exhaust_by.end();
+    return bank || path == s.turbo || path == s.blow_off || path == s.gear_whine || path == s.backfire[0] || path == s.backfire[1];
 }
 
 // A car file's tire pictures, both axles' and each axle's own, still and turning.
@@ -50,6 +62,12 @@ std::array<const std::string*, 6> tire_files(const db::ModCarDef& d) {
 bool named_paths(const db::ModCarDef& d, std::string* error) {
     for (const std::string* file : tire_files(d))
         if (!file->empty() && lower_ext(*file) != "png") return fail(error, "the tire picture '" + *file + "' must be a .png file");
+    for (const std::string* file : d.sounds.files()) {
+        bool bank = false;
+        sound_file(d, *file, bank);
+        if (bank ? lower_ext(*file) != "engn" : gt3r::music_file_type(*file) == gt3r::MusicFileType::None)
+            return fail(error, "the sound '" + *file + "' must be " + (bank ? "an .engn file" : "a .wav, .flac, .ogg or .mp3 file"));
+    }
     std::map<std::string, std::string> by_lower;
     for (const std::string& f : named_files(d))
         if (const auto [it, fresh] = by_lower.try_emplace(gt3r::to_lower(f), f); !fresh)
@@ -68,6 +86,8 @@ bool package_file(const std::string& path, size_t size, const std::string& label
         if (size > (4u << 20)) return fail(error, path + " is larger than 4 MB");
     } else if (ext == "glb") {
         if (size > (64u << 20)) return fail(error, path + " is larger than 64 MB"); // (as patches/engine/zz-mod-car-size-limits.patch)
+    } else if (ext == "engn" || gt3r::music_file_type(path) != gt3r::MusicFileType::None) {
+        if (size > audio::kMaxModSoundBytes) return fail(error, path + " is larger than " + std::to_string(audio::kMaxModSoundBytes >> 20) + " MB");
     } else return fail(error, "file type not allowed: " + path);
     return true;
 }
@@ -142,6 +162,14 @@ std::optional<Bytes> build_package(db::SpecDb& db, const std::string& label, std
                 return std::nullopt;
             }
         }
+        if (bool bank = false; sound_file(*d, f, bank)) {
+            try {
+                audio::check_mod_car_sound(*data, f, bank);
+            } catch (const std::exception& e) {
+                fail(error, f + ": " + e.what());
+                return std::nullopt;
+            }
+        }
         p.files.push_back({f, std::move(*data)});
     }
     Bytes blob = gt3r::game::serialize_mod_package(p);
@@ -154,8 +182,8 @@ std::optional<Bytes> build_package(db::SpecDb& db, const std::string& label, std
 
 std::optional<gt3r::game::ModPackage> parse_package(ByteSpan blob, std::string* error) {
     // GT3PKG1. GT4's six body keys, three dealer pictures, six tire pictures (both axles' and each axle's own, still and
-    // turning) and car file can exceed the shared engine reader's limit. The wire format and byte limits are the same.
-    constexpr size_t kMaxFiles = 1 + 6 + 3 + 6;
+    // turning), ten sounds and car file can exceed the shared engine reader's limit. The wire format and byte limits are the same.
+    constexpr size_t kMaxFiles = 1 + 6 + 3 + 6 + 10;
     auto bad = [&](const std::string& why) -> std::optional<gt3r::game::ModPackage> {
         fail(error, "package: " + why);
         return std::nullopt;
@@ -258,6 +286,12 @@ bool validate_package(const gt3r::game::ModPackage& p, db::SpecDb& db, const std
                     o.layer = "wing_body";
                     if (gt3r::load_glb(f.data, o).meshes.empty()) return fail(error, f.path + "'s wing_body has nothing to draw");
                 }
+            } catch (const std::exception& ex) {
+                return fail(error, f.path + ": " + ex.what());
+            }
+        } else if (bool bank = false; sound_file(*d, f.path, bank)) {
+            try {
+                audio::check_mod_car_sound(f.data, f.path, bank);
             } catch (const std::exception& ex) {
                 return fail(error, f.path + ": " + ex.what());
             }

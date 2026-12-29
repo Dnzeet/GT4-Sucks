@@ -199,10 +199,79 @@ class ClosedSessions(unittest.TestCase):
         directory.check_sessions()
         self.assertEqual(listed(), ["DEADCODE", "NOANSWER", "OPENCODE"])
 
+    def test_spectating(self):
+        import time
+        directory = d.Directory()
+        row = {"relay": "relay.test", "code": "ABCD2345", "name": "n", "disc": "gt4-specii", "track": "t", "track_name": "T",
+               "players": [{"name": "p", "position": 1, "lap": 2}], "player_limit": 8, "racing": True, "game": "gt4r-specii",
+               "owner": "x", "updated": time.time()}
+        key = ("relay.test", "ABCD2345")
+        directory.rows[key] = row
+        check = d.check_sessions
+        self.addCleanup(setattr, d, "check_sessions", check)
+
+        def after(flags, spectators, racing=True):
+            row["racing"] = racing
+            d.check_sessions = lambda rows: {key: (True, flags, spectators)}
+            directory.check_sessions()
+            return directory.snapshot({})["lobbies"][0], d.racing_byte(row)
+
+        lobby = directory.snapshot({})["lobbies"][0]  # (not asked yet)
+        self.assertEqual((lobby["spectating_allowed"], lobby["watchable"], lobby["watch_link"], lobby["spectators"]), (None, False, None, 0))
+        lobby, byte = after(None, 0)  # an older relay
+        self.assertEqual((lobby["spectating_allowed"], lobby["watchable"], byte), (None, False, 1))
+        lobby, byte = after(0, 0)  # an older host, or one that forbids it
+        self.assertEqual((lobby["spectating_allowed"], lobby["watchable"], byte), (False, False, 1))
+        lobby, byte = after(1, 1, racing=False)
+        self.assertEqual((lobby["spectating_allowed"], lobby["watchable"], byte), (True, False, 0))
+        lobby, byte = after(3, 4)
+        self.assertEqual((lobby["watchable"], lobby["spectators"], byte), (True, 4, 3))
+        self.assertEqual(lobby["watch_link"], "gt4specii://join/ABCD2345?server=relay.test&watch=1")
+        self.assertNotIn("flags", lobby)
+        whole = directory.snapshot({})
+        self.assertEqual((whole["watchable_count"], whole["spectator_count"]), (1, 4))
+
     def test_relay_address(self):
         self.assertEqual(d.relay_address("relay.gtmods.site"), ("relay.gtmods.site", 47631))
         self.assertEqual(d.relay_address("1.2.3.4:9"), ("1.2.3.4", 9))
         self.assertEqual(d.relay_address("[::1]:5"), ("::1", 5))
+
+
+class Games(unittest.TestCase):
+    """Each game's lobbies are its own list's: the id a game sends keeps them apart."""
+
+    def ask(self, directory, kind, body):
+        sock = Sock()
+        directory.handle(sock, d.Directory._packet(kind, directory._cookie(ADDR, int(d.time.time() // 30)), body).ljust(1200, b"\0"), ADDR)
+        return sock.sent[-1]
+
+    def publish(self, directory, code, game):
+        text = d._string
+        body = (text("relay.gtmods.site:47631") + text(code) + text("Lobby") + text("ttr-us-1.00/3") + text("tt_tsukuba") + text("Tsukuba") +
+                bytes((1,)) + text("Rider") + bytes((0, 0, 6, 0)) + (text(game) if game else b""))
+        return self.ask(directory, d.PUBLISH, body)[5]
+
+    def codes(self, directory, game):
+        body = d._string("relay.gtmods.site") + d._string("ttr-us-1.00/3") + struct.pack("<H", 0) + (d._string(game) if game else b"")
+        packet = self.ask(directory, d.BROWSE, body)
+        self.assertEqual(packet[5], d.LISTINGS)
+        r, found = d.Reader(packet[14:]), []
+        r.u16(), r.u16()
+        for _ in range(r.u8()):
+            r.string()
+            found.append(r.string())
+            r.string(), r.string(), r.string(), r.take(3)
+        return found
+
+    def test_tourist_trophy_has_its_own_list(self):
+        directory = d.Directory()
+        self.assertEqual(self.publish(directory, "ABCD2345", "tt-rspec"), d.ACK)
+        self.assertEqual(self.publish(directory, "EFGH2345", ""), d.ACK)
+        self.assertEqual(self.publish(directory, "JKLM2345", "another"), d.ERROR)
+        self.assertEqual(self.codes(directory, "tt-rspec"), ["ABCD2345"])
+        self.assertEqual(self.codes(directory, ""), ["EFGH2345"])
+        lobby = directory.snapshot({"game": ["tt-rspec"]})["lobbies"][0]
+        self.assertEqual((lobby["game"], lobby["join_link"]), ("Tourist Trophy R-Spec", "ttr://join/ABCD2345?server=relay.gtmods.site"))
 
 
 if __name__ == "__main__":

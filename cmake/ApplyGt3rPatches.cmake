@@ -1,4 +1,4 @@
-# SpecII's changes to the shared engine (engine/gt3r), kept here as patches so ReSpecII builds stay self-contained:
+# SpecII's changes to the shared engine (engine/gt3r), kept here as patches so GT4 R-Spec builds stay self-contained:
 # every patches/engine/*.patch, in name order, onto the pinned engine. A patch already applied (CMake configures more
 # than once in one checkout) is recognized and left; one that does not fit the pinned engine stops the configure.
 file(GLOB _gt4r_engine_patches "${CMAKE_SOURCE_DIR}/patches/engine/*.patch")

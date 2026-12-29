@@ -104,6 +104,7 @@ void LobbyPage::install(Runtime& rt) {
     number("warns", [](const LobbyRow& r) { return int(r.warn); });
     number("isMarked", [](const LobbyRow& r) { return int(r.mark); });
     number("getState", [](const LobbyRow& r) { return r.state; });
+    number("getPart", [](const LobbyRow& r) { return r.part; });
     number("hasColor", [](const LobbyRow& r) { return int(r.color >= 0); });
     number("getRed", [](const LobbyRow& r) { return r.color & 255; });
     number("getGreen", [](const LobbyRow& r) { return (r.color >> 8) & 255; });

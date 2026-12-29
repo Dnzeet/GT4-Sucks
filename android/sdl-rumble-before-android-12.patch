@@ -1,0 +1,35 @@
+diff --git a/android-project/app/src/main/java/org/libsdl/app/SDLControllerManager.java b/android-project/app/src/main/java/org/libsdl/app/SDLControllerManager.java
+index a917a88..0fc47eb 100644
+--- a/android-project/app/src/main/java/org/libsdl/app/SDLControllerManager.java
++++ b/android-project/app/src/main/java/org/libsdl/app/SDLControllerManager.java
+@@ -291,6 +291,9 @@ class SDLJoystickHandler {
+                                 has_gyroscope = true;
+                             }
+                         }
++                    } else {
++                        Vibrator vibrator = joystickDevice.getVibrator();
++                        can_rumble = vibrator != null && vibrator.hasVibrator();
+                     }
+ 
+                     mJoysticks.add(joystick);
+@@ -691,7 +694,19 @@ class SDLHapticHandler {
+     }
+ 
+     void rumble(int device_id, float low_frequency_intensity, float high_frequency_intensity, int length) {
+-        // Not supported in older APIs
++        // Before Android 12 a controller has one vibrator, on or off whatever the amplitude asked for:
++        // only a rumble that is felt is passed on.
++        InputDevice device = InputDevice.getDevice(device_id);
++        Vibrator vibrator = device != null ? device.getVibrator() : null;
++        if (vibrator == null || !vibrator.hasVibrator()) {
++            return;
++        }
++        float intensity = Math.max(low_frequency_intensity, high_frequency_intensity);
++        if (intensity < 0.2f || length <= 0) {
++            vibrator.cancel();
++        } else {
++            vibrator.vibrate(length);
++        }
+     }
+ 
+     void stop(int device_id) {

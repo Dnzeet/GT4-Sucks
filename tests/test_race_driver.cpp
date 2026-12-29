@@ -282,15 +282,15 @@ TEST(driver_other_side) {
     const int before = rp::still_posture(c).places.shift_hand;
     CHECK(before == 1); // the left hand
     std::vector<rp::Cockpit> seats{c};
-    CHECK(!rp::seat_driver(seats, false)); // (already on the right)
-    CHECK(rp::seat_driver(seats, true));
+    CHECK(!rp::seat_driver(seats, 1)); // (already on the right)
+    CHECK(rp::seat_driver(seats, -1));
     const rp::Cockpit& m = seats[0];
     CHECK(near(m.seat.x, -0.37f) && near(m.wheel.x, 0.38f - 0.74f) && near(m.pedal[0].x, 0.3f - 0.74f) && near(m.pedal[1].x, 0.45f - 0.74f));
     CHECK(m.pedal[0].x < m.pedal[1].x); // (the feet keep their pedals)
     CHECK(near(m.seat.y, 0.2f) && near(m.wheel.z, -0.3f) && near(m.lever.y, 0.3f));
     CHECK(near(m.lever.x, -0.05f) && near(m.place_6c.x, -0.05f) && near(m.lever_pivot.x, 0.01f)); // (the gate as it was)
     CHECK(rp::still_posture(m).places.shift_hand == 2); // the right hand, on the console's side
-    CHECK(!rp::seat_driver(seats, true));
+    CHECK(!rp::seat_driver(seats, -1));
     // A lever beside the seat, outboard: the outboard hand on either side.
     rp::Cockpit o = c;
     o.lever = o.place_6c = v(0.7f, 0.3f, -0.1f);
@@ -308,19 +308,29 @@ TEST(driver_other_side) {
     rp::Cockpit co = c;
     rp::move_to_other_side(co); // (as the program seats one)
     std::vector<rp::Cockpit> pair{c, co};
-    CHECK(rp::seat_driver(pair, true));
+    CHECK(rp::seat_driver(pair, -1));
     CHECK(near(pair[0].seat.x, -0.37f) && near(pair[1].seat.x, 0.37f) && near(pair[1].wheel.x, 0.38f));
+    // The middle: the seat on the centerline, everything the driver reaches as far from it as before, the same hand on the
+    // lever; no room for a co-driver.
+    std::vector<rp::Cockpit> single{c, co};
+    CHECK(rp::seat_driver(single, 0) && single.size() == 1);
+    CHECK(near(single[0].seat.x, 0) && near(single[0].wheel.x, 0.01f) && near(single[0].pedal[0].x, -0.07f) && near(single[0].pedal[1].x, 0.08f));
+    CHECK(near(single[0].lever.x, -0.32f) && near(single[0].place_6c.x, -0.32f) && near(single[0].lever_pivot.x, 0.01f) && near(single[0].seat.y, 0.2f));
+    CHECK(rp::still_posture(single[0]).places.shift_hand == before);
+    CHECK(!rp::seat_driver(single, 0) && !rp::seat_driver(single, -1)); // (already there; a centered seat has no side)
+    std::vector<rp::Cockpit> from_left{co};
+    CHECK(rp::seat_driver(from_left, 0) && near(from_left[0].seat.x, 0));
     // No side to change: a centered seat, the handlebar cockpits.
     rp::Cockpit mid = c;
     mid.seat.x = rp::f(0);
     std::vector<rp::Cockpit> one{mid};
-    CHECK(!rp::seat_driver(one, true) && !rp::seat_driver(one, false));
+    CHECK(!rp::seat_driver(one, -1) && !rp::seat_driver(one, 1));
     rp::Cockpit bars = c;
     bars.handlebars = true;
     std::vector<rp::Cockpit> ride{bars};
-    CHECK(!rp::seat_driver(ride, true) && near(ride[0].seat.x, 0.37f));
+    CHECK(!rp::seat_driver(ride, -1) && near(ride[0].seat.x, 0.37f));
     std::vector<rp::Cockpit> none;
-    CHECK(!rp::seat_driver(none, true));
+    CHECK(!rp::seat_driver(none, -1));
 }
 
 // Every car of the disc with a side to its seat moved to the other: the driver's places as they were against the seat, the
@@ -344,7 +354,7 @@ TEST(driver_other_side_disc) {
             std::vector<rp::Cockpit> seats{c, co};
             const bool on_left = c.seat.x < rp::f(0);
             left += on_left;
-            if (!rp::seat_driver(seats, !on_left)) {
+            if (!rp::seat_driver(seats, on_left ? 1 : -1)) {
                 centered += 1;
                 CHECK(c.handlebars || c.seat.x == rp::f(0));
                 continue;

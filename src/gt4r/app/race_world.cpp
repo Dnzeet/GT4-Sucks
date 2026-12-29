@@ -11,6 +11,7 @@
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/program_tables_prologue.h"
 
+#include "base/hitch.h"
 #include "base/log.h"
 #include "gt4r/audio/race_sound.h"
 #include "gt4r/audio/app_sound.h"
@@ -29,6 +30,7 @@
 #include "gt4r/race/car_spec.h"
 #include "gt4r/race/course_ahead.h"
 #include "gt4r/race/exhaust_flames.h"
+#include "gt4r/race/exhaust_smoke.h"
 #include "gt4r/sim/race_rules.h"
 #include "gt4r/sim/record_image.h"
 #include "gt4r/race/driver_figure.h"
@@ -239,6 +241,13 @@ struct RaceWorld::Impl {
     // The sun's and the glows' ray tests' histories (OcclusionHistory), one per view (by its View3D).
     std::unordered_map<const render::View3D*, gt3r::race::OcclusionHistory> occlusion;
     gt3r::race::TyreSmoke smoke;
+    // The mod cars' exhaust smoke ([exhaust_smoke]) and what each entry's car file asks for.
+    race::ExhaustSmoke exhaust_smoke;
+    struct SmokingCar {
+        std::optional<db::ModCarDef::ExhaustSmokeSpec> spec;
+        float max_rpm = 7000;
+    };
+    std::vector<SmokingCar> smoking;
     gt3r::race::VolumetricSpray vol_spray;
     // A mod course's weather (the shared engine's race/weather.h): what its [weather] asks for at the player's level
     // ([video] weather_effects), the lightning's schedule from the course's label, the rain's streaks, the sounds made for it.
@@ -685,6 +694,14 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         gt3r::race::TyreSmoke::LoadOptions smoke_options;
         smoke_options.blend = course::smoke_blend(env0);
         m.smoke.load(gpu, env0, course_->section(course::kSlotSmoke), smoke_options);
+        m.smoking.assign(setup.entries.size(), {});
+        bool smokes = false;
+        for (size_t i = 0; i < setup.entries.size(); ++i)
+            if (const db::ModCarDef* def = app.db()->mod_cars().def(setup.entries[i].label); def && def->exhaust_smoke) {
+                m.smoking[i] = {def->exhaust_smoke, std::max(1000.0f, def->max_rpm.value_or(7000.0f))};
+                smokes = true;
+            }
+        if (smokes) m.exhaust_smoke.load(gpu, env0, course_->section(course::kSlotSmoke));
         m.vol_spray.load(env0);
         m.smoke_fog = env0.size() >= 0x14 && (rd32(env0, 0x10) & 0x40000) != 0;
         const bool prologue = app.db()->prologue();
@@ -1388,6 +1405,7 @@ struct RaceWorld::Saved {
     std::optional<sim::ai::PitStops> pits;
     std::optional<race::LogReader> player; // (a live race: none)
     std::shared_ptr<const gt3r::race::TyreSmoke::State> smoke; // (a live race's: save_live_state)
+    std::optional<race::ExhaustSmoke::State> exhaust_smoke;    // (the same)
     Bytes particles;
     WorldSetup setup;
     std::vector<std::optional<WorldEntry>> overrides;
@@ -1449,6 +1467,7 @@ bool RaceWorld::load_state(const Saved& s) {
 std::shared_ptr<const RaceWorld::Saved> RaceWorld::save_live_state() const {
     if (playing_ || !session_ || sim_ != session_.get()) return nullptr;
     auto s = std::make_shared<Saved>(*this);
+    if (impl_->exhaust_smoke.loaded()) s->exhaust_smoke = impl_->exhaust_smoke.state();
     s->smoke = impl_->smoke.state(), s->particles = particles_payload();
     return s;
 }
@@ -1458,6 +1477,7 @@ bool RaceWorld::load_live_state(const Saved& s) {
     put_back(s);
     impl_->vol_spray.clear();
     impl_->smoke.set_state(*s.smoke);
+    if (s.exhaust_smoke) impl_->exhaust_smoke.set_state(*s.exhaust_smoke);
     restore_particles(s.particles);
     return true;
 }
@@ -2035,6 +2055,7 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
     m.live_cars = live;
     effects_.step();
     if (camera && m.sound) {
+        const Uint64 start = SDL_GetTicksNS();
         m.sound->set_more_cameras(m.more_cameras);
         m.sound->set_backfire_mode(race::ExhaustFlameLook::parse_backfire_mode(backfire_name(gt3r::to_lower(app_.config().get("video", "backfire").value_or("realistic")))));
         for (size_t i = 0; i < car_visuals_.size(); ++i)
@@ -2048,6 +2069,7 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
         if (hear_pit)
             for (const char* name : m.pit_sounds) m.sound->pit_effect(name);
         m.sound->refueling(hear_pit && m.pit_scene->hose());
+        gt3r::hitch::work.sound_ms += double(SDL_GetTicksNS() - start) / 1e6;
     }
     // A mod course's weather sounds: the rain's hiss while the race's sound plays, a peal of thunder for each strike whose
     // thunder time the weather's clock passed since the last picture (none across a jump).
@@ -2152,6 +2174,18 @@ void RaceWorld::present(std::span<const race::CarState> cars, const audio::Sound
         }
         m.particles->update();
     }
+    if (m.exhaust_smoke.loaded()) {
+        const float seconds = setup_.rate.length();
+        for (size_t c = 0; c < cars.size() && c < car_visuals_.size() && c < m.smoking.size(); ++c) {
+            const Impl::SmokingCar& s = m.smoking[c];
+            if (!s.spec) continue;
+            const std::optional<race::RoadPoint> g = race::road_point(road, cars[c].position.x, cars[c].position.z, cars[c].position.y + 1.0f);
+            m.exhaust_smoke.emit(c, *s.spec, car_visuals_[c]->exhaust_ends(), car_visuals_[c]->body_matrix(cars[c]),
+                                 {cars[c].velocity.x, cars[c].velocity.y, cars[c].velocity.z}, cars[c].throttle, cars[c].engine_rpm, s.max_rpm,
+                                 g ? g->light : 1.0f, seconds, g ? g->height : -1e9f);
+        }
+        m.exhaust_smoke.update(seconds);
+    }
     if (!m.smoke.loaded()) return;
     bool want_vol_spray = false;
     const bool modern_gpu = app_.gpu() != nullptr && app_.gpu()->cinema_ready();
@@ -2234,6 +2268,7 @@ void RaceWorld::restore_particles(const std::optional<Bytes>& payload) {
 
 void RaceWorld::clear_effects() {
     impl_->smoke.clear();
+    impl_->exhaust_smoke.clear();
     impl_->vol_spray.clear();
     if (impl_->particles) impl_->particles->clear();
 }
@@ -2361,6 +2396,7 @@ void RaceWorld::render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarS
     Impl::ViewState& v = m.views[first_view ? 0 : 1];
     if (!v.view) v.view = std::make_unique<render::View3D>(*app_.gpu());
     const float aspect = rect.w / std::max(rect.h, 1.0f);
+    const Uint64 start = SDL_GetTicksNS();
     Scene scene = collect(cars, pose, focus, hidden, half, aspect, rect.h);
     // The camera's near plane, where the guard band clips too (docs/formats/camera.md "Near and far"). (The backdrop's far plane
     // lies a hundred times as far as the scenery's.)
@@ -2372,7 +2408,10 @@ void RaceWorld::render(Ui& ui, const SDL_FRect& rect, std::span<const race::CarS
         if ((lens_->jitter_x != 0 || lens_->jitter_y != 0) && v.view->pixel_width() > 0 && v.view->pixel_height() > 0) // (clip space: 2 across)
             proj = render::translate({2.0f * lens_->jitter_x / float(v.view->pixel_width()), 2.0f * lens_->jitter_y / float(v.view->pixel_height()), 0}) * proj;
     }
+    const Uint64 draw = SDL_GetTicksNS();
+    gt3r::hitch::work.setup_ms += double(draw - start) / 1e6;
     draw_view(ui, *v.view, rect, cars, pose, proj, render::Frustum::symmetric(pose.fovy(aspect), aspect), scene);
+    gt3r::hitch::work.draw_ms += double(SDL_GetTicksNS() - draw) / 1e6;
     if (v.frame == 5) {
         const race::CarState& me = cars[std::min(focus, cars.size() - 1)];
         app_.log_display();
@@ -2660,7 +2699,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
     // The sparks and the leaves: the one-player view and the photos, not a split screen's halves (0x33EAB8).
     if (!split && m.particles)
         m.particles->add_items(m.items, pose.view, effects_blend_, lens_.has_value(), env, race::engine_multiplies_picture() ? course_->color_scale() : 1.0f);
-    if (m.smoke.loaded()) {
+    if (m.smoke.loaded() || m.exhaust_smoke.loaded()) {
         // The puffs after everything else of the scene, facing the camera.
         gt3r::race::TyreSmoke::View sv;
         sv.forward = RVec{-pose.view.at(2, 0), -pose.view.at(2, 1), -pose.view.at(2, 2)};
@@ -2671,6 +2710,7 @@ RaceWorld::Scene RaceWorld::collect(std::span<const race::CarState> cars, const 
         if (m.smoke_fog && env.has_env) sv.fog_a = env.fog_a, sv.fog_b = env.fog_b;
         const size_t smoke_first = m.items.size();
         m.smoke.add_items(m.items, pose.eye, cam_right, cam_up, sv);
+        m.exhaust_smoke.add_items(m.items, pose.eye, cam_right, cam_up, sv);
         for (size_t k = smoke_first; k < m.items.size(); ++k) m.items[k].cinema_class = 4;
         // Ours, a video export's render: the puffs scaled about the eye (the same on the screen, nearer or farther by a tenth of
         // their distance), so where a puff cuts through a model moves from render to render and the mean fades it.
@@ -2996,7 +3036,7 @@ void RaceWorld::draw_view(Ui& ui, render::View3D& view3d, const SDL_FRect& rect,
     const bool adding = lens_ && (lens_->video || lens_->accumulate == render::DrawOptions::Accumulate::Add);
     const int osp = course_->smoke_division() > 1 && app_.smaller_smoke() && !adding ? 4 : 0;
     o.offscreen_particles = osp;
-    o.offscreen_far = osp ? m.smoke.farthest(pose.eye) : -1.0f;
+    o.offscreen_far = osp ? std::max(m.smoke.farthest(pose.eye), m.exhaust_smoke.farthest(pose.eye)) : -1.0f;
     if (lens_) o.dof = lens_->dof, o.vignette = lens_->vignette, o.accumulate = lens_->accumulate, o.accumulate_quiet = lens_->quiet;
     if (lens_ && lens_->video) {
         o.vignette = effects_vignette; // (the replay's own: not a lens's)

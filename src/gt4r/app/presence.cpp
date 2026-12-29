@@ -4,6 +4,7 @@
 
 #include "app/online_lobby.h"
 #include "gt4r/net/lobby.h"
+#include "gt4r/net/spectate.h"
 #include "gt4r/net/version_check.h"
 
 #include "base/config.h"
@@ -60,7 +61,7 @@ void Presence::startup(App& app, bool allowed) {
     // (in the background: Linux runs xdg-mime), and taken from copies started with one while this one runs.
     if (allowed_) {
         std::thread([] {
-            if (!gt3r::platform::discord::register_url_scheme(gt3r::net::join_link_config().scheme, "GT4 SpecII Revisited"))
+            if (!gt3r::platform::discord::register_url_scheme(gt3r::net::join_link_config().scheme, "GT4 R-Spec"))
                 LOG_WARN("Could not register the %s:// join links", gt3r::net::join_link_config().scheme.c_str());
         }).detach();
         std::string error;
@@ -99,7 +100,7 @@ gt3r::platform::DiscordActivity Presence::activity(const PresenceText& t, long l
     a.state = t.state;
     a.start = since;
     a.large_image = kLogo;
-    a.large_text = "GT4 SpecII Revisited " + net::this_version().to_string();
+    a.large_text = "GT4 R-Spec " + net::this_version().to_string();
     a.party_size = t.party_size;
     a.party_max = t.party_max;
     return a;
@@ -120,8 +121,10 @@ void Presence::frame(App& app, const Screen* top) {
 #endif
     if (top && top->update_prompts() && app.disc() && gt3r::net::join_links().waiting()) {
         std::string server, code;
-        if (gt3r::net::parse_join_link(gt3r::net::join_links().take().value_or(""), server, code)) {
-            gt3r::request_launch_session({gt3r::LaunchSession::Kind::Join, code, server, true});
+        const std::string link = gt3r::net::join_links().take().value_or("");
+        if (gt3r::net::parse_join_link(link, server, code)) {
+            if (net::is_watch_link(link)) net::request_watch({server, code, true});
+            else gt3r::request_launch_session({gt3r::LaunchSession::Kind::Join, code, server, true});
             if (top->follows_aspect()) app.pop(); // (the game's title: its menus give way)
             app.push(make_online_game_screen(app));
             return; // (`top` is gone)

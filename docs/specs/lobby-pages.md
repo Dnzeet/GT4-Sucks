@@ -38,7 +38,7 @@ load the pictures from the disc at run time (`context.loadGpb`).
 | Course photo, map and lap length | They come from the course files and a movie-like still pack, which no menu face reads | Drawn by the app into the script's own faces (`MenuPainter::course_map`) |
 | Clipboard, join links, Discord | System services | The question is the script's dialog |
 | The race and its pages | Not the lobby | Unchanged |
-| 3D cars | The menus' own `CarFace` takes a car of the disc by its number: no mod cars, garage cars or six at once | The app's car preview (`CarPreview3D`), into the script's faces the same way |
+| 3D cars | The menus' own `CarFace` takes a car of the disc by its number: no mod cars, garage cars or several at once | The app's car preview (`CarPreview3D`), into the script's faces the same way |
 
 ## Checklist
 

@@ -11,9 +11,11 @@
 #include "platform/device_test_process.h"
 #include "gt4r/app/online.h"
 #include "gt4r/app/screen_saves.h"
+#include "gt4r/app/settings_help.h"
 #include "gt4r/app/settings_vr.h"
 #include "gt4r/app/page.h"
 #include "gt4r/app/presence.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/app/scoreboard.h"
 #include "gt4r/net/time_upload.h"
 #include "gt4r/app/text_field.h"
@@ -25,6 +27,7 @@
 #include "formats/pcsx2_textures.h"
 #include "race/custom_cameras.h"
 
+#include "app/frame_rate_choices.h"
 #include "base/build_info.h"
 #include "base/file.h"
 #include "base/log.h"
@@ -98,6 +101,8 @@ private:
 };
 
 class SettingsScreen : public Screen {
+    gt3r::FrameRateMenu frame_rates_;
+
 public:
     enum Page { kDisplay, kAudio, kControls, kViews, kDisc, kMods, kBoard, kPages };
     static_assert(int(kDisplay) == kDisplayPage && int(kMods) == kModsPage && int(kDisc) == kDiscPage && int(kBoard) == kBoardPage);
@@ -105,6 +110,8 @@ public:
     SettingsScreen(App& app, int page, std::string install) : scripted_(app.scripted()), page_(std::clamp(page, 0, int(kPages) - 1)), install_(std::move(install)) {}
 
     bool menu_input_any_device() const override { return true; }
+    bool follows_aspect() const override { return native(); }
+    bool holds_dynamic_resolution() const override { return native(); }
     // (nothing is taken in while a job reads the disc or the mods)
     bool takes_dropped_file(const std::string& path) const override { return dump_.running() || job_ || is_zip(path); }
     static bool is_zip(const std::string& path) { return path.size() > 4 && gt3r::to_lower(path.substr(path.size() - 4)) == ".zip"; }
@@ -117,6 +124,9 @@ public:
     }
 
     void update(App& app, double dt) override {
+        // (the leaderboard has a page of the game's own, opened from the title: its tab is for where that cannot be shown)
+        tab_count_ = leaderboard_page_shown(app) ? int(kBoard) : int(kPages);
+        if (page_ >= tab_count_) turn_to(app, kDisc);
         if (!install_.empty()) {
             const std::string path = std::move(install_);
             install_.clear();
@@ -127,15 +137,19 @@ public:
         poll_music_pick(app);
         poll_save_pick(app);
         poll_camera_file(app);
-        if (name_field_.active()) return name_camera(app);
+        NativePage::ready(app);
+        if (name_field_.active()) return name_camera(app), still(app, dt);
         if (look_again_ && !job_ && !dump_.running()) {
             look_again_ = false;
             discs_known_ = false;
             if (page_ == kMods) app.rescan_mods();
             if (page_ == kAudio) app.follow_music_folder(true); // (songs copied in meanwhile)
         }
-        if (question_.open()) return question_.update(app, dt);
-        if (job_ && job_->stage() != InstallJob::Stage::Planned) return; // (unpacking: it waits)
+        if (question_.open()) {
+            question_.update(app, dt);
+            return still(app, dt);
+        }
+        if (job_ && job_->stage() != InstallJob::Stage::Planned) return still(app, dt); // (unpacking: it waits)
         const MenuInput& m = app.menu();
         // (a benchmark run from here that ends with a result: its results page)
         const bool bench_running = app.device_test_status().running;
@@ -143,13 +157,22 @@ public:
         bench_running_ = bench_running;
         if (dump_.running()) {
             if (m.pressed(PadButton::Triangle)) dump_.cancel();
-            return;
+            return still(app, dt);
         }
         build(app);
+        if (native()) {
+            const NativePage::Did did = native_.update(app, dt, look(app), rows_);
+            if (native()) {
+                on_tabs_ = false;
+                if (did.tab >= 0 && did.tab < tab_count_ && !sub_page()) turn_to(app, did.tab);
+                if (did.back) back(app);
+                return build(app);
+            }
+        }
         if (!sub_page()) // (a sub-page: its own page, no tabs)
             for (const Pointer& a : app.pointer()) {
                 if (a.kind != Pointer::Kind::Click) continue;
-                for (int i = 0; i < kPages; ++i)
+                for (int i = 0; i < tab_count_; ++i)
                     if (tabs_[i].contains(a.x, a.y)) return turn_to(app, i);
             }
         if (m.pressed(PadButton::Triangle)) {
@@ -157,9 +180,9 @@ public:
             return build(app); // (the page it came back to, drawn this frame)
         }
         if (!sub_page() && (m.pressed(PadButton::L1) || m.pressed(PadButton::R1)))
-            return turn_to(app, (page_ + (m.pressed(PadButton::R1) ? 1 : kPages - 1)) % kPages);
+            return turn_to(app, (page_ + (m.pressed(PadButton::R1) ? 1 : tab_count_ - 1)) % tab_count_);
         if (on_tabs_) {
-            if (m.horizontal()) return turn_to(app, (page_ + m.horizontal() + kPages) % kPages, true);
+            if (m.horizontal()) return turn_to(app, (page_ + m.horizontal() + tab_count_) % tab_count_, true);
             if (m.vertical() > 0 || m.pressed(PadButton::Cross)) on_tabs_ = false;
             return;
         }
@@ -170,17 +193,23 @@ public:
 
     void render(App& app, Ui& ui) override {
         if (name_field_.keyboard_open()) {
-            page_header(app, ui, "SETTINGS", "The camera's name");
+            if (native()) native_.render(app, ui); // (in view behind the keyboard)
+            else page_header(app, ui, "SETTINGS", "The camera's name");
             return name_field_.draw(ui);
+        }
+        if (native()) {
+            native_.render(app, ui);
+            if (question_.open()) question_.render(ui);
+            return;
         }
         const bool sub = sub_page();
         if (sub) { // a sub-page: its name in the title, back to its tab, and no tabs
             page_header(app, ui, "SETTINGS  >  " + page_title_, "", std::string("< ") + kNames[page_]);
             for (gt3r::UiRect& t : tabs_) t = {};
         } else {
-            page_header(app, ui, "SETTINGS", "GT4 SpecII Revisited " GT4R_VERSION);
+            page_header(app, ui, "SETTINGS", "GT4 R-Spec " GT4R_VERSION);
             float x = 20;
-            for (int i = 0; i < kPages; ++i) {
+            for (int i = 0; i < tab_count_; ++i) {
                 tabs_[i] = {x, 25, ui.tab_width(kNames[i]), 17};
                 ui.tab(x, 25, 17, kNames[i], i == page_, on_tabs_ && i == page_);
                 x += tabs_[i].w + 6;
@@ -201,6 +230,29 @@ public:
 
 private:
     static constexpr const char* kNames[kPages] = {"Display", "Audio", "Controls", "Views & replays", "Disc & saves", "Mods", "Leaderboard"};
+
+    // ---- On the game's own page (app/rspec_face.h) ----
+
+    bool native() const { return NativePage::on(); }
+    // The page goes on while something else takes the keys.
+    void still(App& app, double dt) {
+        if (!native()) return;
+        build(app);
+        native_.update(app, dt, look(app), rows_, false);
+    }
+    NativePage::Look look(App&) const {
+        NativePage::Look l;
+        const bool sub = sub_page();
+        l.place = sub ? "settings/" + std::to_string(page_) : std::string("settings");
+        l.title = "Settings", l.tab = page_, l.side = "GT4 R-Spec " GT4R_VERSION;
+        l.window = sub ? page_title_ : std::string(kNames[page_]);
+        if (!sub) l.tabs.assign(std::begin(kNames), std::begin(kNames) + tab_count_);
+        l.message = message_, l.bad = message_bad_;
+        if (name_field_.active()) l.typing = "Type its name, then Enter", l.typed = name_field_.text + "_";
+        if (job_ && job_->stage() != InstallJob::Stage::Planned) l.work = job_->stage() == InstallJob::Stage::Reading ? "Reading the archive" : "Installing", l.work_part = job_->progress();
+        if (dump_.running()) l.work = "Saving the textures (" + std::to_string(dump_.saved()) + ")", l.work_part = dump_.progress(), l.work_hint = "Triangle stops it";
+        return l;
+    }
 
     // A sub-page (a camera's, the song list, the benchmark's results, a mod's, a track's leaderboard): its own page under its
     // tab, back one step to it.
@@ -265,6 +317,10 @@ private:
         rows_.rows.clear();
         page_title_.clear();
         pages(app);
+        if (native() && page_ == kMods && mod_.empty() && app.vfs() && app.vfs()->mods().empty()) rows_.info("No mods are installed.", "");
+        if (native())
+            for (PageRow& r : rows_.rows)
+                if (r.help.empty() && (page_ != kMods || r.kind != PageRow::Kind::Info)) r.help = settings_help(r.label);
         if (select_label_.empty()) return;
         for (size_t i = 0; i < rows_.rows.size(); ++i) // (back from a sub-page: the row that opened it)
             if (rows_.rows[i].label == select_label_) rows_.selected = int(i), rows_.scroll.keep(int(i), int(rows_.rows.size()), 16);
@@ -323,17 +379,31 @@ private:
             rows_.choice("Stretch images to 16:9", {automatic, "On", "Off"}, at, [set](size_t i) { set([&](auto& n) { n.stretch_16_9 = kWays[std::min<size_t>(i, 2)]; }); });
         }
         rows_.choice("VSync", {"Lowest input delay", "No tearing"}, v.vsync, [set](size_t i) { set([&](auto& n) { n.vsync = i == 1; }); });
-        {
-            const double hz = app.frame_rate_setting_hz(), rate = settings::limited_rate(hz, true);
-            const std::string all = hz > 0 ? "The display's, " + std::to_string(int(std::lround(hz))) + " fps" : "The display's";
-            const std::string less = rate > 0 ? std::to_string(int(std::lround(rate))) + " fps" : hz > 0 ? all : "60 fps";
-            PageRow& r = rows_.choice("Frame rate", {all, less}, v.limit_60fps, [set](size_t i) { set([&](auto& n) { n.limit_60fps = i == 1; }); });
-            if (hz > 0 && rate <= 0) r.enabled = false, r.value = all;
-        }
+        auto rates = frame_rates_.choices(app.window(), v.frame_rate_target);
+        rows_.choice("Frame rate target", std::move(rates.labels), rates.selected,
+                     [set, targets = std::move(rates.targets)](size_t i) { set([&](auto& n) { n.frame_rate_target = targets.at(i); }); });
 #if defined(SDL_PLATFORM_ANDROID) && !GT3R_XR
         // ([video] thermal: the frame rate stepped down as the device warms and back up as it cools; app/app_thermal.cpp)
         rows_.choice("Thermal control", {"Automatic", "Off"}, !v.thermal, [set](size_t i) { set([&](auto& n) { n.thermal = i == 0; }); });
 #endif
+        {
+            // (the disc's, ours, then the active mods' HUDs: race/mod_hud.h)
+            std::vector<std::string> names{"Original", "Gran Turismo 7 style"}, ids{"", ""};
+            for (const race::ModHud& h : app.mod_huds())
+                if (h.usable()) names.push_back(h.layout.name), ids.push_back(h.id);
+            size_t at = v.race_display == settings::RaceDisplay::Gt7 ? 1 : 0;
+            const bool missing = v.race_display == settings::RaceDisplay::Mod && !app.chosen_mod_hud();
+            if (missing) names.push_back("Original (the chosen mod is off)"), ids.push_back(v.race_display_mod);
+            if (v.race_display == settings::RaceDisplay::Mod)
+                for (size_t i = 2; i < ids.size(); ++i)
+                    if (ids[i] == v.race_display_mod) at = i;
+            rows_.choice("Race display", names, at, [set, ids](size_t i) {
+                set([&](auto& n) {
+                    n.race_display = i == 0 ? settings::RaceDisplay::Original : i == 1 ? settings::RaceDisplay::Gt7 : settings::RaceDisplay::Mod;
+                    n.race_display_mod = i < 2 ? std::string() : ids.at(i);
+                });
+            });
+        }
         rows_.choice("Frame rate counter", {"Hidden", "Shown"}, v.show_fps, [set](size_t i) { set([&](auto& n) { n.show_fps = i == 1; }); });
         rows_.slider("Gamma", v.gamma, gt3r::render::kGammaMin, gt3r::render::kGammaMax, gt3r::render::kGammaStep,
                      [](float g) {
@@ -566,7 +636,7 @@ private:
         std::string shown = app.music_folder();
         while (shown.size() > 1 && (shown.back() == '/' || shown.back() == '\\')) shown.pop_back();
         if (mobile) shown = shown.substr(shown.find_last_of("/\\") + 1);
-        PageRow& folder = rows_.action("Music folder", chosen ? shown : mobile ? "GT4 SpecII Revisited > music" : "music, in the data folder", "choose another", [this, a] { choose_music_folder(*a); });
+        PageRow& folder = rows_.action("Music folder", chosen ? shown : mobile ? "GT4 R-Spec > music" : "music, in the data folder", "choose another", [this, a] { choose_music_folder(*a); });
         if (chosen) folder.other = [a] { a->set_music_folder(""); }, folder.other_hint = "the game's music folder";
         if (!mobile || !chosen) rows_.action("Open the music folder", "", mobile ? "in the Files app" : "copy songs in", [this, a] { show(*a, a->music_folder()); });
         // Android: reading audio files not allowed (refused, or turned off in its settings).
@@ -1092,7 +1162,10 @@ private:
             else
                 rows_.info("Upload best laps", "only in the official builds"); // (cmake/scores_key.cmake)
             rows_.info("Your name there", Scoreboard::named(app) ? Scoreboard::player_name(app) + "  (set in Online battle)" : std::string("none yet: set it in Online battle"));
-            rows_.action("See the times", "Settings > Leaderboard", "open the list", [this, a] { turn_to(*a, kBoard); });
+            rows_.action("See the times", tab_count_ > kBoard ? "Settings > Leaderboard" : "every track's fastest laps", "open the list", [this, a] {
+                if (tab_count_ > kBoard) turn_to(*a, kBoard);
+                else a->push(make_leaderboard_screen(*a));
+            });
         }
         updates_rows(app);
         rows_.heading("This app");
@@ -1120,7 +1193,7 @@ private:
     void about_rows() {
         const gt3r::SourceInfo& src = gt3r::build_info().source;
         rows_.heading("About");
-        rows_.info("Version", "GT4 SpecII Revisited " GT4R_VERSION ", engine " GT3R_VERSION);
+        rows_.info("Version", "GT4 R-Spec " GT4R_VERSION ", engine " GT3R_VERSION);
         rows_.info("Made by", src.made_by());
         auto page = [this](const char* label, const std::string& address) {
             rows_.action(label, address, "open the page", [url = "https://" + address] { open_web_page(url); });
@@ -1175,7 +1248,7 @@ private:
 #endif
             // Phones and tablets: a chosen folder by its name (its path is long), the game's as the Files app shows it.
             if (mobile && !picked) shown = shown.substr(shown.find_last_of("/\\") + 1);
-            if (!chosen) shown = mobile ? "GT4 SpecII Revisited" : "the data folder";
+            if (!chosen) shown = mobile ? "GT4 R-Spec" : "the data folder";
             saves_view_.shown = std::move(shown);
         }
         PageRow& saves = rows_.action("Save folder", saves_view_.shown, "choose another", [this, a] { choose_save_folder(*a); });
@@ -1239,14 +1312,36 @@ private:
 
     // --- Mods ---
 
-    static std::string contents(const gt3r::ModInfo& m) {
+    // A mod's courses, a reverse one with its forward course (as the course pages list them).
+    static std::vector<const db::SpecDb::ModCourse*> mod_courses(App& app, const gt3r::ModInfo& m) {
+        std::vector<const db::SpecDb::ModCourse*> out;
+        db::SpecDb* sdb = m.active() ? app.db() : nullptr;
+        if (!sdb || sdb->prologue()) return out;
+        for (const db::SpecDb::ModCourse& c : sdb->mod_courses())
+            if (c.mod == m.id && !(c.loaded() && c.label.rfind("r_", 0) == 0 && sdb->mod_course(c.label.substr(2)))) out.push_back(&c);
+        return out;
+    }
+    // Where the game lists a mod's course.
+    static std::string course_place(App& app, const db::SpecDb::ModCourse& c) {
+        if (!c.loaded()) return c.error;
+        std::string page;
+        try {
+            page = CarCatalog::of(app)->course_page(c.label);
+        } catch (const std::exception&) {
+        }
+        return page.empty() ? "Quick race, at the end" : page + ", at the end"; // (after the disc's own)
+    }
+    static std::string contents(App& app, const gt3r::ModInfo& m) {
         std::string out;
         const auto add = [&out](const std::string& s) { out += (out.empty() ? "" : ", ") + s; };
+        if (const size_t n = mod_courses(app, m).size()) add(count_text(n, "course", "courses"));
         if (!m.files.empty()) add(count_text(m.files.size(), "file", "files"));
         if (!m.makers.empty()) add(count_text(m.makers.size(), "maker", "makers"));
         if (!m.cars.empty()) add(count_text(m.cars.size(), "car", "cars"));
         if (m.texture_count() != 0) add(count_text(m.texture_count(), "texture", "textures"));
         if (!m.shaders.empty()) add(count_text(m.shaders.size(), "shader pass", "shader passes"));
+        const std::vector<race::ModHud>& huds = app.mod_huds();
+        if (const auto n = std::count_if(huds.begin(), huds.end(), [&](const race::ModHud& h) { return h.mod == m.id; })) add(count_text(size_t(n), "race display", "race displays"));
         return out.empty() ? "nothing this game reads" : out;
     }
 
@@ -1288,7 +1383,7 @@ private:
             for (const gt3r::ModInfo& m : app.vfs()->mods())
                 if (m.id == place.id) {
                     PageRow& r = rows_.choice(m.version.empty() ? m.name : m.name + "  " + m.version, {"Not used", "Used"}, m.enabled, [a, id = m.id](size_t i) { a->set_mod_enabled(id, i == 1); });
-                    r.value = (m.for_disc ? r.value : "For another disc") + "   " + contents(m);
+                    r.value = (m.for_disc ? r.value : "For another disc") + "   " + contents(app, m);
                     r.enabled = true;
                     if (!m.for_disc) r.change = nullptr;
                     r.press = [this, id = m.id] { mod_ = id, message_.clear(), list_row_ = rows_.selected, list_first_ = rows_.scroll.first, rows_.selected = 0, rows_.scroll.first = 0; }, r.press_hint = "open";
@@ -1335,12 +1430,17 @@ private:
         if (at + 1 < all.size()) rows_.action("Move down", "under " + name_of(app, all[at + 1].id), "move", [this, a, all, at] { reorder(*a, all, at, 1); });
         rows_.action("Its folder", m->root, "open it", [this, a, root = m->root] { show(*a, root); });
         rows_.action("Remove", "", "remove it", [this, a, id] { ask_remove(*a, id); });
-        rows_.info("Holds", contents(*m));
+        rows_.info("Holds", contents(app, *m));
         if (!m->author.empty()) rows_.info("By", m->author);
         for (const std::string& line : Ui::wrap(m->description, 560)) rows_.info(line, "");
         mod_shader_errors(app, *m);
+        mod_huds(app, *m);
         mod_makers(app, *m);
         mod_cars(app, *m);
+        if (const std::vector<const db::SpecDb::ModCourse*> courses = mod_courses(app, *m); !courses.empty()) {
+            rows_.heading(courses.size() == 1 ? "Its course" : "Its courses");
+            for (const db::SpecDb::ModCourse* c : courses) rows_.info(c->name.empty() ? c->label : c->name, course_place(app, *c)).bad = !c->loaded();
+        }
         mod_events(app, *m);
         if (!m->liveries.empty())
             rows_.info("Liveries", count_text(m->liveries.size(), "livery", "liveries") + ", on the color page when you buy the car");
@@ -1391,6 +1491,18 @@ private:
             rows_.info(name, e.loaded() && !e.warnings.empty() ? where + "; " + e.warnings.front() : where);
             if (e.loaded())
                 for (size_t i = 1; i < e.warnings.size() && i < 6; ++i) rows_.info("", e.warnings[i]);
+        }
+    }
+    // A mod's HUDs (race/mod_hud.h): each one's name and what of its file is not drawn.
+    void mod_huds(App& app, const gt3r::ModInfo& m) {
+        if (!m.active()) return;
+        bool any = false;
+        for (const race::ModHud& h : app.mod_huds()) {
+            if (h.mod != m.id) continue;
+            if (!std::exchange(any, true)) rows_.heading("Its race displays");
+            rows_.info(h.layout.name, !h.loaded() ? h.error : h.warnings.empty() ? "under Display > Race display" : h.warnings.front());
+            if (h.loaded())
+                for (size_t i = 1; i < h.warnings.size() && i < 8; ++i) rows_.info("", h.warnings[i]);
         }
     }
     // A mod's makers (formats/db/mod_makers.h): each one's name, or why it is not in the game.
@@ -1752,11 +1864,13 @@ private:
     std::string page_title_, select_label_; // a sub-page's name in the title; the row to select when the page is built next
     bool song_list_ = false, music_picking_ = false, music_refused_ = false; // (Your music)
     PageRows rows_;
+    NativePage native_;
     net::BoardQuery board_;
     int board_tune_ = 0;               // net::BoardQuery::Tune
     int board_first_ = 0;              // where the list of tracks was scrolled to, and
     std::string board_back_;           // the track to select in it, for coming back to it
     std::string board_track_name_;     // the track whose times are shown (a sub-page's title)
+    int tab_count_ = kPages; // how many of them are shown
     UiRect tabs_[kPages];
     PageQuestion question_;
     std::vector<Known> discs_;

@@ -1,7 +1,7 @@
 {
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
-  "name": "GT4 SpecII Revisited",
+  "name": "GT4 R-Spec",
   "repo": "sxdot/GT4-SpecII-Revisited",
   "inputs": [
     {
@@ -28,7 +28,7 @@
       "gt4r.exe",
       "gt4r.app",
       "bin/gt4r",
-      "gt4r-specii-linux-x86_64.AppImage"
+      "gt4-r-spec-linux-x86_64.AppImage"
     ],
     "args": [
       "{input:game}"
@@ -369,25 +369,14 @@
     },
     {
       "id": "frame-rate",
-      "label": "Frame rate",
-      "help": "60 fps: for displays faster than 60 Hz.",
+      "label": "Frame rate target",
+      "help": "30 fps can save battery. 60 fps is recommended for driving. Unlimited follows VSync when enabled.",
       "choices": [
-        {
-          "label": "The display's",
-          "set": {
-            "video/limit_60fps": "off"
-          }
-        },
-        {
-          "label": "60 fps",
-          "set": {
-            "video/limit_60fps": "on"
-          }
-        }
+        { "label": "30 fps", "set": { "video/frame_rate_target": "30" } },
+        { "label": "60 fps", "set": { "video/frame_rate_target": "60" } },
+        { "label": "Unlimited", "set": { "video/frame_rate_target": "unlimited" } }
       ],
-      "defaults": {
-        "video/limit_60fps": "off"
-      }
+      "defaults": { "video/frame_rate_target": "unlimited" }
     },
     {
       "id": "anisotropic",

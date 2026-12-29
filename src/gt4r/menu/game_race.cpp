@@ -19,6 +19,7 @@
 
 #include "gt4r/formats/db/specdb_prologue.h"
 
+#include <algorithm>
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
@@ -315,20 +316,34 @@ bool resumed_championship_field(Runtime& rt, RaceRequest& q) {
     return true;
 }
 
-namespace {
-
-// The length of a course's road, metres; 0 without one.
-float road_length(Runtime& rt, const std::string& label) {
+static CourseRoad read_course_road(Runtime& rt, const std::string& label) {
     try {
         const std::optional<Bytes> data = rt.reader()("crs/" + label);
-        if (!data || !course::CourseFile::looks_like_course(*data)) return 0;
+        if (!data || !course::CourseFile::looks_like_course(*data)) return {};
         const ByteSpan road = course::CourseFile::parse(*data).section(*data, course::kSlotRunway);
-        return course::Runway::is_runway(road) ? course::Runway::parse(road).length : 0;
+        if (!course::Runway::is_runway(road)) return {};
+        const course::Runway r = course::Runway::parse(road);
+        CourseRoad out{r.length, 0};
+        if (!r.checkpoints.empty()) { // (the lines across the track, all round the lap)
+            const auto [low, high] = std::minmax_element(r.checkpoints.begin(), r.checkpoints.end(), [](const auto& a, const auto& b) { return a.middle.y < b.middle.y; });
+            out.height = high->middle.y - low->middle.y;
+        }
+        return out;
     } catch (const std::exception& e) {
         rt.note("course " + label + ": no road length: " + e.what());
-        return 0;
+        return {};
     }
 }
+
+CourseRoad course_road(Runtime& rt, const std::string& label) {
+    const std::shared_ptr<GameNatives> n = natives_of(rt);
+    if (!n) return read_course_road(rt, label);
+    std::map<std::string, CourseRoad>& known = n->db().course_roads;
+    const auto it = known.find(label);
+    return it != known.end() ? it->second : known[label] = read_course_road(rt, label);
+}
+
+namespace {
 
 // A mod course's entry in the scripts' CourseData, an object of their own class. A label "r_..." is looked up without it
 // (a disc's reverse course has its forward course's entry).
@@ -342,7 +357,7 @@ void add_course_info(Runtime& rt, const std::string& label) {
     const auto set = [&](const char* name, const script::Value& v) {
         if (const std::shared_ptr<script::Reference> m = vm.member(info, name)) m->set(vm, v);
     };
-    set("code", script::Value::string(key)), set("length", script::Value::number(road_length(rt, label))), set("height", script::Value::number(0));
+    set("code", script::Value::string(key)), set("length", script::Value::number(course_road(rt, label).length)), set("height", script::Value::number(0));
     for (const char* flag : {"has_reverse", "can_splitbattle", "can_arcade"}) set(flag, script::Value::integer(0));
     courses->define(key, info);
 }

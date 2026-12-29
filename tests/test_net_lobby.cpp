@@ -99,6 +99,31 @@ TEST(net_lobby_records_cpu_tire_rule) {
     for (const bool with_car : {false, true}) {
         net::Member m;
         m.account = "Host", m.limits.cpu_tire = 9;
+        { // the rules on a car's build: last, and a reader that knows none has the rest
+            net::Member r = m;
+            r.limits.min_weight = 900, r.limits.max_weight = 1250, r.limits.drives = 0b01001, r.limits.max_downforce = {s16(0), s16(60)};
+            r.lobby_name = "A cup", r.player_limit = 6;
+            const Bytes with = net::encode_member(r, true);
+            const std::optional<net::Member> back = net::decode_member(with);
+            CHECK(back && *back == r && back->limits == r.limits);
+            r.limits = m.limits;
+            const Bytes without = net::encode_member(r, true);
+            CHECK(with.size() == without.size() + 11 && std::equal(without.begin(), without.end(), with.begin()));
+            // Each rule on its own.
+            net::LobbyLimits l;
+            const net::CarBuilder::Build mr{3, {10, 40}};
+            CHECK(net::build_problem(l, 1000, mr).empty() && !l.more());
+            l.min_weight = 1000, l.max_weight = 1000;
+            CHECK(net::build_problem(l, 1000, mr).empty() && !net::build_problem(l, 999, mr).empty() && !net::build_problem(l, 1001, mr).empty());
+            l = {}, l.drives = 0b11001;
+            CHECK(net::build_problem(l, 0, mr).empty() && !net::build_problem(l, 0, {2, {}}).empty() && !net::build_problem(l, 0, {}).empty());
+            l = {}, l.max_downforce = {s16(10), s16(-1)};
+            CHECK(net::build_problem(l, 0, mr).empty());
+            l.max_downforce = {s16(-1), s16(39)};
+            CHECK(!net::build_problem(l, 0, mr).empty());
+            CHECK(net::drives_text(0b11001) == "RWD" && net::drives_text(0b01001) == "FR or MR" && net::drives_text(0b00100) == "AWD");
+            CHECK(net::drives_text(0b00010) == "FWD" && net::drives_text(0b00010 | net::kDriveByEngine) == "FF");
+        }
         if (with_car) m.choice = some_choice();
         const Bytes b = net::encode_member(m, true);
         const std::optional<net::Member> back = net::decode_member(b);

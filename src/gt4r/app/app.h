@@ -15,7 +15,9 @@
 #include "gt4r/audio/your_music.h"
 #include "gt4r/disc/disc.h"
 #include "gt4r/formats/db/specdb.h"
+#include "gt4r/menu/course_art.h"
 #include "gt4r/race/course_ahead.h"
+#include "gt4r/race/mod_hud.h"
 #include "gt4r/race/replay_effects.h"
 #include "gt4r/settings/run_mode.h"
 #include "gt4r/settings/video.h"
@@ -30,6 +32,7 @@
 #include "render/dynamic_scale.h"
 #include "render/gamma_pass.h"
 #include "render/gpu_context.h"
+#include "render/race_timing.h"
 #include "render/thermal_governor.h"
 #include "scene/model.h"
 #include "vfs/pcsx2_relister.h"
@@ -77,11 +80,16 @@ public:
     // A race's display under the menu layout's touch buttons (its pause, its replays): L1, SEL, START and R1 in one row at the top's
     // middle, clear of the display's place and best lap at the corners (a place the player gave them in [touch] stays theirs).
     virtual bool touch_top_row() const { return false; }
+    // Active driving or replay frames, excluding a paused or still picture.
+    virtual bool active_race() const { return false; }
     // Read from every controller and the keyboard, whatever player 1's are: pages that choose the controllers.
     virtual bool menu_input_any_device() const { return false; }
     // A file dropped on the window that this screen takes itself (it gets the event); else a .zip is a mod to install and
     // anything else a disc image.
     virtual bool takes_dropped_file(const std::string&) const { return false; }
+    // A .zip dropped on the window is a mod to install, on the Mods page put over this screen: not while the game's menus or a
+    // race are played.
+    virtual bool takes_dropped_mod() const { return true; }
     // The update dialog may open over this screen at startup (app/updates.h): the home screen, the game's title.
     virtual bool update_prompts() const { return false; }
     // The Discord status (app/presence.h): what the player is doing here; false lets the screen below say.
@@ -138,8 +146,6 @@ public:
     bool renderer_needs_restart() const { return video_.gpu != video_started_; }
     bool fullscreen() const;
     double refresh_rate() const; // the display's, 0 when it is not known
-    // Keep Frame rate selectable while thermal control temporarily lowers the display's refresh.
-    double frame_rate_setting_hz() const { return thermal_on_ && thermal_top_hz_ > 1 ? thermal_top_hz_ : refresh_rate(); }
     // "Display: ..." in the log (the window, the display's rate and the [video] settings) when it differs from the last one written:
     // at the start, after a setting changes and as a race starts (a window resized meanwhile).
     void log_display();
@@ -226,6 +232,10 @@ public:
     void apply_mod_shaders();
     // Counts those: the running menus add the mods' cars installed since they last looked (menu::refresh_mod_cars).
     u32 mods_generation() const { return mods_generation_; }
+    // The mods' HUDs (race/mod_hud.h), those that are off or do not load among them; read again after the mods change. The one
+    // [video] race_display names, null when it names none or its mod is off or gone.
+    const std::vector<race::ModHud>& mod_huds();
+    const race::ModHud* chosen_mod_hud();
 
     // What the mouse did since the last frame (UI units), for the page on top.
     const std::vector<gt3r::PointerInput::Action>& pointer() const { return pointer_actions_; }
@@ -314,6 +324,11 @@ public:
     // The open disc's car database, read on first use; null when the disc has none (Prologue's is
     // read in Gran Turismo 4's layout: formats/db/specdb_prologue.h).
     db::SpecDb* db();
+    // The same, for what keeps it: a mod installed (another player's car, in a lobby) puts a new database in its place, and
+    // whoever still works with this one holds it until done.
+    std::shared_ptr<db::SpecDb> shared_db() { return db(), db_; }
+    // The mod courses' pictures (menu/course_art.h); null without a database.
+    menu::CourseArt* course_art();
     gt3r::InputManager& input() { return *input_; }
     // A race calls this on each frame a player drives (not paused, not a replay): with mouse steering on (ours, the engine's
     // [playerN] mouse_steering), the arrow stays in view and in the window (idle_cursor).
@@ -349,6 +364,10 @@ public:
     SDL_FRect safe_area_window() const; // (app_settings.cpp) the window clear of a phone's cutout and rounded corners
     std::string mods_dir() const { return data_dir_ + "mods"; }
     const std::string& last_error() const { return last_error_; }
+    // Where the game was left for the app's own menu, which goes back there: "arcade" its title, "gtmode" Gran Turismo mode's map
+    // ("" nowhere yet, with this disc).
+    const std::string& left_game_at() const { return left_game_at_; }
+    void set_left_game_at(std::string project) { left_game_at_ = std::move(project); }
     int frame() const { return frame_; }
     // The time the frames have taken, for what moves by itself on a page: the machine's, but in pictures (--shot, --sweep) a 60th of
     // a second a frame.
@@ -378,7 +397,7 @@ private:
     void load_settings();
     void apply_frame_limit();
     // (app_thermal.cpp) The thermal governor ([video] thermal; the engine's render/thermal_governor.h), Android only: started
-    // again when Limit to 60 fps or the setting changes; fed every frame; its step applied (the frame limit, the display mode).
+    // again when the frame rate target or the setting changes; fed every frame; its step applied (the frame limit, the display mode).
     void thermal_start();
     void thermal_frame(double wall_ms, bool judged);
     double thermal_apply(float hz); // request a refresh if needed and return SDL's limit for the current mode
@@ -428,7 +447,11 @@ private:
     Sound sound_settings_;
     settings::RunMode run_;
     bool scripted_ = false; // run_'s
-    double frame_limit_ = 0;
+    gt3r::render::FrameRates rates_;
+    gt3r::render::DrawClock draw_clock_;
+#if defined(SDL_PLATFORM_IOS)
+    gt3r::render::FrameDeadline display_link_;
+#endif
     int unjudged_frames_ = 0; // frames after a video export the car detail and the dynamic resolution do not judge
     bool unpaced_ = false; // set_unpaced
     std::string display_logged_; // (log_display's last)
@@ -438,7 +461,9 @@ private:
     gt3r::platform::ThermalMonitor thermal_monitor_;
     gt3r::render::ThermalGovernor thermal_;
     bool thermal_on_ = false;
-    float thermal_top_hz_ = 0;    // the fastest refresh Android has chosen for this display without a request
+    bool race_logging_ = false;
+    gt3r::render::RaceDiagnostics race_diagnostics_;
+    float thermal_top_hz_ = 0;    // the player's preferred refresh, independent of thermal control
     float thermal_hz_asked_ = -1; // the display mode last asked for (0: the system's choice)
     void* thermal_surface_ = nullptr; // the window surface it was asked for on
     std::atomic<bool> thermal_resumed_{false}; // reapply the preference on the game thread, even if the surface address was reused
@@ -478,7 +503,8 @@ private:
     std::unique_ptr<Disc> disc_;
     std::unique_ptr<gt3r::Vfs> vfs_;
     race::CourseAhead course_ahead_; // (reads vfs_, builds for gpu_: forgotten before either goes or changes)
-    std::unique_ptr<db::SpecDb> db_;
+    std::shared_ptr<db::SpecDb> db_;
+    std::unique_ptr<menu::CourseArt> course_art_; // (over db_: gone with it)
     std::unique_ptr<audio::AppSound> sound_; // (after audio_ and vfs_: gone before them)
     audio::YourMusic music_;                 // (its measuring reads vfs_: stopped before a disc goes)
     bool music_access_ = true;
@@ -488,6 +514,9 @@ private:
     void forget_disc_music();
     bool db_tried_ = false;
     u32 mods_generation_ = 0;
+    std::vector<race::ModHud> mod_huds_;
+    std::optional<u32> mod_huds_read_; // (the generation they were read at)
+    std::string left_game_at_;
     gt3r::IniDocument config_;
     gt3r::IniDocument discs_; // the discs remembered, apart from GT4 Revisited's (settings/disc_list.h)
     std::string data_dir_, config_path_;
@@ -600,6 +629,8 @@ std::unique_ptr<Screen> make_menu_viewer(App& app);
 // them (screen_menu_viewer.cpp). On the title, Select or the R-Spec button leaves it.
 // (`new_card`: a new game, to be made in this folder: save/save_library.h.)
 std::unique_ptr<Screen> make_game_screen(App& app, const std::string& new_card = {});
+// The game where it was left for the app's menu (App::left_game_at).
+std::unique_ptr<Screen> make_game_screen_at(App& app, std::string place);
 // The game's menus opened at Arcade's Multi-LAN Race (the home screen's Online battle): the online lobby first; back from it,
 // the home screen again.
 std::unique_ptr<Screen> make_online_game_screen(App& app);
@@ -619,6 +650,9 @@ struct RaceRequest;
 }
 namespace net {
 struct OnlineRace;
+}
+namespace race {
+struct ReplayFile;
 }
 namespace race::suspend {
 struct Checkpoint;
@@ -648,8 +682,23 @@ struct RaceStart {
     std::vector<int> grid_slots;
     // Launched from Quick race: nothing goes into the saved game (GLCH.is_quick_race = 1, never career_linked).
     bool quick_race = false;
+    // An online race's replay as the race is left (null: nothing was recorded); `watch`: the player asked to see it now.
+    std::function<void(std::shared_ptr<const race::ReplayFile> replay, bool watch)> keep_replay;
+    // Such a replay played (in place of a race) over the screen it was kept by. `below`, each frame, lets that screen's work go
+    // on under it: `close` ends the replay, `note` is shown over it. `replay_saved`: it is among the saved ones already.
+    struct Below {
+        bool close = false;
+        std::string note;
+    };
+    std::shared_ptr<const race::ReplayFile> replay;
+    bool replay_saved = false;
+    std::function<Below()> below;
+    std::function<void()> on_replay_saved;
 };
 std::unique_ptr<Screen> make_race_screen(App& app, const RaceStart& start);
+// Writes a replay among the saved ones (the data folder's replays/), named by its course and the time; its path, "" when it
+// could not be written.
+std::string save_replay_file(App& app, const race::ReplayFile& file);
 // Deterministic replay benchmark (--benchmark): plays a host GT4RRPL2 replay forward with locked input.
 std::unique_ptr<Screen> make_benchmark_race_screen(App& app, BenchmarkSession* benchmark);
 // Replacement-shell resume: builds a fresh RaceScreen from a parsed GT4SUSP1 checkpoint, installs state paused at

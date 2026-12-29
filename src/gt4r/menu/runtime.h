@@ -154,6 +154,7 @@ struct RuntimeConfig {
     std::string language = "US"; // the projects' language folder
     std::string product;          // the memory card folder's product (DiscInfo::product; empty: by the database, US or Prologue)
     FolderLister list;           // the disc's folders (the car database's)
+    bool car_database = true;    // false: none, for pages without cars or courses (reading it takes seconds with many mods)
     std::function<Bytes()> program; // the disc's program file (CORE.GT4): the name lists the scripts read through MCarData
     std::function<std::shared_ptr<const gt3r::CoreImage>()> program_image; // the same unpacked (Disc::program_image), read before `program`
     bool specii = false; // use the GT4 baseline tables while Spec II's own tables are not mapped
@@ -166,6 +167,7 @@ struct RuntimeConfig {
     bool console_card = false;   // a console's memory card and its dialogs (the original's pages), instead of saves of their own (no_card.h)
     std::string new_card;        // the folder of a new game to make instead of the current one's (save/save_library.h)
     std::string gt3r_dir;        // GT3 Revisited's data folder, where the Status page's transfer looks for its saves ("": none; earlier_saves.h)
+    bool title_rspec = false;         // the title has R-Spec Settings, the way to the app's own menu (title_page.h)
     bool map_leaderboard = false;     // the online leaderboard has a place on Gran Turismo mode's map and the title (map_leaderboard.h, title_page.h)
     bool choose_earlier_save = false; // the app offers the transfer's choice of a save (earlier_saves.h); else the first found is taken
 };
@@ -199,6 +201,7 @@ public:
     unsigned directions_held = 0; // what the app's directions were last frame (bits: up, down, left, right): a press of one still held is a repeat
     // `repeat`: the key is held since an earlier press of it. False when the scripts take no keys now: it is dropped.
     bool key(Key k, bool repeat = false);
+    bool tap_accepts = false; // a tap is Accept on what it gives the focus too, not only on what had it (pointer_tap: the R-Spec pages)
     // A press of `k` queued and not yet dealt with taken back: whether there was one.
     bool take_key(Key k);
     bool key_repeated() const { return key_repeated_; } // of the key being dealt with
@@ -354,6 +357,9 @@ public:
     // The online leaderboard's place on Gran Turismo mode's map (map_leaderboard.h) or on the title chosen: taken once.
     void ask_leaderboard() { leaderboard_asked_ = true; }
     bool take_leaderboard_asked() { return std::exchange(leaderboard_asked_, false); }
+    // The title's R-Spec Settings (title_page.h) chosen: taken once.
+    void ask_rspec() { rspec_asked_ = true; }
+    bool take_rspec_asked() { return std::exchange(rspec_asked_, false); }
     // The title's Resume race (title_page.h): offered from its next opening on, and chosen: taken once.
     bool title_resume = false;
     void ask_resume() { resume_asked_ = true; }
@@ -432,7 +438,7 @@ private:
     FileReader read_;
     Config config_;
     std::function<bool()> sync_hold_; // hold_next_sync
-    bool saves_asked_ = false, leaderboard_asked_ = false, resume_asked_ = false, autosave_due_ = false, suspend_exit_ = false;
+    bool saves_asked_ = false, leaderboard_asked_ = false, rspec_asked_ = false, resume_asked_ = false, autosave_due_ = false, suspend_exit_ = false;
     std::string options_kept_; // (the options as last written or read: save_options)
     bool warmed_ = false; // warm_while_idle has nothing more to do
     std::unique_ptr<GameState> game_;

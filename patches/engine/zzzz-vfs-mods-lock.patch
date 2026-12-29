@@ -1,0 +1,177 @@
+diff --git a/src/vfs/vfs.cpp b/src/vfs/vfs.cpp
+index 28af2eb..b919af1 100644
+--- a/src/vfs/vfs.cpp
++++ b/src/vfs/vfs.cpp
+@@ -147,6 +147,7 @@ bool mod_for_disc(const std::vector<std::string>& discs, std::string_view key, s
+ }
+ 
+ void Vfs::scan_mods(const std::string& mods_dir, const IniDocument* config) {
++    std::lock_guard lock(index_mutex_);
+     mods_.clear();
+     const std::string key = disc_key(), section = mods_section(), serial = base_ ? base_->serial() : std::string();
+     for (const std::string& id : list_host_dir(mods_dir)) {
+@@ -222,6 +223,7 @@ void Vfs::scan_mods(const std::string& mods_dir, const IniDocument* config) {
+ }
+ 
+ std::vector<render::ModShaderPass> Vfs::shader_passes() const {
++    std::lock_guard lock(index_mutex_);
+     std::vector<render::ModShaderPass> out;
+     for (const ModInfo& m : mods_) // (sorted by priority, then id)
+         if (m.active())
+@@ -230,6 +232,7 @@ std::vector<render::ModShaderPass> Vfs::shader_passes() const {
+ }
+ 
+ void Vfs::set_mod_enabled(const std::string& id, bool enabled) {
++    std::lock_guard lock(index_mutex_);
+     for (ModInfo& m : mods_)
+         if (m.id == id) m.enabled = enabled;
+     rebuild_index();
+@@ -237,6 +240,7 @@ void Vfs::set_mod_enabled(const std::string& id, bool enabled) {
+ 
+ bool Vfs::set_pcsx2_pictures(const std::string& id, const std::string& folder,
+                              std::vector<std::pair<std::string, std::string>> pictures) {
++    std::lock_guard lock(index_mutex_);
+     for (ModInfo& m : mods_) {
+         if (m.id != id || m.pcsx2_folder != folder) continue;
+         m.pcsx2_from_listing = false;
+@@ -251,6 +255,7 @@ bool Vfs::set_pcsx2_pictures(const std::string& id, const std::string& folder,
+ }
+ 
+ void Vfs::list_textures() {
++    std::lock_guard lock(index_mutex_);
+     for (ModInfo& m : mods_) list_mod_textures(m);
+ }
+ 
+@@ -347,6 +352,7 @@ void Vfs::rebuild_textures() {
+ }
+ 
+ bool Vfs::exists(const std::string& path) const {
++    std::lock_guard lock(index_mutex_);
+     std::string p = normalize_vfs_path(path);
+     return overrides_.count(p) || rims_.count(p) || recipes_.count(p) || (base_ && base_->find(p));
+ }
+@@ -354,6 +360,7 @@ bool Vfs::exists(const std::string& path) const {
+ std::optional<Bytes> Vfs::read(const std::string& path) const {
+     std::string p = normalize_vfs_path(path);
+     if (p == kModCarsList) { // "<mod id>\t<host path>" per line, mods in ascending priority
++        std::lock_guard lock(index_mutex_);
+         std::string text;
+         for (const ModInfo& m : mods_)
+             if (m.active()) {
+@@ -365,6 +372,7 @@ std::optional<Bytes> Vfs::read(const std::string& path) const {
+         return Bytes(text.begin(), text.end());
+     }
+     if (p == kModWheelsList) {
++        std::lock_guard lock(index_mutex_);
+         std::string text;
+         for (const ModWheelDef& d : wheels_) {
+             std::string root;
+@@ -390,31 +398,41 @@ std::optional<Bytes> Vfs::read(const std::string& path) const {
+         std::string code = text::language_code(language());
+         return Bytes(code.begin(), code.end());
+     }
+-    if (auto it = recipes_.find(p); it != recipes_.end()) {
++    // Where a mod serves it from, copied: the file is read, or built, without the lock.
++    std::optional<ModRecipe> recipe;
++    std::optional<std::string> file;
++    std::optional<ModRim> rim_of;
++    {
++        std::lock_guard lock(index_mutex_);
++        if (auto it = recipes_.find(p); it != recipes_.end()) recipe = it->second;
++        else if (auto o = overrides_.find(p); o != overrides_.end()) file = o->second;
++        else if (auto r = rims_.find(p); r != rims_.end()) rim_of = r->second;
++    }
++    if (recipe) {
+         {
+             std::lock_guard lock(recipe_mutex_);
+             if (recipe_cached_ && recipe_cached_path_ == p) return *recipe_cached_;
+         }
+         try {
+-            const std::optional<IniDocument> ini = course::load_course_ini(it->second.ini);
++            const std::optional<IniDocument> ini = course::load_course_ini(recipe->ini);
+             if (!ini) throw FormatError("cannot read it");
+             const auto reader = [this](const std::string& q) { return read(q); };
+             auto built = std::make_shared<const Bytes>(
+-                course_recipes_.build ? course_recipes_.build(*ini, it->second.label, p, it->second.root, reader)
+-                                      : build_mod_course_recipe(*ini, it->second.label, it->second.root, reader));
++                course_recipes_.build ? course_recipes_.build(*ini, recipe->label, p, recipe->root, reader)
++                                      : build_mod_course_recipe(*ini, recipe->label, recipe->root, reader));
+             std::lock_guard lock(recipe_mutex_);
+             recipe_cached_path_ = p;
+             recipe_cached_ = built;
+             return *built;
+         } catch (const std::exception& e) {
+-            LOG_WARN("Course recipe %s: %s", it->second.ini.c_str(), e.what());
++            LOG_WARN("Course recipe %s: %s", recipe->ini.c_str(), e.what());
+             return std::nullopt;
+         }
+     }
+-    if (auto it = overrides_.find(p); it != overrides_.end()) return read_host_file(it->second);
+-    if (auto it = rims_.find(p); it != rims_.end()) {
+-        std::optional<Bytes> rim = it->second.vol.empty() ? read_host_file(it->second.host) : read(it->second.vol);
+-        if (rim && it->second.shape.any()) rim = wrap_shaped_rim(*rim, it->second.shape);
++    if (file) return read_host_file(*file);
++    if (rim_of) {
++        std::optional<Bytes> rim = rim_of->vol.empty() ? read_host_file(rim_of->host) : read(rim_of->vol);
++        if (rim && rim_of->shape.any()) rim = wrap_shaped_rim(*rim, rim_of->shape);
+         return rim;
+     }
+     if (base_)
+@@ -424,8 +442,13 @@ std::optional<Bytes> Vfs::read(const std::string& path) const {
+ 
+ std::optional<Vfs::Stream> Vfs::open_stream(const std::string& path) const {
+     std::string p = normalize_vfs_path(path);
+-    if (auto it = overrides_.find(p); it != overrides_.end()) {
+-        std::shared_ptr<File> file = File::open(it->second);
++    std::optional<std::string> from;
++    {
++        std::lock_guard lock(index_mutex_);
++        if (auto it = overrides_.find(p); it != overrides_.end()) from = it->second;
++    }
++    if (from) {
++        std::shared_ptr<File> file = File::open(*from);
+         if (!file) return std::nullopt;
+         Stream s;
+         s.size = file->size();
+@@ -454,12 +477,14 @@ std::optional<Vfs::Stream> Vfs::open_stream(const std::string& path) const {
+ }
+ 
+ std::string Vfs::source_of(const std::string& path) const {
++    std::lock_guard lock(index_mutex_);
+     std::string p = normalize_vfs_path(path);
+     if (auto it = override_source_.find(p); it != override_source_.end()) return it->second;
+     return base_ && base_->find(p) ? "disc" : "";
+ }
+ 
+ std::vector<std::string> Vfs::list_dir(const std::string& dir) const {
++    std::lock_guard lock(index_mutex_);
+     std::string prefix = normalize_vfs_path(dir);
+     if (!prefix.empty() && prefix.back() != '/') prefix += '/';
+     std::vector<std::string> base_list = base_ ? base_->list_dir(prefix) : std::vector<std::string>{};
+diff --git a/src/vfs/vfs.h b/src/vfs/vfs.h
+index a5b7337..3058e62 100644
+--- a/src/vfs/vfs.h
++++ b/src/vfs/vfs.h
+@@ -133,7 +133,10 @@ public:
+     std::string source_of(const std::string& path) const;
+     // The enabled mods' replacement textures, the higher priority's picture winning a key; null
+     // when there are none.
+-    std::shared_ptr<const texture_pack::Pack> textures() const { return textures_; }
++    std::shared_ptr<const texture_pack::Pack> textures() const {
++        std::lock_guard lock(index_mutex_);
++        return textures_;
++    }
+     // The enabled mods' wheels, as kModWheelsList lists them (errors included).
+     const std::vector<ModWheelDef>& mod_wheels() const { return wheels_; }
+     // Merged listing (mod-added files included). Dirs end with '/'.
+@@ -175,6 +178,10 @@ private:
+     void rebuild_index();
+     void rebuild_textures();
+     Volume* base_;
++    // The mods and what is made of them (below) change while other threads read files: another player's mod is installed in
++    // a lobby while a menu's cars load. Held over each change, and by a reader only to look its file up. (Recursive: an
++    // index being built asks exists().)
++    mutable std::recursive_mutex index_mutex_;
+     WheelDirs wheel_dirs_;
+     std::optional<Language> language_;
+     std::vector<ModInfo> mods_;

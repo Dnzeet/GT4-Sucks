@@ -5,6 +5,7 @@
 // face's onMovieFinish when it ends. docs/formats/menu.md, "Movies".
 
 #include "gt4r/app/expanded_film.h"
+#include "gt4r/menu/course_art.h"
 #include "gt4r/menu/faces_movie.h"
 #include "gt4r/menu/runtime.h"
 #include "video/movie_player.h"
@@ -32,6 +33,10 @@ public:
     void set_root(const std::string& root) { root_ = root; }
     // Called with the face and the name of its function to call (onMovieFinish, a frame hook's).
     std::function<void(menu::LiveWidget& face, const std::string& function)> on_event;
+
+    // The mod courses' pictures (null: none): a course page names a course's movie by its label, and a mod course has none. It
+    // plays the movie of the course it starts from, or shows the mod's own photo.
+    std::function<menu::CourseArt*()> course_art;
 
     // Before the pages are drawn / after: the movies of faces not drawn in between are stopped.
     void begin_frame();

@@ -87,6 +87,15 @@ TEST(menu_pointer_tap_focuses_then_chooses) {
     menu::pointer_back(rt);
     rt.settle();
     CHECK(cancel == 1);
+    // The R-Spec pages: one tap is enough.
+    rt.tap_accepts = true;
+    CHECK(menu::pointer_tap(rt, boxes, 150, 215));
+    rt.settle();
+    CHECK(rt.focused() == b.get() && b_on == 2);
+    rt.tap_accepts = false;
+    CHECK(menu::pointer_tap(rt, boxes, 110, 110));
+    rt.settle();
+    CHECK(rt.focused() == a.get() && a_on == 0);
     // A widget no longer there is no target; an insensitive one is none either.
     b->set_state(menu::kInsensitive, true);
     CHECK(menu::pointer_hit(rt, boxes, 150, 215).kind == menu::PointerHit::Kind::None);

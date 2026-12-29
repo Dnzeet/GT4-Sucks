@@ -384,6 +384,9 @@ std::vector<CarDatabase::PartKind> CarDatabase::upgrades(const std::string& labe
         {"DriveTrain", "Drivetrain", {11, 21, 22, 24, 23}}, {"Turbo", "Turbo", {14, 19, 28}}, {"Suspension", "Suspension", {3}},
         {"Tire", "Tires", {25}}, {"Others", "Other", {10, 7, 8, 31, 32}},
     };
+    // (Spec II prices the rigidity refresh by the car of the tune shop's page, not by the one it is given: nil while that
+    // page is not open.)
+    const script::HeldStatic page_car(ed.rt_->vm(), "GTmodeProject::TuningApplyRoot", "current_car", car);
     const Value condition = ed.lookup("GTmodeProject::TuningApplyRoot::getPartsCondition");
     const Value shop_name = ed.lookup("GTmodeProject::getPartsShopName");
     for (const Group& g : kGroups)

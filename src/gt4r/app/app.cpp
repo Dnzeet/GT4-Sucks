@@ -5,6 +5,7 @@
 #include "gt4r/app/launcher.h"
 #include "gt4r/app/online.h"
 #include "gt4r/app/presence.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/app/scoreboard.h"
 #include "gt4r/app/updates.h"
 
@@ -12,12 +13,14 @@
 #include "gt4r/input/player_controls.h"
 #include "gt4r/menu/game.h"
 #include "gt4r/menu/program_tables.h"
+#include "gt4r/net/spectate.h"
 #include "gt4r/race/car_liveries.h"
 #include "gt4r/race/livery_chips.h"
 
 #include "app/button_prompts.h"
 #include "app/online_lobby.h"
 #include "net/join_link.h"
+#include "base/hitch.h"
 #include "base/file.h"
 #include "base/flight_recorder.h"
 #include "base/log.h"
@@ -160,7 +163,7 @@ std::string user_data_dir() {
         return dir;
     }
 #if defined(SDL_PLATFORM_IOS)
-    // iOS: the app's Documents, which the Files app and Finder show as GT4 SpecII Revisited (Info-iOS.plist's UIFileSharingEnabled):
+    // iOS: the app's Documents, which the Files app and Finder show as GT4 R-Spec (Info-iOS.plist's UIFileSharingEnabled):
     // the disc image and mods go in, pictures, replays and saves come out. SDL_GetPrefPath's Library folder is hidden from both.
     if (const char* docs = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS)) return docs;
 #endif
@@ -435,11 +438,15 @@ bool App::init(int argc, char** argv) {
 
     std::string disc_path;
     gt3r::LaunchSession online;
+    bool watch = false;
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         const bool has_value = i + 1 < argc;
         if (a == "--host") online = {gt3r::LaunchSession::Kind::Host, {}, {}};
         else if (a == "--join" && has_value) online = {gt3r::LaunchSession::Kind::Join, argv[++i], {}};
+        else if (a == "--watch" && has_value) net::request_watch({{}, argv[++i]}), online = {}, watch = true; // (its race seen, the lobby not joined)
+        else if (std::string server, code; net::is_watch_link(a) && gt3r::net::parse_join_link(a, server, code))
+            net::request_watch({server, code, true}), online = {}, watch = true;
         else if (std::string server, code; gt3r::net::parse_join_link(a, server, code)) // gt4specii://join/<CODE>
             online = {gt3r::LaunchSession::Kind::Join, code, server, true};
         else if (a == "--browse" && has_value) browse_ = argv[++i];
@@ -506,17 +513,14 @@ bool App::init(int argc, char** argv) {
         else if (start_ == "controls") push(make_controls_screen(*this));
         // --host / --join <code>: the home screen's Online battle, the session opened on the lobby's first page
         // (app/online_lobby.h in the engine).
-        else if (start_.empty() && online.kind != gt3r::LaunchSession::Kind::None) {
-            gt3r::request_launch_session(online);
+        else if (start_.empty() && (watch || online.kind != gt3r::LaunchSession::Kind::None)) {
+            if (!watch) gt3r::request_launch_session(online);
             push(make_online_game_screen(*this));
         }
         else if (start_ == "saveeditor") push(make_save_editor(*this));
         else if (start_ == "database") push(make_database_screen(*this));
         else if (start_ == "settings") push(make_settings_screen(*this));
-        else if (start_ == "leaderboard") { // (over the settings' page, where it is opened from)
-            push(make_settings_screen(*this, kBoardPage));
-            if (leaderboard_page_shown(*this)) push(make_leaderboard_screen(*this));
-        }
+        else if (start_ == "leaderboard") push(leaderboard_page_shown(*this) ? make_leaderboard_screen(*this) : make_settings_screen(*this, kBoardPage));
         else if (start_ == "quickrace") push(make_quick_race_screen(*this));
         else if (start_ == "eventcreator") push(make_event_creator_screen(*this));
         else if (start_ == "cameraeditor") { // the camera editor: a new camera, or GT4R_CAMERA_EDITOR=<id>'s
@@ -583,13 +587,15 @@ std::string App::open_disc(const std::string& path) {
     gt3r::flight_recorder::record("screen", "clear (another disc)");
     gt3r::clear_screens(pending_); // (above the stack's: first)
     gt3r::clear_screens(screens_);
+    left_game_at_.clear();
     if (audio_) audio_->stop_music(); // (it streams from the disc being closed)
     forget_disc_music();
     course_ahead_.forget();
     sound_.reset();
     gt3r::ui_font::set_borrowed_font({});
     vfs_.reset();
-    db_.reset(), db_tried_ = false;
+    mod_huds_read_.reset(); // (another disc has its own choice of mods)
+    course_art_.reset(), db_.reset(), db_tried_ = false;
     disc_ = std::move(disc);
     disc_->prepare_program(); // (on a thread: the menus and the races read its tables)
     vfs_ = std::make_unique<gt3r::Vfs>(&disc_->volume());
@@ -631,7 +637,7 @@ db::SpecDb* App::db() {
         race::set_livery_chips(nullptr);
         gt3r::race::set_custom_paints(std::make_shared<gt3r::race::CustomPaints>());
         try {
-            db_ = std::make_unique<db::SpecDb>([vfs](const std::string& path) { return vfs->read(path); },
+            db_ = std::make_shared<db::SpecDb>([vfs](const std::string& path) { return vfs->read(path); },
                                                [vfs](const std::string& dir) { return vfs->list_dir(dir); });
             if (disc_ && disc_->info().game == Game::GT4) try { // (a mod car's maker by its name: the program's makers)
                     const std::shared_ptr<const gt3r::CoreImage> image = disc_->program_image();
@@ -649,6 +655,13 @@ db::SpecDb* App::db() {
         }
     }
     return db_.get();
+}
+
+menu::CourseArt* App::course_art() {
+    db::SpecDb* d = db();
+    if (!d) return nullptr;
+    if (!course_art_) course_art_ = std::make_unique<menu::CourseArt>(*d, [vfs = vfs_.get()](const std::string& path) { return vfs->read(path); });
+    return course_art_.get();
 }
 
 void App::save_config() {
@@ -809,21 +822,15 @@ gt3r::PadState App::scripted_keys() {
 }
 
 SDL_AppResult App::iterate() {
+#if defined(SDL_PLATFORM_IOS)
+    if (!display_link_.due(SDL_GetTicksNS(), rates_.update)) return quit_ ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
+#endif
 #if GT3R_XR
     if (const std::optional<SDL_AppResult> r = xr_begin_frame()) return *r; // (the headset's frame: app_xr.cpp)
 #endif
-    // The last frame's work on this thread, against three quarters of a frame at the rate the frames are shown: the rest is the
-    // GPU's, the driver's threads' and the display's. (Not with a headset, which paces the frames, nor with no display.)
-    {
-        bool hinted = !run_.windowless;
-#if GT3R_XR
-        hinted = hinted && !xr_;
-#endif
-        const double rate = frame_limit_ > 0 ? frame_limit_ : refresh_rate();
-        performance_hint_.frame(hinted && rate > 0 ? int64_t(0.75e9 / rate) : 0);
-    }
     const Uint64 now = SDL_GetTicksNS();
-    const double wall_ms = double(now - last_ticks_) / 1e6; // since the last frame (since its wait, where the frames are held to a pace)
+    gt3r::hitch::work = {};
+    double wall_ms = double(now - last_ticks_) / 1e6; // since the last frame (since its wait, where the frames are held to a pace)
     double dt = std::min(wall_ms / 1e3, 0.1);
     last_ticks_ = now;
     if (run_.pace != 0) { // no display holds the frames: this does
@@ -836,9 +843,6 @@ SDL_AppResult App::iterate() {
 #endif
     idle_cursor(now);
     poll_device_test();
-    if (fps_last_) ++fps_frames_, fps_time_ += double(now - fps_last_) / 1e9; // (a picture's frame: with the wait in it)
-    fps_last_ = now;
-    if (fps_time_ >= 0.5) fps_shown_ = fps_frames_ / fps_time_, fps_frames_ = 0, fps_time_ = 0;
     if (!sweep_.empty()) dt = 1.0 / 60.0; // (a sweep's frames: a 60th of a second each, as fast as they come)
     if (!shot_path_.empty() || recorder_) {
         // Pictures do not depend on the machine's speed: a frame is a 60th of a second, and the
@@ -888,6 +892,7 @@ SDL_AppResult App::iterate() {
     discord_status().frame(*this, screens_.empty() ? nullptr : screens_.back().get());
     updates().frame(*this, !screens_.empty() && screens_.back()->update_prompts());
     const bool modal = updates().modal(); // the update dialog takes the menu input
+    const Uint64 input_start = SDL_GetTicksNS();
     if (touch_ui_) { // (player 1's pad from the on-screen controls, under what a script presses)
         const Screen* top = screens_.empty() ? nullptr : screens_.back().get();
         if (const bool row = top && !modal && top->touch_top_row(); row != touch_top_row_) place_touch_top(row);
@@ -970,6 +975,26 @@ SDL_AppResult App::iterate() {
     apply_screen_changes();
     if (screens_.empty()) quit_ = true;
 
+    const auto elapsed = draw_clock_.advance(now, wall_ms / 1000.0, rates_);
+    if (!elapsed) {
+        gt3r::global_profiler().end_frame();
+        return quit_ ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
+    }
+    wall_ms = *elapsed * 1000.0;
+    if (fps_last_) ++fps_frames_, fps_time_ += double(now - fps_last_) / 1e9; // (a picture's frame: with the wait in it)
+    fps_last_ = now;
+    if (fps_time_ >= 0.5) fps_shown_ = fps_frames_ / fps_time_, fps_frames_ = 0, fps_time_ = 0;
+    // The last frame's work on this thread, against three quarters of a frame at the rate the frames are shown: the rest is the
+    // GPU's, the driver's threads' and the display's. (Not with a headset, which paces the frames, nor with no display.)
+    {
+        bool hinted = !run_.windowless;
+#if GT3R_XR
+        hinted = hinted && !xr_;
+#endif
+        const double rate = rates_.draw > 0 ? rates_.draw : refresh_rate();
+        performance_hint_.frame(hinted && rate > 0 ? int64_t(0.75e9 / rate) : 0);
+    }
+
     // Phones: the display's cutout and corners (asked again until the window has them, and when the safe area changes).
     if (gt3r::platform::is_mobile() && !display_insets_ && --insets_retry_ <= 0) {
         display_insets_ = gt3r::platform::query_display_insets();
@@ -978,6 +1003,7 @@ SDL_AppResult App::iterate() {
             LOG_INFO("Display cutout %d,%d,%d,%d px, corner radius %d px", display_insets_->left, display_insets_->top, display_insets_->right,
                      display_insets_->bottom, display_insets_->corner_radius);
     }
+    NativePage::ready(*this); // (a screen just opened is drawn before its first update: on the game's page at once, not on the app's own)
     const bool game = !screens_.empty() && screens_.back()->follows_aspect();
 #if GT3R_XR
     if (xr_) SDL_SetRenderTarget(renderer_, xr_->canvas()); // (the frame goes into the headset's canvas)
@@ -1042,6 +1068,8 @@ SDL_AppResult App::iterate() {
     if (gamma_frame_) gamma_pass_->end(video_.gamma); // (after the pictures: they keep the game's own colors)
     const Uint64 render_end = SDL_GetTicksNS();
     render_scope.reset();
+    const bool trace_race = race_logging_ && !unpaced_ && !unjudged_frames_ &&
+                            !screens_.empty() && screens_.back()->active_race();
     const Uint64 before_present = SDL_GetTicksNS();
     // (The device test's copy: its frames overlap as the game's, their GPU times from fences (GpuContext::time_frames); without
     // them (OpenGL ES) it reads each frame back before showing it, a phone's too, the wait the GPU's time.)
@@ -1059,12 +1087,17 @@ SDL_AppResult App::iterate() {
             SDL_DestroySurface(read ? read : SDL_RenderReadPixels(renderer_, nullptr));
             gpu_wait_ms_ = double(SDL_GetTicksNS() - before_present) / 1e6;
         }
-        if (!run_.windowless) SDL_RenderPresent(renderer_);
-        else if (gpu_) free_unpresented_memory(*gpu_);
-        if (gpu_) gpu_->frame_presented();
+        // (a page of the game's still to be loaded, in the update after this: not a black picture meanwhile, but the one before)
+        const bool hold = NativePage::take_blank() && !run_.windowless;
+        if (!run_.windowless && !hold) SDL_RenderPresent(renderer_);
+        else if (gpu_ && !hold) free_unpresented_memory(*gpu_);
+        if (gpu_ && !hold) gpu_->frame_presented(!race_logging_ || (trace_race && gpu_->timing_frames() && race_diagnostics_.sample(now)));
     }
     gt3r::global_profiler().end_frame();
     const double present_ms = double(SDL_GetTicksNS() - before_present) / 1e6;
+    if (trace_race)
+        race_diagnostics_.frame(gpu_.get(), wall_ms, double(before_present - now) / 1e6, present_ms,
+                                thermal_monitor_, thermal_on_ ? &thermal_ : nullptr);
     if (device_testing()) {
         device_test_frame(double(before_present - now) / 1e6, gpu_wait_ms_);
         device_test_scale(wall_ms, double(SDL_GetTicksNS() - before_present) / 1e6);
@@ -1104,7 +1137,8 @@ SDL_AppResult App::iterate() {
         if (benchmark_->check_timeout(end_ticks_)) quit_ = true;
     }
     if (double(end_ticks_ - before_present) / 1e6 > 250) LOG_WARN("Frame %d: presenting took %.0f ms", frame_, double(end_ticks_ - before_present) / 1e6);
-    if (double(before_present - now) / 1e6 > 250) LOG_WARN("Frame %d: its work took %.0f ms", frame_, double(before_present - now) / 1e6);
+    const gt3r::hitch::Phases phases{now, input_start, update_start, update_end, render_start, before_present};
+    if (phases.slow()) LOG_WARN("%s", phases.warning(frame_, gt3r::hitch::work).c_str());
     if (quit_ && benchmark_ && !benchmark_->valid()) return SDL_APP_FAILURE; // (the result is still written: shutdown)
     return quit_ ? SDL_APP_SUCCESS : SDL_APP_CONTINUE;
 }
@@ -1169,7 +1203,7 @@ SDL_AppResult App::event(const SDL_Event& e) {
         const bool zip = path.size() > 4 && gt3r::to_lower(path.substr(path.size() - 4)) == ".zip";
         if (!zip) request_disc(path);
         // (a mod for the open disc; over a game or a race being played only once that is left)
-        else if (disc_ && !screens_.empty() && !screens_.back()->follows_aspect()) push_dropped_mod(path);
+        else if (disc_ && !screens_.empty() && screens_.back()->takes_dropped_mod()) push_dropped_mod(path);
     }
     if (e.type == SDL_EVENT_KEY_DOWN && e.key.scancode == SDL_SCANCODE_F12 && !e.key.repeat) screenshot_wanted_ = true;
 #if GT3R_XR
@@ -1190,11 +1224,11 @@ SDL_AppResult App::event(const SDL_Event& e) {
         }
     }
     // GT3Activity reports changes of refresh even when the surface stays the same. A resumed surface needs its own vote.
-    if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND) thermal_resumed_ = true;
-    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED) {
-        thermal_top_hz_ = 0;
-        if (thermal_on_) thermal_start();
+    if (e.type == SDL_EVENT_DID_ENTER_FOREGROUND && race_logging_) {
+        thermal_resumed_ = true;
+        apply_frame_limit();
     }
+    if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED && race_logging_) thermal_start();
     if (e.type == SDL_EVENT_WINDOW_DISPLAY_CHANGED || e.type == SDL_EVENT_DISPLAY_CURRENT_MODE_CHANGED) apply_frame_limit();
     if (e.type == SDL_EVENT_WINDOW_SAFE_AREA_CHANGED || e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED || e.type == SDL_EVENT_DID_ENTER_FOREGROUND)
         display_insets_.reset(), insets_retry_ = 0; // (asked again: a turn, a folding phone)
@@ -1278,10 +1312,11 @@ void App::shutdown() {
     sound_.reset();
     audio_.reset();
     race::set_livery_chips(nullptr); // (its thread)
-    db_.reset();
+    course_art_.reset(), db_.reset();
     gt3r::texture_pack::set_pack(nullptr);
     gt3r::ui_font::set_borrowed_font({});
     vfs_.reset();
+    mod_huds_read_.reset(); // (another disc has its own choice of mods)
     disc_.reset();
     if (parting_) SDL_DestroyTexture(parting_), parting_ = nullptr;
     gamma_pass_.reset();

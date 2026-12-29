@@ -290,6 +290,16 @@ TEST(race_display_numbers) {
     const Bytes zeros(0x700000, 0);
     CHECK(!race::read_single_race_layout(zeros, 0x100000).valid());
     CHECK(race::read_rev_faces(zeros, 0x100000).empty());
+    // Spec II's (its program has no such table): the faces start where their pictures do, and the last serves every car above.
+    const std::vector<race::DialFace> faces = race::read_rev_faces(zeros, 0x100000, true);
+    CHECK(faces.size() == 9);
+    for (const auto& [dial, min, max] : {std::array<float, 3>{7000, 0, 7000}, {8000, 1000, 8000}, {9000, 1000, 9000}, {11000, 2000, 12000}, {13000, 2000, 18000}, {19000, 2000, 18000}}) {
+        const race::DialFace* f = race::pick_face(faces, dial);
+        CHECK(f && f->min == min && f->max == max);
+    }
+    // Our own rev counter ends near the car's revolutions, where the pictures jump from 12000 to 18000.
+    for (const auto& [dial, end] : {std::array<float, 2>{1000, 4000}, {5000, 5000}, {8000, 8000}, {10000, 10000}, {11000, 12000}, {12000, 12000}, {13000, 14000}, {18000, 18000}})
+        CHECK(race::rev_counter_end(dial) == end);
 }
 
 TEST(race_display_disc) {

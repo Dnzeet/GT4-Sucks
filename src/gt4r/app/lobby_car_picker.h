@@ -17,6 +17,10 @@
 
 namespace gt4r {
 
+// What a car's box says (lobby.ad showInfo): its power, top speed, year, drive, weight and torque, "" for one not known. The
+// figures are those given (a garage car's as built), in PS, km/h, kg and kgf.m.
+std::array<std::string, 6> car_facts(const CarCatalog::Car& car, float ps, float kmh, float kg, float kgfm);
+
 class LobbyCarPicker {
 public:
     LobbyCarPicker(App& app, std::shared_ptr<CarCatalog> cars, CarPickerOptions options, std::function<void(const PickedCar&)> chosen);
@@ -29,12 +33,14 @@ public:
     int focus_row() const { return focus_; }   // the row it opens on
     void act(int row, const std::string& verb, int arg);
     void back(); // a list back; done at the first
+    void refresh(); // every frame: the lists again when the cars that may be chosen have changed (CarPickerOptions::refresh)
+    const std::string& remark() const { return o_.remark; }
 
     // The car the row chosen is of (none: "").
     struct Car {
         std::string label, name;
         int paint = 0;
-        std::vector<std::string> facts;         // its lines of text
+        std::array<std::string, 6> facts;       // car_facts
         std::array<float, 4> bars{-1, -1, -1, -1}; // car_performance's
     };
     const Car& car();
@@ -56,6 +62,7 @@ private:
         int garage = -1;
     };
 
+    void gather();
     void open(Page page, const std::string& what);
     void build(int focus);
     void list_cars(const std::string& what);

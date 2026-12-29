@@ -186,6 +186,7 @@ static bool menus_can_show(std::string_view text, FileReader& read, const std::s
 }
 
 db::SpecDb* Database::get(const RuntimeConfig& config) {
+    if (!config.car_database) return nullptr;
     const std::string want = database_language(rt ? rt->language() : config.language);
     if (tried && (!db || want == asked_language)) return db.get();
     if (tried) { // (the language changed: the names again, and the showroom over the new database)
@@ -211,8 +212,10 @@ db::SpecDb* Database::get(const RuntimeConfig& config) {
         // The names in the menus' language: Prologue (Japan) shows its cars' Japanese names
         // (CAR_NAME_japanese: "フェアレディ 240ZG '71"), the US disc the American ones.
         language = asked_language = want;
+        course_art.reset();
         db = std::make_unique<db::SpecDb>(rt->reader(), [list](const std::string& dir) { return list(!dir.empty() && dir.back() == '/' ? dir : dir + "/"); }, language);
         language = db->language(); // (the American names where the disc has none in this language)
+        course_art = std::make_unique<CourseArt>(*db, rt->reader());
         db->set_names(names.makers, names.tuners, names.countries); // (a mod car's maker by its name; the mods' makers numbered after them)
         db->set_dealer_lists(dealer_lists_file(rt->region()));
         use_mod_makers(*this);
@@ -221,10 +224,10 @@ db::SpecDb* Database::get(const RuntimeConfig& config) {
         courses = db->courses();
         // The mods' courses, as the menus' own text has the disc's (by the label when the menus' fonts lack a letter of the name).
         for (const db::SpecDb::ModCourse& c : db->mod_courses())
-            if (c.id) rt->add_text("CourseName", c.label, menus_can_show(c.name, rt->reader(), rt->language()) ? c.name : c.label);
+            if (c.id) add_mod_course_texts(*rt, c, menus_can_show(c.name, rt->reader(), rt->language()) ? c.name : c.label);
     } catch (const std::exception& e) {
         rt->note(std::string("no car database: ") + e.what());
-        db.reset();
+        course_art.reset(), db.reset();
     }
     return db.get();
 }
@@ -1768,6 +1771,7 @@ void install_game_natives(Runtime& rt, script::Module& menu) {
         if (name.size() >= 8 && name.compare(name.size() - 8, 8, "_carlist") == 0) add_mod_cars_to_lists(*g, into);
         add_mod_wheels_to_lists(*g, into);
         add_mod_events_to_lists(*g, into);
+        add_mod_courses_to_lists(*g, into);
         add_mod_makers_to_menus(*g); // (once Gran Turismo mode's script made its NationData)
         shorten_tune_shop_wait(*r, vm);
     };

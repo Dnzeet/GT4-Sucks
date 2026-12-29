@@ -276,6 +276,13 @@ Code: `mod_cars.*` (the files: docs/PLAYING.md "Mod cars"; the menus' lists: `sr
   the body car's label (so the car's model files are the body car's), the donor's `ARCADEINFO_NORMAL` row with its dirt and
   snow `ENEMY_CARS` rows made the car's, the donor's `TUNER_LIST` row, and a `CARS/` file of the donor's parts (its clones
   in their places).
+- `[parts]` (`mod_car_parts.*`): `stock` parts replace theirs in the car's own set and `df_pt_sim_` (the dirt and snow sets
+  keep the donor's); the `CARS/` file keeps the standard parts (category 0), the parts as sold and the ones the shop sells,
+  with the parts of `[parts] donor` added, in the order of their types (the readers stop at the type after the one they want).
+  An entry's second byte after the code, 0 on the discs, is 1 for a dirt or snow tire the shop does not sell: a race on such
+  a course still fits it. A price is a copy of the part's row. Nitrous, a supercharger (types 27 and 28, past
+  `DEFAULT_PARTS`' 26) and the stiffness work (a flag) as sold are kept beside the tables (`SpecDb::extra_parts`), and
+  `sim::parts_equipment` puts them in the car's equipment.
 - `[paints]` (a body of its own's): the paint group's rows are one per paint, the body car's first row as the pattern, +0x04
   the paint's number + 1, +0x0C its name (each language's pool), +0x24 its color (one color).
 - The body: not in the tables. The race and the menus draw the body car's model (`race/mod_car_body.*`): stretched from the

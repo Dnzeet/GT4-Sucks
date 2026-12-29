@@ -2,7 +2,8 @@
 // A run kept for showing again (Save Replay): the course, the cars, and the race's record (the race world's log: its set-up
 // and every step's inputs and changes), from which the race is built again and run to the same states. "GT4RRPL2", then a
 // deflated body (docs/formats/race_flow.md "Saved replays"). Files that kept the cars' states instead ("GT4RRPL1") are
-// refused (ReplayTooOld).
+// refused (ReplayTooOld). An online race's file ("GT4RRPL3") has the cars' states as this machine showed them (race/shown_race.h)
+// after the deflated body, as they are: a list of replays reads the body alone.
 
 #include "gt4r/base/types.h"
 #include "gt4r/race/simulation.h"
@@ -41,6 +42,7 @@ struct ReplayFile {
     bool bspec = false;
     std::vector<u32> picture;
     std::vector<std::pair<u32, Bytes>> other; // the sections this reader does not know, kept
+    Bytes shown; // an online race's states (ShownRace::encode); empty: a race run again from its record
 
     // The program's own recording of the run (race/race_recording.h: a card's replay file), in a section "RPLD".
     static constexpr u32 kRecording = 0x444C5052;

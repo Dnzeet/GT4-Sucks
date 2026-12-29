@@ -89,10 +89,10 @@ def slices(name, path, cuts):
     return [part("l", 0, a, -1, 0), part("m", a, b, -1, 2), part("r", b, 640, 1, 0)]
 
 
-def text(name, rect, string="", font="hc_20", align=3, col=INK, scale=None, state=None, shadow=False, hidden=False):
+def text(name, rect, string="", font="hc_20", align=3, col=INK, scale=None, state=None, shadow=False, hidden=False, tall=None):
     p = ['font string {"%s"}' % font, "align digit {%d}" % align, "text_color " + rgba(col)]
     if scale:
-        p += ["scale_x digit {%g}" % scale, "scale_y digit {%g}" % (1 if font == "hc_20" else scale)]
+        p += ["scale_x digit {%g}" % scale, "scale_y digit {%g}" % (tall or (1 if font == "hc_20" else scale))]
     if shadow:
         p += ["shadow digit {1}"]
     if string:
@@ -241,9 +241,25 @@ def list_row(name, w, value_x):
         wide(text("more", (right + 2, 0, 12, 28), ">", "hm_16", 4, INK), 2)], clip=True), 0, 2)
 
 
-def bar(name, y, label):
-    return [text("l" + name, (0, y, 58, 14), label, "hn_14", 3, (214, 214, 214), 0.8, shadow=True), color("s" + name, (60, y + 5, 108, 5), (0, 0, 0, 120)),
-            color(name, (60, y + 5, 108, 5), GOLD)]
+FACTS = ("Power", "Top speed", "Year", "Drive", "Weight", "Torque")
+BARS = ("Speed", "Accel.", "Handling", "Braking")
+
+
+def car_info(y, w, step, more=0, thin=0.64):
+    """What a car is, in a dark box `w` wide from y on: its name, a line, the facts with their names (fact0 .. 5) and the bars."""
+    inner, out = w - 12, []
+    out += [wide(color("info", (0, y, w, 26 + step * 10 + 6), (18, 18, 20, 215)), 0, more), wide(text("car", (6, y + 1, inner, 22), "", "hc_20", 3, WHITE, 0.8), 0, more),
+            wide(color("rule", (6, y + 23, inner, 1), (255, 255, 255, 70)), 0, more)]
+    y += 26
+    for i, name in enumerate(FACTS):
+        out += [text("lfact%d" % i, (6, y, 56, step), name, "hc_20", 3, (175, 175, 178), thin, tall=0.74), wide(text("fact%d" % i, (56, y, w - 62, step), "", "hc_20", 5, WHITE, thin, tall=0.74), 0, more)]
+        y += step
+    y += 2
+    for i, name in enumerate(BARS):
+        out += [text("lbar%d" % i, (6, y, 56, step), name, "hc_20", 3, (175, 175, 178), thin, tall=0.74), wide(color("sbar%d" % i, (58, y + step // 2 - 2, w - 64, 5), (255, 255, 255, 45)), 0, more),
+                color("bar%d" % i, (58, y + step // 2 - 2, w - 64, 5), (226, 168, 36))]
+        y += step
+    return out
 
 
 listing = page("Listing", [
@@ -260,7 +276,7 @@ listing = page("Listing", [
         text("name", (0, 134, 172, 24), "", "hc_20", 3, (240, 240, 240), 0.8, shadow=True),
         text("line0", (0, 158, 172, 18), "", "hm_16", 3, (214, 214, 214), 0.8, shadow=True), text("line1", (0, 175, 172, 18), "", "hm_16", 3, (214, 214, 214), 0.8, shadow=True),
         text("line2", (0, 192, 172, 18), "", "hm_16", 3, (214, 214, 214), 0.8, shadow=True), text("line3", (0, 209, 172, 18), "", "hm_16", 3, (214, 214, 214), 0.8, shadow=True),
-    ] + bar("bar0", 232, "Speed") + bar("bar1", 248, "Accel.") + bar("bar2", 264, "Handling") + bar("bar3", 280, "Braking"), hidden=True), 1),
+        box("Info", (0, 116, 172, 184), car_info(0, 172, 15), hidden=True)], hidden=True), 1),
     wide(exit_button(), 1),
 ])
 
@@ -343,25 +359,25 @@ room = page("Room", slices("bg0", GAME + "BG_pregrid.png", (60, 400)) + [ # (the
 ])
 
 
-# ---- Everyone's car, six a page.
+# ---- Everyone's car, four a page (kFaceCards).
 
 def card(i):
-    x, y = 20 + (i % 3) * 202, 62 + (i // 3) * 172
-    third = 2 / 3 # (three in a row share what is beside the page)
-    return wide(box("Card%d" % i, (x, y, 196, 164), [
-        color("bg", None, (131, 124, 118), (90, 82, 77), (90, 82, 77), (131, 124, 118)), wide(color("bar", (0, 0, 196, 24), (0, 0, 0, 110)), 0, third),
-        wide(color("mine", (0, 24, 196, 2), GOLD, hidden=True), 0, third),
-        wide(text("name", (8, 0, 120, 24), "", col=WHITE, scale=0.82), 0, third), wide(text("state", (120, 0, 70, 24), "", "hm_16", 5, PALE, 0.8), third),
-        wide(picture("Card%dCar" % i, (8, 28, 180, 80)), third / 2), wide(text("none", (8, 58, 180, 20), "", "hm_16", 4, WHITE, 0.9), 0, third),
-        wide(text("car", (8, 110, 182, 20), "", "hm_16", 3, WHITE, 0.9), 0, third), wide(text("stats", (8, 128, 182, 16), "", "hm_16", 3, (205, 205, 205), 0.85), 0, third),
-        wide(text("detail", (8, 144, 182, 16), "", "hm_16", 3, (205, 205, 205), 0.85), 0, third)], hidden=True), (i % 3) * third - 1, third)
+    share = 2 / 4 # (four in a row share what is beside the page)
+    return wide(box("Card%d" % i, (20 + i * 151, 60, 147, 334), [
+        color("bg", None, (131, 124, 118), (90, 82, 77), (90, 82, 77), (131, 124, 118)), wide(color("bar", (0, 0, 147, 24), (0, 0, 0, 110)), 0, share),
+        wide(color("mine", (0, 24, 147, 2), GOLD, hidden=True), 0, share),
+        wide(text("name", (6, 0, 88, 24), "", col=WHITE, scale=0.82), 0, share), wide(text("state", (92, 0, 50, 24), "", "hm_16", 5, PALE, 0.75), share),
+        wide(picture("Card%dCar" % i, (3, 28, 141, 84)), share / 2), wide(text("none", (6, 160, 135, 20), "", "hm_16", 4, WHITE, 0.9), 0, share),
+        wide(box("Info", (0, 114, 147, 182), car_info(0, 147, 15, share, 0.6)), 0, share),
+        wide(text("paint", (6, 298, 135, 16), "", "hc_20", 3, (225, 225, 225), 0.64, tall=0.74), 0, share),
+        wide(text("aids", (6, 314, 135, 16), "", "hc_20", 3, (225, 225, 225), 0.64, tall=0.74), 0, share)], hidden=True), i * share - 1, share)
 
 
 cards = page("Cards", [
     image("bg0", None, GAME + "BG_pregrid.png"),
     color("bg1", (0, 54, 640, 384), (52, 46, 44)),
     wide(text("Title", (22, 8, 300, 28), "", "hb_24", 3, (222, 222, 222)), -1, 1),
-    wide(text("Subtitle", (330, 14, 290, 20), "", "hm_16", 5, PALE, 0.9), 1)] + [card(i) for i in range(6)] + [
+    wide(text("Subtitle", (330, 14, 290, 20), "", "hm_16", 5, PALE, 0.9), 1)] + [card(i) for i in range(4)] + [
     wide(button("Back", (20, 402, 110, 32), "Back"), -1), wide(button("Previous", (150, 402, 110, 32), "Previous"), -1),
     wide(button("Next", (270, 402, 110, 32), "Next"), -1), wide(button("Track", (400, 402, 110, 32), "Track"), -1),
 ])

@@ -110,13 +110,15 @@ TEST(disc_car_database_parts_and_events) {
     CHECK(!ka.empty() && !viper.empty());
     if (ka.empty() || viper.empty()) return;
     const auto parts = cdb.upgrades(ka);
-    bool exhaust = false, tires = false;
+    bool exhaust = false, tires = false, refresh = false;
     for (const menu::CarDatabase::PartKind& k : parts) {
         if (k.group == "Exhaust")
             for (const menu::CarDatabase::Part& p : k.parts) exhaust = exhaust || p.price > 0;
         if (k.group == "Tires") tires = k.parts.size() >= 8;
+        if (k.name == "32") refresh = k.parts.size() == 1 && k.parts[0].price > 0; // (Spec II: priced by the page's car)
     }
-    CHECK(exhaust && tires);
+    CHECK(exhaust && tires && refresh);
+    CHECK(!cdb.upgrades(viper).empty());
     // The Sunday Cup takes the Ka; the FF Challenge does not take an FR car, its drivetrain the rule broken.
     auto find = [](const std::vector<menu::CarDatabase::Event>& events, const std::string& code) -> const menu::CarDatabase::Event* {
         for (const menu::CarDatabase::Event& e : events)

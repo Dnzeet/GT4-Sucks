@@ -5,6 +5,7 @@
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/app/screen_saves.h"
 
 #include "base/file.h"
@@ -51,22 +52,32 @@ public:
         : choice_(std::move(choice)), answer_(std::move(answer)) {}
     ~EarlierSavesScreen() override { give({}); } // (gone without a choice: none)
 
-    void update(App& app, double) override {
+    bool follows_aspect() const override { return NativePage::on(); }
+    bool holds_dynamic_resolution() const override { return NativePage::on(); }
+
+    void update(App& app, double dt) override {
+        NativePage::ready(app);
         if (window_.waiting()) {
             std::string path, error;
-            if (!window_.take(path, error)) return;
+            if (!window_.take(path, error)) {
+                if (NativePage::on()) build(app), native_.update(app, dt, look(), rows_, false);
+                return;
+            }
             if (!path.empty()) take_file(app, path);
             else if (!error.empty()) say(error, true);
             return;
         }
         build(app);
-        rows_.update(app);
+        bool back = false;
+        if (NativePage::on()) back = native_.update(app, dt, look(), rows_).back;
+        else rows_.update(app);
         if (go_) std::exchange(go_, {})();
-        if (app.menu().pressed(PadButton::Triangle)) give({});
+        if (NativePage::on() ? back : app.menu().pressed(PadButton::Triangle)) give({});
         if (given_) app.pop();
     }
 
     void render(App& app, Ui& ui) override {
+        if (NativePage::on()) return native_.render(app, ui);
         const bool prologue = choice_.prologue, gt3 = choice_.gt3;
         page_header(app, ui, gt3 && prologue ? "EARLIER GAMES" : prologue ? "GT4 PROLOGUE GAMES" : "GRAN TURISMO 3 GAMES", "Transfer to Gran Turismo 4",
                     "< Back to game");
@@ -90,6 +101,25 @@ public:
     }
 
 private:
+    // On the game's own page (app/rspec_face.h).
+    NativePage::Look look() const {
+        NativePage::Look l;
+        const bool prologue = choice_.prologue, gt3 = choice_.gt3;
+        l.place = "earlier", l.title = gt3 && prologue ? "Earlier Games" : prologue ? "GT4 Prologue Games" : "Gran Turismo 3 Games";
+        l.side = "Transfer to Gran Turismo 4", l.back = "Back to game";
+        l.window = gt3 && prologue ? "Choose the Gran Turismo 3 or GT4 Prologue game to transfer licenses from"
+                   : prologue      ? "Choose the GT4 Prologue game to transfer licenses from"
+                   : choice_.licenses ? "Choose the Gran Turismo 3 game to transfer from"
+                                      : "Choose the Gran Turismo 3 game to transfer credits from";
+        if (gt3)
+            l.help = choice_.looked.empty() ? "GT3 Revisited's games: Choose a file, then GT3 Revisited's saves folder."
+                     : choice_.found.empty() ? "No GT3 Revisited game in " + choice_.looked
+                                             : "GT3 Revisited's games: " + choice_.looked;
+        l.message = note_, l.bad = bad_;
+        if (window_.waiting()) l.work = "Choose a file in the window that opened";
+        return l;
+    }
+
     void say(std::string text, bool bad = false) { note_ = std::move(text), bad_ = bad; }
     void give(std::optional<save::EarlierGame> g) {
         if (given_) return;
@@ -127,6 +157,7 @@ private:
     menu::TransferChoice choice_;
     std::function<void(std::optional<save::EarlierGame>)> answer_;
     PageRows rows_;
+    NativePage native_;
     FileWindow window_;
     std::function<void()> go_;
     std::string note_;

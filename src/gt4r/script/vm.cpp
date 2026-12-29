@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <utility>
 
 namespace gt4r::script {
 
@@ -1485,6 +1486,14 @@ Value Vm::unary(const std::string& op, const Value& a) {
     if (op == "+@" && a.is_number()) return a;
     if (op == "~" && a.kind == Kind::Int) return Value::integer(~a.i);
     throw ScriptError("no operator " + op + " for " + a.to_string());
+}
+
+HeldStatic::HeldStatic(Vm& vm, const std::string& module, const std::string& name, Value value) {
+    if (const std::shared_ptr<Module> m = vm.lookup(module).as<Module>()) variable_ = m->find(name);
+    if (variable_) was_ = std::exchange(variable_->value, std::move(value));
+}
+HeldStatic::~HeldStatic() {
+    if (variable_) variable_->value = std::move(was_);
 }
 
 } // namespace gt4r::script

@@ -1695,7 +1695,8 @@ menus' natives on a new game (the save editor's `SaveEditor`, no page shown, not
 - **The parts**: the tune shop's groups (TuningRoot's widgets' `parts_types`: Muffler 20; Brake 1, 2; Engine 12, 13, 15,
   16, 17, 18, 27; DriveTrain 11, 21, 22, 24, 23; Turbo 14, 19, 28; Suspension 3; Tire 25; Others 10, 7, 8, 31, 32), each
   stage the scripts' `TuningApplyRoot::getPartsCondition(car, type, category)` says exists ([exists, owned, allowed, price];
-  type 32, the rigidity refresh, Cr. 50,000), named by `getPartsShopName` in TuningApplyRoot's text. Category 0 (the part
+  type 32, the rigidity refresh, Cr. 50,000; Spec II's is priced by the page's static `current_car`, a 40th of its price in
+  tens and Cr. 35,000 at most, so the static is lent the car meanwhile: `script::HeldStatic`), named by `getPartsShopName` in TuningApplyRoot's text. Category 0 (the part
   as sold or none) is left out but for the tires (the standard tires, free).
 - **The events**: `EventData::AllEvents` (the halls' lists, as the save editor reads them) and, for each, the scripts'
   `getViolatedRegulatoin(car, race)` (`share/regulation.ad`) on the event's first race, as the event's page asks it of the

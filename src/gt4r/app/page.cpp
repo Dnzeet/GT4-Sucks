@@ -132,6 +132,10 @@ PageRow& PageRows::choice(std::string label, const std::vector<std::string>& nam
     const size_t n = names.size();
     now = n ? std::min(now, n - 1) : 0;
     r.value = n ? names[now] : std::string();
+    r.options = names, r.option = now;
+    r.choose = [n, set](size_t i) {
+        if (i < n) set(i);
+    };
     r.change = [n, now, set = std::move(set)](int d) {
         if (n > 1) set(size_t((long(now) + d + long(n)) % long(n)));
     };

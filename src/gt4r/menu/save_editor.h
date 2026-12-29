@@ -169,6 +169,7 @@ public:
     // ---- Arcade, courses
     struct Course {
         std::string label, name;
+        std::string page; // the course page of Gran Turismo mode's halls (and Arcade's) it is on: "World Circuits"; "": none
     };
     // The courses that can be opened (the event data's lists, then photo travel's places).
     const std::vector<Course>& courses() const { return courses_; }

@@ -365,6 +365,8 @@ bool pointer_tap(Runtime& rt, const std::vector<DrawnBox>& drawn, float x, float
     if (!is_focus(rt, h)) {
         if (h.kind == PointerHit::Kind::Widget) focus_on(rt, h.widget);
         else choose_row(rt, h);
+        if (!rt.tap_accepts || h.kind == PointerHit::Kind::OptionRow || !is_focus(rt, h) || (h.kind == PointerHit::Kind::Widget && bar_pointable(*h.widget))) return true;
+        rt.key(Key::Accept);
         return true;
     }
     // On what has the focus: a bar moves toward the tap (its keys along it) while its value changes by them, else Accept.

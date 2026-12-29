@@ -274,7 +274,7 @@ std::vector<SaveEditor::PartKind> SaveEditor::parts(int slot) {
         for (int cat = 0; cat < n; ++cat) {
             PartOption o;
             o.category = cat;
-            const bool exists = row.type == 31 ? cat == 1 : method(c, "isExistParts", {type, Value::integer(cat)}).truthy();
+            const bool exists = (row.type != 31 || cat == 1) && method(c, "isExistParts", {type, Value::integer(cat)}).truthy();
             const bool none = cat == 0 && (removable || row.permanent) && !exists;
             if (!exists && !none) continue;
             if (none && row.permanent && as_sold > 0) continue; // (work the car comes with is not undone)
@@ -337,7 +337,7 @@ void SaveEditor::fit_part(int slot, int type, int category) {
         if (kind(int_of(method(c, "getEquipedParts", {other}))) != kind(category)) method(c, "setParts", {other, Value::integer(category)});
         method(c, "syncWheel");
     } else {
-        // What goes together, as the tuning shop has it (a turbine kit takes the other aspirations' parts off, ...).
+        // What goes together, as the tuning shop has it (a front tire with its rear one, ...; the power parts go together: power_parts.h).
         if (category > 0) call(lookup("GTmodeProject::TuningApplyRoot::set_parts_consistent"), {c, t, Value::integer(category)});
         else method(c, "setParts", {t, Value::integer(category)});
     }

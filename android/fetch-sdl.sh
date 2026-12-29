@@ -40,6 +40,7 @@ else
     git clone --depth 1 --branch "$TAG" https://github.com/libsdl-org/SDL.git "$sdl"
   fi
   apply_sdl_patch ../engine/gt3r/android/sdl-pipeline-cache.patch
+  apply_sdl_patch sdl-rumble-before-android-12.patch # (the headsets are newer than that)
 fi
 
 # Both builds sample textures in compute shaders.

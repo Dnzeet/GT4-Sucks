@@ -95,8 +95,8 @@ public:
     bool attract_replay_ = false; // the race asked for is one of them (RaceStart::attract)
 
     explicit MenuViewer(App& app, bool player = false, std::string new_card = {}, bool online = false,
-                        std::optional<race::suspend::Checkpoint> resume = std::nullopt)
-        : new_card_(std::move(new_card)), player_(player), pending_resume_(std::move(resume)) {
+                        std::optional<race::suspend::Checkpoint> resume = std::nullopt, std::string place = {})
+        : new_card_(std::move(new_card)), place_(std::move(place)), player_(player), pending_resume_(std::move(resume)) {
         start_boot_ = player;
         online_start_ = online;
         // The copyright notice and "Presents" before the menus are not shown: the game starts at the Polyphony Digital logo
@@ -144,6 +144,7 @@ public:
     }
 
     bool follows_aspect() const override { return runtime_ || player_; }
+    bool takes_dropped_mod() const override { return !follows_aspect(); }
     bool holds_dynamic_resolution() const override { return true; }
     void on_event(App&, const SDL_Event& e) override {
         if (car_zoom_) car_zoom_->event(e, *runtime_, boxes_, page_x_, page_scale_);
@@ -330,7 +331,7 @@ private:
             config.data_dir = app.save_dir();
             config.console_card = !card_.empty(); // (GT4R_MENU card=: the original's card pages)
             config.new_card = new_card_;
-            config.gt3r_dir = gt3r_data_dir(), config.choose_earlier_save = true, config.map_leaderboard = leaderboard_page_shown(app); // (the Status page's transfer: screen_earlier_saves.cpp)
+            config.gt3r_dir = gt3r_data_dir(), config.choose_earlier_save = true, config.map_leaderboard = leaderboard_page_shown(app), config.title_rspec = config.specii; // (the Status page's transfer: screen_earlier_saves.cpp)
             while (!config.data_dir.empty() && (config.data_dir.back() == '/' || config.data_dir.back() == '\\')) config.data_dir.pop_back();
             if (!projects_.empty()) config.language = projects_[size_t(std::clamp(project_sel_, 0, int(projects_.size()) - 1))].language;
             runtime_ = std::make_unique<menu::Runtime>([vfs](const std::string& path) { return vfs->read(path); }, config);
@@ -390,6 +391,7 @@ private:
                 runtime->push_event(menu::object_value(e));
             };
             MenuMovies* movies = movies_.get();
+            movies_->course_art = [&app] { return app.course_art(); };
             movies_->expand_alpha = [runtime] { return runtime->movie_expand_alpha; };
             cars_ = std::make_unique<MenuCars>(app);
             cars_->movies = movies_.get(), cars_->on_event = movies_->on_event;
@@ -459,6 +461,8 @@ private:
                 // The home screen's Online battle: Arcade's Multi-LAN Race asked for at once (the online lobby next), the saved game
                 // loaded; leaving the lobby is leaving for the home screen.
                 menu::ask_for_lan_battle(*runtime_);
+            } else if (from_boot && !place_.empty()) {
+                menu::ask_for_place(*runtime_, std::exchange(place_, {}));
             } else {
                 online_start_ = false;
                 runtime_->start_project(from_boot || projects_.empty() ? runtime_->first_project() : projects_[size_t(project_sel_)].name);
@@ -515,10 +519,17 @@ private:
     // The suspended races kept for the disc, read again when they change; the title's Resume race goes with them (menu/title_page.h).
     void look_for_suspended_runs(App& app) {
         if (!player_ || !app.disc()) return;
-        const std::string stamp = suspend_saves_of(app).stamp();
-        if (stamp != suspend_stamp_) {
-            suspend_stamp_ = stamp;
-            suspend_runs_ = suspend_saves_of(app).runs();
+        // (Its files looked at twice a second, and at once when this page is back: at every picture they cost a phone's storage.)
+        const Uint64 now = SDL_GetTicks();
+        const bool look = suspend_stamp_.empty() || now - suspend_seen_ > 400 || now >= suspend_next_;
+        suspend_seen_ = now;
+        if (look) {
+            suspend_next_ = now + 500;
+            const std::string stamp = suspend_saves_of(app).stamp();
+            if (stamp != suspend_stamp_) {
+                suspend_stamp_ = stamp;
+                suspend_runs_ = suspend_saves_of(app).runs();
+            }
         }
         const bool any = !suspend_runs_.empty();
         if (std::exchange(runtime_->title_resume, any) && !any) menu::drop_title_resume(*runtime_);
@@ -526,6 +537,7 @@ private:
 
     void update_running(App& app, const MenuInput& m, double dt) {
         if (runtime_->take_suspend_exit()) {
+            if (player_ && !runtime_->is_prologue()) app.set_left_game_at(runtime_->game().major_menu_project == "gtmode" ? "gtmode" : "arcade");
             stop();
             if (player_) app.pop();
             return;
@@ -610,7 +622,7 @@ private:
         }
         // The developer's viewer: Select and Start together stop the running menus.
         if (!player_ && m.held(PadButton::Select) && m.pressed(PadButton::Start)) return stop();
-        // The game: the R-Spec button on the title or the map (a click or a tap) leaves it for GT4 SpecII Revisited's own menu underneath; the
+        // The game: the R-Spec button on the title or the map (a click or a tap) leaves it for GT4 R-Spec's own menu underneath; the
         // Controller Settings button in place of the Options' button configurations and Display Settings in place of its Screen page
         // open ours over them.
         if (menu_button_.w > 0)
@@ -708,6 +720,11 @@ private:
             }
             if (runtime_->take_leaderboard_asked()) {
                 cover(app, make_leaderboard_screen(app));
+                return;
+            }
+            if (runtime_->take_rspec_asked()) { // (as the R-Spec button: use_button)
+                leave_for_menu(app);
+                if (audio::AppSound* sound = app.sound()) sound->menu().play("ok");
                 return;
             }
             if (runtime_->take_resume_asked()) {
@@ -1045,12 +1062,17 @@ private:
         const auto [project, page] = page_id();
         return menu::select_is_app_button(project, page, in_ring());
     }
+    // Out to the app's own menu, which comes back to this page (menu::ask_for_place; Prologue has none).
+    void leave_for_menu(App& app) {
+        app.set_left_game_at(runtime_->is_prologue() ? std::string() : page_id().first);
+        menu::autosave(*runtime_), stop();
+    }
     void use_button(App& app) {
         // Leaving for our menu: the game saved first as the game saves itself (menu::autosave: when it changed since it was last
         // saved or loaded, the options' Autosave on), so nothing done since the last save is lost.
         // The game's cancel sound (the menus' `cancel`), after the game's sounds are stopped.
         if (way() == Way::Menu) {
-            menu::autosave(*runtime_), stop();
+            leave_for_menu(app);
             if (audio::AppSound* sound = app.sound()) sound->menu().play("cancel");
             return;
         }
@@ -1446,6 +1468,7 @@ private:
     std::unique_ptr<PageDrawer> live_drawer_;
     std::unique_ptr<MenuMovies> movies_; // the running menus' movie faces
     std::string new_card_;               // a new game to make there (started so)
+    std::string place_;                  // where to open the game instead of at power on (menu::ask_for_place)
     bool skip_opening_ = false;
     bool online_start_ = false; // the home screen's Online battle: the connection first, the home screen after
     std::unique_ptr<MenuCars> cars_;     // and car faces
@@ -1496,6 +1519,7 @@ private:
     std::optional<race::suspend::Checkpoint> pending_resume_;
     bool resume_launched_ = false;
     std::string suspend_stamp_;
+    Uint64 suspend_seen_ = 0, suspend_next_ = 0; // (ms: when look_for_suspended_runs last ran, and when it looks again)
     std::vector<race::suspend::SuspendedRun> suspend_runs_;
     SuspendPrompt suspend_prompt_;
     std::optional<RaceStart> pending_start_;
@@ -1505,6 +1529,7 @@ private:
 
 std::unique_ptr<Screen> make_menu_viewer(App& app) { return std::make_unique<MenuViewer>(app); }
 std::unique_ptr<Screen> make_game_screen(App& app, const std::string& new_card) { return std::make_unique<MenuViewer>(app, true, new_card); }
+std::unique_ptr<Screen> make_game_screen_at(App& app, std::string place) { return std::make_unique<MenuViewer>(app, true, std::string(), false, std::nullopt, std::move(place)); }
 std::unique_ptr<Screen> make_online_game_screen(App& app) { return std::make_unique<MenuViewer>(app, true, std::string(), true); }
 std::unique_ptr<Screen> make_resumed_game_screen(App& app, race::suspend::Checkpoint&& cp) {
     return std::make_unique<MenuViewer>(app, true, std::string(), false, std::move(cp));

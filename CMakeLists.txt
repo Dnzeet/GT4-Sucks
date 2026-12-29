@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
-project(GT4SpecIIRevisited VERSION 1.1.1 LANGUAGES C CXX)
+project(GT4SpecIIRevisited VERSION 1.2.0 LANGUAGES C CXX)
 
-# GT4 SpecII Revisited: a reimplementation of the Gran Turismo 4 engine on GT3 Revisited's engine.
+# GT4 R-Spec: a reimplementation of the Gran Turismo 4 engine on GT3 Revisited's engine.
 # No game data is part of this project; everything is read at runtime from the user's own
 # disc image.
 
@@ -161,7 +161,7 @@ set(GT3R_UI_SOURCES ${GT3R_DIR}/src/app/ui.cpp ${GT3R_DIR}/src/app/ui_font.cpp $
     ${GT3R_DIR}/src/app/video_export.cpp) # (and a replay's video export: its setup panel, renders and output)
 
 # ---------------------------------------------------------------------------
-# GT4 SpecII Revisited: everything under src/gt4r except the executable (src/gt4r/app).
+# GT4 R-Spec: everything under src/gt4r except the executable (src/gt4r/app).
 # ---------------------------------------------------------------------------
 # The game's version: project(GT4SpecIIRevisited VERSION x.y.z) is the only source, plus a suffix for
 # builds that are not releases (-DGT4R_VERSION_SUFFIX=-nightly.20261201, -dev): the game shows it,
@@ -186,18 +186,19 @@ list(FILTER GT4R_ENGINE_SOURCES EXCLUDE REGEX "/src/gt4r/app/")
 add_library(gt4r_engine STATIC ${GT4R_ENGINE_SOURCES})
 target_include_directories(gt4r_engine PUBLIC src)
 # Our own menu projects (src/gt4r/menu/projects, compiled by tools/build-menu-projects.sh), embedded: menu/leaderboard_page.cpp,
-# menu/lobby_page.cpp, menu/dialog_page.cpp.
+# menu/lobby_page.cpp, menu/dialog_page.cpp, menu/rspec_page.cpp.
 set(GT4R_BOARD_PROJECT ${CMAKE_SOURCE_DIR}/src/gt4r/menu/projects/leaderboard/leaderboard)
 set(GT4R_LOBBY_PROJECT ${CMAKE_SOURCE_DIR}/src/gt4r/menu/projects/lobby/lobby)
 set(GT4R_DIALOG_PROJECT ${CMAKE_SOURCE_DIR}/src/gt4r/menu/projects/dialog/dialog)
+set(GT4R_RSPEC_PROJECT ${CMAKE_SOURCE_DIR}/src/gt4r/menu/projects/rspec/rspec)
 set(GT4R_MENU_PROJECTS_SRC ${CMAKE_BINARY_DIR}/generated/menu_projects_data.cpp)
 add_custom_command(OUTPUT ${GT4R_MENU_PROJECTS_SRC}
   COMMAND ${CMAKE_COMMAND} -DOUT=${GT4R_MENU_PROJECTS_SRC} -DNAMESPACE=gt4r::menu_projects
-          -DNAMES=kLeaderboardLayout|kLeaderboardScript|kLobbyLayout|kLobbyScript|kDialogLayout|kDialogScript
-          -DFILES=${GT4R_BOARD_PROJECT}.mproject|${GT4R_BOARD_PROJECT}.adc|${GT4R_LOBBY_PROJECT}.mproject|${GT4R_LOBBY_PROJECT}.adc|${GT4R_DIALOG_PROJECT}.mproject|${GT4R_DIALOG_PROJECT}.adc
+          -DNAMES=kLeaderboardLayout|kLeaderboardScript|kLobbyLayout|kLobbyScript|kDialogLayout|kDialogScript|kRspecLayout|kRspecScript
+          -DFILES=${GT4R_BOARD_PROJECT}.mproject|${GT4R_BOARD_PROJECT}.adc|${GT4R_LOBBY_PROJECT}.mproject|${GT4R_LOBBY_PROJECT}.adc|${GT4R_DIALOG_PROJECT}.mproject|${GT4R_DIALOG_PROJECT}.adc|${GT4R_RSPEC_PROJECT}.mproject|${GT4R_RSPEC_PROJECT}.adc
           -P ${GT3R_DIR}/cmake/EmbedFiles.cmake
   DEPENDS ${GT4R_BOARD_PROJECT}.mproject ${GT4R_BOARD_PROJECT}.adc ${GT4R_LOBBY_PROJECT}.mproject ${GT4R_LOBBY_PROJECT}.adc
-          ${GT4R_DIALOG_PROJECT}.mproject ${GT4R_DIALOG_PROJECT}.adc
+          ${GT4R_DIALOG_PROJECT}.mproject ${GT4R_DIALOG_PROJECT}.adc ${GT4R_RSPEC_PROJECT}.mproject ${GT4R_RSPEC_PROJECT}.adc
           ${GT3R_DIR}/cmake/EmbedFiles.cmake
   COMMENT "Embedding the menu projects"
   VERBATIM)

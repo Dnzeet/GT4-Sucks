@@ -65,12 +65,21 @@ public:
     // than its owner's.
     std::string problem(const CarChoice& c) const;
     // The menus' figures of the car as raced: its power (PS) and weight (kg); 0 when it cannot be built.
-    int power(const CarChoice& c) const;
+    int power(const CarChoice& c) const; // whole PS, the fraction dropped (the host's power limit)
+    float power_ps(const CarChoice& c) const; // to a hundredth, as the garage keeps it (the figure shown)
     int weight(const CarChoice& c) const;
+    float torque(const CarChoice& c) const; // its peak, kgf.m
     // Its estimated top speed (km/h) as it races (a garage car's tuned), 0 when it cannot be built.
     int top_speed(const CarChoice& c) const;
     // The car's tire kinds as raced on a paved course, front and rear (sim::tire_kind; -1: none or no such car).
     std::array<int, 2> tires(const CarChoice& c) const;
+    // Its drivetrain (the DRIVETRAIN row's: 0 FR, 1 FF, 2 4WD, 3 MR, 4 RR; -1: none or no such car) and its downforce front and
+    // rear as it races, in the numbers of the game's settings page.
+    struct Build {
+        int drive = -1;
+        std::array<int, 2> downforce{0, 0};
+    };
+    Build build(const CarChoice& c) const;
     // The kinds an arcade car can be put on (CarChoice::tire), in order: those of which the car has a part on either axle
     // (its CARS file). A garage car races on its own: its kinds alone.
     std::vector<int> tire_choices(const CarChoice& c) const;

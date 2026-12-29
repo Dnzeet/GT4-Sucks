@@ -157,7 +157,7 @@ void App::set_video(const settings::Video& v) {
     save_config();
     if (v.fullscreen != was.fullscreen && !scripted_ && !gt3r::platform::is_mobile() && fullscreen() != v.fullscreen) SDL_SetWindowFullscreen(window_, v.fullscreen);
     if (v.vsync != was.vsync && !run_.windowless) SDL_SetRenderVSync(renderer_, v.vsync ? 1 : 0);
-    const bool restart = v.limit_60fps != was.limit_60fps || v.thermal != was.thermal;
+    const bool restart = v.frame_rate_target != was.frame_rate_target || v.thermal != was.thermal;
     if (restart) thermal_start();
     if (restart || v.vsync != was.vsync) apply_frame_limit();
     if (v.msaa != was.msaa) apply_msaa(msaa());
@@ -191,21 +191,25 @@ double App::refresh_rate() const {
     return mode ? double(mode->refresh_rate) : 0;
 }
 
-// The frame limit is SDL's main loop rate: every second, third ... refresh, which vsync still shows on a refresh.
 void App::apply_frame_limit() {
 #if GT3R_XR
     if (xr_) return; // (a headset paces the frames: a rate under its refresh would make it miss frames)
 #endif
-    if (unpaced_) return; // (a video export's frames: set_unpaced puts the limit back after)
+    if (unpaced_ || run_.windowless || device_testing()) return;
     const double hz = refresh_rate();
-    const double rate = thermal_on_ ? thermal_apply(float(hz)) : settings::limited_rate(hz, video_.limit_60fps && !device_testing());
-    // A refresh change can leave SDL's limit unchanged. Keep the learned detail and scale, and update both targets.
-    detail_.set_refresh(float(hz), float(rate));
-    if (dynamic_on_) dynamic_.set_refresh(float(hz), float(rate));
-    if (rate == frame_limit_) return;
-    frame_limit_ = rate;
-    if (rate > 0) SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, std::to_string(rate).c_str());
+    const bool fixed = benchmark_ || recorder_ || !shot_path_.empty() || !sweep_.empty();
+    const auto rates = gt3r::render::frame_rates(video_.frame_rate_target, hz, 0, fixed, race_logging_ ? thermal_apply(float(hz)) : 0);
+    detail_.set_refresh(float(hz), float(rates.draw));
+    if (dynamic_on_) dynamic_.set_refresh(float(hz), float(rates.draw));
+    if (rates == rates_) return;
+    rates_ = rates;
+    draw_clock_ = {};
+#if defined(SDL_PLATFORM_IOS)
+    display_link_ = {};
+#else
+    if (rates.update > 0) SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, std::to_string(rates.update).c_str());
     else SDL_ResetHint(SDL_HINT_MAIN_CALLBACK_RATE);
+#endif
 }
 
 void App::set_unpaced(bool on) {
@@ -217,7 +221,8 @@ void App::set_unpaced(bool on) {
     if (on) {
         SDL_SetRenderVSync(renderer_, 0);
         SDL_ResetHint(SDL_HINT_MAIN_CALLBACK_RATE);
-        frame_limit_ = 0;
+        rates_ = {};
+        draw_clock_ = {};
         // No multisampling: the export's own jittered renders smooth every edge, and each render's targets are a quarter
         // the size (the sample count is part of every pipeline: they are built again, as the setting's change does).
         if (gpu_ && gpu_->msaa() > 1) {
@@ -226,7 +231,6 @@ void App::set_unpaced(bool on) {
         LOG_INFO("Video export: vsync, the frame limit and multisampling off");
     } else {
         SDL_SetRenderVSync(renderer_, video_.vsync ? 1 : 0);
-        frame_limit_ = -1; // (apply_frame_limit sets the rate again)
         unjudged_frames_ = 2; // (the export's last frame and the one after it: not the car detail's or the resolution's to judge)
         apply_frame_limit();
         apply_msaa(msaa());
@@ -256,7 +260,7 @@ void App::reset_dynamic_scale() {
     const float top = video_.render_scale ? scale : std::max(scale, gt3r::platform::dynamic_ceiling(pw, ph));
     const float hz = float(refresh_rate());
     dynamic_.reset(top, hz, scale, lowest);
-    if (frame_limit_ > 0) dynamic_.set_refresh(hz, float(frame_limit_));
+    if (rates_.draw > 0) dynamic_.set_refresh(hz, float(rates_.draw));
     gpu_->set_render_scale(dynamic_.scale());
     gpu_->set_render_ceiling(top); // (the targets sized once)
 }
@@ -551,6 +555,22 @@ void App::apply_mod_shaders() {
     if (gpu_) gpu_->set_mod_shaders(vfs_ ? vfs_->shader_passes() : std::vector<gt3r::render::ModShaderPass>{});
 }
 
+const std::vector<race::ModHud>& App::mod_huds() {
+    if (mod_huds_read_ == mods_generation_) return mod_huds_;
+    mod_huds_read_ = mods_generation_;
+    mod_huds_ = vfs_ ? race::all_mod_huds(vfs_->mods()) : std::vector<race::ModHud>{};
+    for (const race::ModHud& h : mod_huds_) {
+        if (!h.active) continue;
+        if (!h.loaded()) LOG_WARN("HUD %s: %s", h.id.c_str(), h.error.c_str());
+        for (const std::string& w : h.warnings) LOG_WARN("HUD %s: %s", h.id.c_str(), w.c_str());
+    }
+    return mod_huds_;
+}
+
+const race::ModHud* App::chosen_mod_hud() {
+    return video_.race_display == settings::RaceDisplay::Mod ? race::find_hud(mod_huds(), video_.race_display_mod) : nullptr;
+}
+
 void App::rescan_mods() {
     if (!vfs_) return;
     forget_disc_music(); // (mods may replace the pieces)
@@ -560,7 +580,7 @@ void App::rescan_mods() {
     pcsx2_relister_.start(*vfs_);
     use_texture_packs();
     sound_.reset(); // (its banks are read again, as the database is)
-    db_.reset(), db_tried_ = false;
+    course_art_.reset(), db_.reset(), db_tried_ = false;
     ++mods_generation_;
 }
 
@@ -575,7 +595,7 @@ void App::set_mod_enabled(const std::string& id, bool on) {
     apply_mod_shaders();
     use_texture_packs();
     sound_.reset(); // (its banks are read again, as the database is)
-    db_.reset(), db_tried_ = false;
+    course_art_.reset(), db_.reset(), db_tried_ = false;
     ++mods_generation_;
 }
 

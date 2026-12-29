@@ -1,5 +1,6 @@
 #include "gt4r/net/car_choice.h"
 
+#include "gt4r/formats/db/mod_car_parts.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/convert.h"
 #include "gt4r/sim/race_tires.h"
@@ -110,7 +111,9 @@ std::string settings_problem(db::SpecDb& db, const sim::Program& program, const 
     // What no page sets.
     half(E::OutputFactor, 1, 0, "output");
     for (u32 o : {u32(E::WeightPct), u32(E::PowerPct), 0x164u}) byte(o, 1, 0, "output");
-    byte(E::GripAdd, 0, 1, "body stiffness"); // (1: the body's stiffness work done)
+    // (1: the body's stiffness work done; a mod car may leave it out)
+    const db::ModCarExtraParts* extra = db.extra_parts(parts.car_id);
+    byte(E::GripAdd, 0, !extra || extra->stiffness_sold ? 1 : 0, "body stiffness");
     // The gears.
     const int gears = std::clamp(at(gear, 0x24), 0, 7);
     if (at(gear, 0x25)) {
@@ -256,10 +259,13 @@ static sim::F condition_factor(const sim::Program& program_, const CarChoice& c)
     return sim::engine_condition(program_, field(0x04), field(0x08), c.condition[0x14] != 0);
 }
 
-int CarBuilder::power(const CarChoice& c) const {
+int CarBuilder::power(const CarChoice& c) const { return int(power_ps(c)); }
+
+float CarBuilder::power_ps(const CarChoice& c) const {
     const std::optional<sim::Equipment> eq = raced(c, 0);
     const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq, condition_factor(program_, c)) : std::nullopt;
-    return f ? gt3r::ee::to_int(f->power) : 0;
+    // (hundredths, as the garage keeps it: menu car_figures)
+    return f ? float(gt3r::ee::to_int(f->power * sim::F(100.0f))) / 100.0f : 0.0f;
 }
 
 std::array<int, 2> CarBuilder::tires(const CarChoice& c) const {
@@ -270,6 +276,15 @@ std::array<int, 2> CarBuilder::tires(const CarChoice& c) const {
         const u8 k = sim::tire_kind(db_, *eq, axle);
         out[size_t(axle)] = k > 12 ? -1 : int(k);
     }
+    return out;
+}
+
+CarBuilder::Build CarBuilder::build(const CarChoice& c) const {
+    Build out;
+    const std::optional<sim::Equipment> eq = raced(c, 0);
+    if (!eq) return out;
+    if (const ByteSpan row = db::part_row(db_, eq->part(sim::Equipment::Drivetrain)); row.size() > 0x10 && row[0x10] < 5) out.drive = row[0x10];
+    out.downforce = {int(eq->b(sim::Equipment::DownforceFront)), int(eq->b(sim::Equipment::DownforceRear))};
     return out;
 }
 
@@ -295,6 +310,12 @@ int CarBuilder::weight(const CarChoice& c) const {
     const std::optional<sim::Equipment> eq = raced(c, 0);
     const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq, condition_factor(program_, c)) : std::nullopt;
     return f ? f->weight : 0;
+}
+
+float CarBuilder::torque(const CarChoice& c) const {
+    const std::optional<sim::Equipment> eq = raced(c, 0);
+    const std::optional<sim::ShowroomFigures> f = eq ? showroom_->figures(*eq, condition_factor(program_, c)) : std::nullopt;
+    return f ? std::max(0.0f, f->torque.host()) : 0.0f;
 }
 
 int CarBuilder::top_speed(const CarChoice& c) const {

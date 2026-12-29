@@ -1,7 +1,9 @@
-# Upstream syncs (GT4 Revisited) never replace SpecII's own README and docs: where both sides changed one,
-# ours is kept whole. Needs, once per clone:  git config merge.ours.driver true
-README.md merge=ours
-docs/** merge=ours
+# Upstream syncs (GT4 Revisited) never replace SpecII's own README and docs: where both sides changed one, ours is kept
+# whole, but only when the sync is merged with
+#   git -c merge.upstream-docs.driver=true merge <upstream>
+# Any other merge joins the docs as usual. Do not put that driver in a git config: every merge would then drop one side.
+README.md merge=upstream-docs
+docs/** merge=upstream-docs
 # Our menu projects: the scripts' checksums are of these bytes, on Windows too.
 *.ad text eol=lf
 *.mproject text eol=lf

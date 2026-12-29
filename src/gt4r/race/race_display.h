@@ -143,6 +143,9 @@ const DialFace* pick_face(const std::vector<DialFace>& faces, float value);
 std::optional<Bytes> find_dial_face(const std::function<std::optional<Bytes>(const std::string&)>& read, const std::string& picture);
 // A rev counter's dial maximum for a rev limit: the next whole thousand at or above limit - 100.
 float rev_dial_maximum(float rev_limit);
+// Where a rev counter of ours ends for a car's dial maximum: the pictured faces' ends (4000 .. 10000 by the thousand, 12000), and
+// by two thousands above, where the pictures have 18000 alone (a car of 13000 ends at 14000).
+float rev_counter_end(float dial_maximum);
 // A needle's direction for a value: degrees clockwise on the screen from the +x axis.
 float needle_angle(float value, float min, float max, float a0, float a1);
 // The driver's panel's boost gauge (RaceOnboardPanel's member 0x964, 54 x 54, its left edge and bottom at the place): right of

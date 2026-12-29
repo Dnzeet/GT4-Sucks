@@ -64,7 +64,7 @@ std::string refusal_text(const std::string& text, bool update_required) {
     static constexpr std::string_view kPlays = "the host plays ", kYou = ", you ", kMatch = "; discs must match";
     // Only Spec II discs get here: one that is named otherwise is a version's before they all met (0.9.9 and earlier).
     if (text.find(kSpecIIName) != std::string::npos)
-        return "The other player has another version of GT4 SpecII Revisited: both must have the newest one.";
+        return "The other player has another version of GT4 R-Spec: both must have the newest one.";
     if (text.starts_with(kPlays) && text.ends_with(kMatch))
         if (const size_t you = text.find(kYou); you != std::string::npos) {
             const std::string host = words_of(text.substr(kPlays.size(), you - kPlays.size()));

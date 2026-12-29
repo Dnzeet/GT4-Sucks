@@ -3,6 +3,7 @@
 #include "base/build_info.h"
 #include "base/log.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/menu/runtime.h"
 #include "gt4r/race/suspend_ux.h"
 #include "gt4r_version.h"
@@ -48,9 +49,16 @@ public:
     explicit SuspendedScreen(App& app) { refresh(app, true); }
 
     bool menu_input_any_device() const override { return true; }
+    bool follows_aspect() const override { return NativePage::on(); }
+    bool holds_dynamic_resolution() const override { return NativePage::on(); }
 
-    void update(App& app, double) override {
+    void update(App& app, double dt) override {
         refresh(app, false);
+        if (NativePage::ready(app)) {
+            const bool back = native(app, dt);
+            if (back) return app.pop();
+            if (NativePage::on()) return;
+        }
         const MenuInput& m = app.menu();
         if (m.pressed(PadButton::Triangle)) {
             if (confirm_delete_) confirm_delete_ = false;
@@ -104,6 +112,11 @@ public:
     }
 
     void render(App& app, Ui& ui) override {
+        if (NativePage::on()) {
+            native_.render(app, ui);
+            if (question_.open()) question_.render(ui);
+            return;
+        }
         page_header(app, ui, "RESUME RACE", GT4R_VERSION);
         mouse_.begin();
         if (runs_.empty()) {
@@ -150,6 +163,37 @@ public:
     }
 
 private:
+    // On the game's own page (app/rspec_face.h): a row for each race, Square takes one away. True: back.
+    bool native(App& app, double dt) {
+        const bool asked = question_.open();
+        if (asked) question_.update(app, dt), refresh(app, false);
+        rows_.rows.clear();
+        int resume = -1;
+        for (size_t i = 0; i < runs_.size(); ++i) {
+            const rs::SuspendedRun& run = runs_[i];
+            const u64 id = run.probe.resume ? run.probe.resume->run_id : 0;
+            PageRow& r = rows_.action(rs::run_title(run), "", "resume", [&resume, i] { resume = int(i); });
+            r.tag = rs::run_detail(run), r.help = rs::run_title(run) + ".   " + rs::run_detail(run);
+            r.other_hint = "delete", r.other = [this, &app, id, title = rs::run_title(run)] {
+                question_.ask("Delete this race?", {title, "It cannot be brought back."}, "Delete", "Keep", [this, &app, id] {
+                    suspend_saves_of(app).remove_run(id);
+                    error_.clear();
+                    refresh(app, true);
+                });
+            };
+        }
+        if (runs_.empty()) {
+            rows_.info("No suspended races.", "");
+            rows_.info("Pause a race and choose Suspend & Exit.", "");
+        }
+        NativePage::Look l;
+        l.place = "suspended", l.title = "Resume Race", l.window = "Choose a race to go on with", l.message = error_, l.bad = true;
+        const NativePage::Did did = native_.update(app, dt, l, rows_, !asked);
+        rows_.rows.clear(); // (they hold this turn's places)
+        if (resume >= 0 && resume < int(runs_.size())) resume_selected(app, rs::SuspendedRun(runs_[size_t(resume)]));
+        return did.back;
+    }
+
     void refresh(App& app, bool force) {
         const rs::SuspendSaves saves = suspend_saves_of(app);
         const std::string now = saves.stamp();
@@ -208,6 +252,9 @@ private:
     bool confirm_delete_ = false;
     std::string error_;
     RowPointer mouse_;
+    NativePage native_;
+    PageRows rows_;
+    PageQuestion question_;
 };
 
 } // namespace

@@ -42,6 +42,7 @@ public:
     }
 
     bool follows_aspect() const override { return true; }
+    bool takes_dropped_mod() const override { return !follows_aspect(); }
     bool holds_dynamic_resolution() const override { return true; }
     gt3r::TouchLayout touch_layout() const override { return gt3r::TouchLayout::Menu; }
 

@@ -9,11 +9,14 @@
 
 #include "gt4r/app/app.h"
 #include "gt4r/app/car_icon.h"
+#include "gt4r/app/car_preview3d.h"
 #include "gt4r/formats/db/car_export.h"
 #include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/menu/car_database.h"
 #include "gt4r/menu/project.h"
+#include "gt4r/script/vm.h"
 
 #include "base/log.h"
 #include "game/data/wheel_export.h"
@@ -62,9 +65,14 @@ public:
 
     void on_event(App&, const SDL_Event&) override {}
 
-    void update(App& app, double) override {
+    bool follows_aspect() const override { return NativePage::on(); }
+    bool holds_dynamic_resolution() const override { return NativePage::on(); }
+
+    void update(App& app, double dt) override {
+        NativePage::ready(app);
         if (!cdb_ && loading_.valid()) {
             if (loading_.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+                if (NativePage::on()) return native(app, dt);
                 for (const PointerInput::Action& a : app.pointer())
                     if (a.kind == PointerInput::Action::Kind::Back) return app.pop();
                 if (app.menu().pressed(PadButton::Triangle)) return app.pop();
@@ -80,6 +88,7 @@ public:
                 LOG_WARN("Car database: %s", e.what());
             }
         }
+        if (NativePage::on()) return native(app, dt);
         touch_ = app.touch_ui();
         const MenuInput& m = app.menu();
         if (pointer(app)) return;
@@ -108,6 +117,7 @@ public:
     }
 
     void render(App& app, Ui& ui) override {
+        if (NativePage::on()) return native_.render(app, ui);
         hits_.clear();
         const std::string hint = cdb_ ? std::to_string(order_.size()) + " cars" + (cdb_->power_unit().empty() ? std::string() : ", " + cdb_->power_unit() + " and " + cdb_->torque_unit()) : std::string();
         page_header(app, ui, "CAR DATABASE", status_.empty() ? hint : status_); // (an export's outcome, until another car is chosen)
@@ -148,13 +158,14 @@ private:
     int drag_area_ = 0;
     HitList hits_;
     CarIcon picture_;
+    CarPreview3D preview_;
     // What a car shows, worked out when first shown.
     struct Details {
         std::vector<CarDatabase::Row> specs;
         std::optional<CarDatabase::Curve> curve;
         bool curve_read = false;
         std::vector<CarDatabase::PartKind> parts;
-        bool parts_read = false;
+        bool parts_read = false, parts_failed = false;
         std::vector<CarDatabase::Event> events;
         bool events_read = false;
     };
@@ -535,11 +546,25 @@ private:
         return y - top + 4;
     }
 
+    // The tune shop's scripts tell the parts: on a disc whose scripts fail there, the page says so.
+    void read_parts(Details& d, const std::string& label) {
+        if (std::exchange(d.parts_read, true)) return;
+        try {
+            d.parts = cdb_->upgrades(label);
+        } catch (const script::ScriptError& e) {
+            LOG_WARN("Car database: the parts of %s cannot be read: %s", label.c_str(), e.what());
+            d.parts_failed = true;
+        }
+    }
+    static const char* no_parts(const Details& d) {
+        return d.parts_failed ? "The tune shop's parts cannot be read from this disc." : "No tune shop sells parts for this car.";
+    }
+
     float render_parts(Ui& ui, const CarDatabase::Car& c, Details& d, float x, float top, float right) {
-        if (!d.parts_read) d.parts = cdb_->upgrades(c.label), d.parts_read = true;
+        read_parts(d, c.label);
         float y = top;
         if (d.parts.empty()) {
-            ui.text(x, y + 4, "No tune shop sells parts for this car.", colors::kDim);
+            ui.text(x, y + 4, no_parts(d), colors::kDim);
             return 20;
         }
         std::string group;
@@ -584,6 +609,165 @@ private:
                         for (const std::string& line : Ui::wrap(r.label + ": " + r.value, right - x - 30)) ui.text(x + 26, y, line, colors::kBad), y += 11;
         }
         return y - top + 4;
+    }
+
+    // ---- On the game's own page (app/rspec_face.h): the cars, and a car's details on a page of its own ----
+    NativePage native_;
+    PageRows cars_, facts_[4];
+
+    void native(App& app, double dt) {
+        NativePage::Look l;
+        l.title = "Car Database", l.message = status_;
+        PageRows none;
+        if (!cdb_ || order_.empty()) {
+            l.place = "database/none", l.window = "Every car of this disc";
+            if (!error_.empty()) l.empty = error_;
+            else if (!cdb_) l.work = "Reading the car database";
+            else l.empty = "This disc has no cars.";
+            if (native_.update(app, dt, l, none).back) app.pop();
+            return;
+        }
+        const CarDatabase::Car& c = car_at(sel_);
+        const bool exports = can_export(app);
+        const StockWheels wheels = stock_wheels(app);
+        std::string sub = c.maker;
+        if (c.year > 0) sub += (sub.empty() ? "" : "   ") + std::to_string(c.year);
+        if (!c.country.empty()) sub += "   " + c.country;
+        NativePage::Did did;
+        if (!in_panel_) {
+            l.place = "database/cars";
+            l.side = std::to_string(order_.size()) + " cars" + (cdb_->power_unit().empty() ? std::string() : ", " + cdb_->power_unit() + " and " + cdb_->torque_unit());
+            l.window = std::string("In order of ") + sort_name(sort_);
+            cars_.rows.clear();
+            cars_.rows.reserve(order_.size());
+            for (int i = 0; i < int(order_.size()); ++i) {
+                const CarDatabase::Car& k = car_at(i);
+                cars_.action(k.name, sort_value(k), "details", [this] { in_panel_ = true; });
+                cars_.rows.back().other = [this] { next_sort(); }, cars_.rows.back().other_hint = "order";
+            }
+            cars_.selected = sel_;
+            l.aside.shown = true, l.aside.name = c.name;
+            l.aside.lines = {sub, (c.power ? std::to_string(c.power) + cdb_->power_unit() : std::string("--")) + "   " + (c.weight ? std::to_string(c.weight) + "kg" : std::string("--")) + "   " + c.drivetrain,
+                             prologue_ ? std::string() : c.for_sale ? cdb_->credits(c.price) : std::string("Not for sale")};
+            l.paint = [this, label = c.label](App& a, Ui&, const std::string& place, const UiRect& r) {
+                if (place != "aside" || preview_.draw(a, label, 0, {r.x, r.y, r.w, r.h})) return;
+                const float h = std::min(r.h, r.w * 0.6f) * 0.8f;
+                (void)picture_.draw_scaled(a, label, r.x + (r.w - h * 5 / 3) / 2, r.y + (r.h - h) / 2, h);
+            };
+            l.help = c.name + ".   Start: export the car as a mod for your other discs.   Select: its stock wheels at this disc's wheel shop.";
+            actions(l, exports, wheels);
+            const size_t count = order_.size();
+            did = native_.update(app, dt, l, cars_);
+            if (order_.size() == count && !did.changed && cars_.selected >= 0) choose(cars_.selected, true);
+            if (did.back) return app.pop();
+        } else {
+            static const char* const kNames[] = {"Specifications", "Power & torque", "Tune shop parts", "Events"};
+            for (int t = 0; t < (prologue_ ? kParts : kTabs); ++t) l.tabs.push_back(kNames[t]);
+            l.place = "database/" + c.label, l.tab = tab_, l.side = sub, l.window = c.name, l.car = c.label;
+            PageRows& rows = facts_[tab_];
+            rows.rows.clear();
+            fill(rows, c, details(c.label), l);
+            if (rows.selected < 0) rows.selected = 0;
+            actions(l, exports, wheels);
+            did = native_.update(app, dt, l, rows);
+            if (did.tab >= 0 && did.tab < int(l.tabs.size())) tab_ = did.tab;
+            if (did.back) {
+                in_panel_ = false;
+                for (PageRows& r : facts_) r.selected = 0;
+            }
+        }
+        if (did.start && exports) export_car(app);
+        if (did.select) toggle_stock_wheels(app);
+    }
+    static void actions(NativePage::Look& l, bool exports, const StockWheels& w) {
+        if (exports) l.hints.emplace_back("{Start}", "export car");
+        if (!w.rim.empty()) l.hints.emplace_back("{Select}", w.exported ? "wheels off the shop" : "wheels to the shop");
+    }
+    std::string sort_value(const CarDatabase::Car& c) const {
+        switch (sort_) {
+        case Sort::Power: return c.power ? std::to_string(c.power) + cdb_->power_unit() : "--";
+        case Sort::Price: return c.for_sale ? cdb_->credits(c.price) : "not sold";
+        case Sort::Year: return c.year > 0 ? std::to_string(c.year) : "--";
+        default: return !c.maker.empty() ? c.maker : c.power ? std::to_string(c.power) + cdb_->power_unit() : std::string();
+        }
+    }
+    void fill(PageRows& rows, const CarDatabase::Car& c, Details& d, NativePage::Look& l) {
+        if (tab_ == kSpecs) {
+            for (const CarDatabase::Row& r : d.specs) r.heading ? rows.heading(r.label) : rows.info(r.label, r.value);
+        } else if (tab_ == kCurve) {
+            if (!d.curve_read) d.curve = cdb_->curve(c.label), d.curve_read = true;
+            if (!d.curve || d.curve->rpm.size() < 2) return void(l.empty = "This car has no engine curve.");
+            const CarDatabase::Curve& cv = *d.curve;
+            const auto peak = [&](const char* what, float v, const std::string& unit, int rpm, int decimals, int color) {
+                char t[96];
+                if (rpm > 0) std::snprintf(t, sizeof t, "%.*f %s at %d rpm", decimals, double(v), unit.c_str(), rpm);
+                else std::snprintf(t, sizeof t, "%.*f %s", decimals, double(v), unit.c_str());
+                rows.info(what, t).color = color;
+            };
+            peak("Power", cv.peak_power, cv.power_unit, cv.power_rpm, 0, 0x3C9CF0);
+            peak("Torque", cv.peak_torque, cv.torque_unit, cv.torque_rpm, 2, 0xF0A05A);
+            rows.info("Rev limit", std::to_string(cv.rev_limit) + " rpm");
+            l.graph = true;
+            l.paint = [&cv](App& a, Ui& ui, const std::string& place, const UiRect& r) {
+                if (place == "graph") graph(a, ui, cv, r);
+            };
+        } else if (tab_ == kParts) {
+            read_parts(d, c.label);
+            if (d.parts.empty()) l.empty = no_parts(d);
+            std::string group;
+            for (const CarDatabase::PartKind& k : d.parts) {
+                if (k.group != group) rows.heading(group = k.group);
+                for (const CarDatabase::Part& p : k.parts) rows.info(p.name, p.stock ? std::string("as sold") : p.price > 0 ? cdb_->credits(p.price) : std::string("free"));
+            }
+        } else {
+            if (!d.events_read) d.events = cdb_->events(c.label), d.events_read = true;
+            int allowed = 0;
+            for (const CarDatabase::Event& e : d.events) allowed += e.allowed;
+            l.window = c.name + ": as sold, it may enter " + std::to_string(allowed) + " of " + std::to_string(d.events.size()) + " events";
+            std::string hall;
+            for (const CarDatabase::Event& e : d.events) {
+                if (e.hall != hall) rows.heading(hall = e.hall);
+                std::string why;
+                for (const CarDatabase::Row& r : e.rules)
+                    if (!e.allowed && r.bad) why += (why.empty() ? "" : "   ") + r.label + ": " + r.value;
+                PageRow& r = rows.info(e.name, (e.level.empty() ? "" : e.level + "   ") + (e.allowed ? "may enter" : "may not enter"));
+                r.bad = !e.allowed, r.tag = why, r.help = e.name + (why.empty() ? std::string() : ".   " + why);
+            }
+        }
+    }
+    // The engine's curves in `r`, on the page's gray.
+    static void graph(App& app, Ui& ui, const CarDatabase::Curve& cv, const UiRect& r) {
+        const float gx = r.x + 34, gy = r.y + 8, gw = r.w - 68, gh = r.h - 26;
+        ui.fill(gx, gy, gw, gh, Color{34, 34, 38});
+        const float rpm0 = float(cv.rpm.front()), rpm1 = float(std::max(cv.rev_limit, cv.rpm.back()));
+        float pmax = 1, tmax = 1;
+        for (float p : cv.power) pmax = std::max(pmax, p);
+        for (float t : cv.torque) tmax = std::max(tmax, t);
+        pmax *= 1.1f, tmax *= 1.1f;
+        const auto px = [&](float rpm) { return gx + gw * (rpm - rpm0) / std::max(1.0f, rpm1 - rpm0); };
+        const Color ink{30, 30, 34}, power{240, 156, 60}, torque{90, 160, 240};
+        for (int k = int(std::ceil(rpm0 / 1000)); k * 1000 <= rpm1; ++k) {
+            const float lx = px(float(k * 1000));
+            ui.fill(lx, gy, 1, gh, Color{70, 70, 78});
+            ui.text_center_in(lx - 10, 20, gy + gh + 4, std::to_string(k), ink);
+        }
+        ui.text_right(gx - 4, gy + gh + 4, "x1000", ink);
+        const auto line = [&](const std::vector<float>& v, float vmax, Color col) {
+            std::vector<SDL_FPoint> pts;
+            for (size_t i = 0; i < v.size() && i < cv.rpm.size(); ++i) pts.push_back({px(float(cv.rpm[i])), gy + gh - gh * v[i] / vmax});
+            SDL_SetRenderDrawColor(app.renderer(), col.r, col.g, col.b, 255);
+            for (int o = 0; o < 3; ++o) {
+                std::vector<SDL_FPoint> p = pts;
+                for (SDL_FPoint& q : p) q.y += float(o) * 0.5f;
+                SDL_RenderLines(app.renderer(), p.data(), int(p.size()));
+            }
+        };
+        line(cv.torque, tmax, torque);
+        line(cv.power, pmax, power);
+        ui.text_right(gx - 4, gy, std::to_string(int(std::lround(pmax))), ink);
+        ui.text_right(gx - 4, gy + 10, cv.power_unit, ink);
+        ui.text(gx + gw + 4, gy, std::to_string(int(std::lround(tmax))), ink);
+        ui.text(gx + gw + 4, gy + 10, cv.torque_unit, ink);
     }
 };
 

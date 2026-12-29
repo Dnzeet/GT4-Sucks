@@ -64,13 +64,23 @@ float length_from(const course::CourseFile& cf, const Bytes& file) {
 
 } // namespace
 
-TrackPreview::~TrackPreview() {
+TrackPreview::~TrackPreview() { forget(); }
+
+void TrackPreview::follow_mods(App& app) {
+    if (mods_ == app.mods_generation()) return;
+    mods_ = app.mods_generation();
+    forget();
+}
+
+void TrackPreview::forget() {
     for (auto& [label, e] : entries_)
         for (Pic* p : {&e.map, &e.photo, &e.thumb, &e.logo})
             if (p->texture) SDL_DestroyTexture(p->texture);
+    entries_.clear(), lengths_.clear();
 }
 
 TrackPreview::Entry& TrackPreview::entry(App& app, const std::string& label) {
+    follow_mods(app);
     Entry& e = entries_[label];
     e.used = ++clock_;
     if (e.tried || label.empty() || !app.vfs()) return e;
@@ -138,6 +148,17 @@ TrackPreview::Entry& TrackPreview::entry(App& app, const std::string& label) {
         } else if (const auto known = lengths_.find(label); known != lengths_.end()) {
             e.length_m = known->second;
         }
+        // A mod course's pictures are its mod's, or made for it (menu/course_art.h).
+        if (menu::CourseArt* art = app.course_art(); art && art->is_mod_course(label)) {
+            const auto own = [&](menu::CoursePicture kind) {
+                const auto img = art->picture(kind, label);
+                return img ? make(*img) : Pic{};
+            };
+            if (e.map.texture) SDL_DestroyTexture(e.map.texture);
+            e.map = own(menu::CoursePicture::Map), e.photo = own(menu::CoursePicture::Photo);
+            e.thumb = own(menu::CoursePicture::Mini), e.logo = own(menu::CoursePicture::Logo);
+            return e;
+        }
         // The photo: the offline course page's own 640x448 still (course.ipic) first, else the
         // framed crs_pict card with its photo cropped out of the frame, else the mini photo.
         e.photo = still_pic(app, label);
@@ -184,6 +205,7 @@ TrackPreview::Info TrackPreview::info(App& app, const std::string& label) {
 
 float TrackPreview::length_m(App& app, const std::string& label) {
     if (label.empty()) return 0;
+    follow_mods(app);
     if (const auto known = lengths_.find(label); known != lengths_.end()) return known->second;
     // A course whose pictures were already read knows its length; don't re-read the file.
     if (const auto loaded = entries_.find(label);
@@ -204,6 +226,7 @@ void TrackPreview::preload(App& app, const std::string& label) { (void)entry(app
 
 bool TrackPreview::has_photo_file(App& app, const std::string& label) {
     if (!app.vfs()) return false;
+    if (menu::CourseArt* art = app.course_art(); art && art->is_mod_course(label)) return true;
     load_stills(app);
     for (const std::string& name : picture_labels(label))
         if (still_at_.count(name)) return true;

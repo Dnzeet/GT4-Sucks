@@ -570,7 +570,7 @@ Project {
 							visible digit {0}
 							wide_x digit {1}
 							geometry rectangle {460 96 172 300}
-							children [22] {
+							children [11] {
 								ColorFace {
 									name string {"back"}
 									color [1] {
@@ -644,105 +644,245 @@ Project {
 									shadow digit {1}
 									geometry rectangle {0 209 172 18}
 								}
-								TextFace {
-									name string {"lbar0"}
-									font string {"hn_14"}
-									align digit {3}
-									text_color RGBA {214 214 214 255}
-									scale_x digit {0.8}
-									scale_y digit {0.8}
-									shadow digit {1}
-									text string {"Speed"}
-									geometry rectangle {0 232 58 14}
-								}
-								ColorFace {
-									name string {"sbar0"}
-									color [1] {
-										RGBA {0 0 0 120}
+								Composite {
+									name string {"Info"}
+									visible digit {0}
+									geometry rectangle {0 116 172 184}
+									children [27] {
+										ColorFace {
+											name string {"info"}
+											color [1] {
+												RGBA {18 18 20 215}
+											}
+											geometry rectangle {0 0 172 182}
+										}
+										TextFace {
+											name string {"car"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.8}
+											scale_y digit {1}
+											geometry rectangle {6 1 160 22}
+										}
+										ColorFace {
+											name string {"rule"}
+											color [1] {
+												RGBA {255 255 255 70}
+											}
+											geometry rectangle {6 23 160 1}
+										}
+										TextFace {
+											name string {"lfact0"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											text string {"Power"}
+											geometry rectangle {6 26 56 15}
+										}
+										TextFace {
+											name string {"fact0"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											geometry rectangle {56 26 110 15}
+										}
+										TextFace {
+											name string {"lfact1"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											text string {"Top speed"}
+											geometry rectangle {6 41 56 15}
+										}
+										TextFace {
+											name string {"fact1"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											geometry rectangle {56 41 110 15}
+										}
+										TextFace {
+											name string {"lfact2"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											text string {"Year"}
+											geometry rectangle {6 56 56 15}
+										}
+										TextFace {
+											name string {"fact2"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											geometry rectangle {56 56 110 15}
+										}
+										TextFace {
+											name string {"lfact3"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											text string {"Drive"}
+											geometry rectangle {6 71 56 15}
+										}
+										TextFace {
+											name string {"fact3"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											geometry rectangle {56 71 110 15}
+										}
+										TextFace {
+											name string {"lfact4"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											text string {"Weight"}
+											geometry rectangle {6 86 56 15}
+										}
+										TextFace {
+											name string {"fact4"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											geometry rectangle {56 86 110 15}
+										}
+										TextFace {
+											name string {"lfact5"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											text string {"Torque"}
+											geometry rectangle {6 101 56 15}
+										}
+										TextFace {
+											name string {"fact5"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											geometry rectangle {56 101 110 15}
+										}
+										TextFace {
+											name string {"lbar0"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											text string {"Speed"}
+											geometry rectangle {6 118 56 15}
+										}
+										ColorFace {
+											name string {"sbar0"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											geometry rectangle {58 123 108 5}
+										}
+										ColorFace {
+											name string {"bar0"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 123 108 5}
+										}
+										TextFace {
+											name string {"lbar1"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											text string {"Accel."}
+											geometry rectangle {6 133 56 15}
+										}
+										ColorFace {
+											name string {"sbar1"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											geometry rectangle {58 138 108 5}
+										}
+										ColorFace {
+											name string {"bar1"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 138 108 5}
+										}
+										TextFace {
+											name string {"lbar2"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											text string {"Handling"}
+											geometry rectangle {6 148 56 15}
+										}
+										ColorFace {
+											name string {"sbar2"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											geometry rectangle {58 153 108 5}
+										}
+										ColorFace {
+											name string {"bar2"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 153 108 5}
+										}
+										TextFace {
+											name string {"lbar3"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.64}
+											scale_y digit {0.74}
+											text string {"Braking"}
+											geometry rectangle {6 163 56 15}
+										}
+										ColorFace {
+											name string {"sbar3"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											geometry rectangle {58 168 108 5}
+										}
+										ColorFace {
+											name string {"bar3"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 168 108 5}
+										}
 									}
-									geometry rectangle {60 237 108 5}
-								}
-								ColorFace {
-									name string {"bar0"}
-									color [1] {
-										RGBA {188 146 59 255}
-									}
-									geometry rectangle {60 237 108 5}
-								}
-								TextFace {
-									name string {"lbar1"}
-									font string {"hn_14"}
-									align digit {3}
-									text_color RGBA {214 214 214 255}
-									scale_x digit {0.8}
-									scale_y digit {0.8}
-									shadow digit {1}
-									text string {"Accel."}
-									geometry rectangle {0 248 58 14}
-								}
-								ColorFace {
-									name string {"sbar1"}
-									color [1] {
-										RGBA {0 0 0 120}
-									}
-									geometry rectangle {60 253 108 5}
-								}
-								ColorFace {
-									name string {"bar1"}
-									color [1] {
-										RGBA {188 146 59 255}
-									}
-									geometry rectangle {60 253 108 5}
-								}
-								TextFace {
-									name string {"lbar2"}
-									font string {"hn_14"}
-									align digit {3}
-									text_color RGBA {214 214 214 255}
-									scale_x digit {0.8}
-									scale_y digit {0.8}
-									shadow digit {1}
-									text string {"Handling"}
-									geometry rectangle {0 264 58 14}
-								}
-								ColorFace {
-									name string {"sbar2"}
-									color [1] {
-										RGBA {0 0 0 120}
-									}
-									geometry rectangle {60 269 108 5}
-								}
-								ColorFace {
-									name string {"bar2"}
-									color [1] {
-										RGBA {188 146 59 255}
-									}
-									geometry rectangle {60 269 108 5}
-								}
-								TextFace {
-									name string {"lbar3"}
-									font string {"hn_14"}
-									align digit {3}
-									text_color RGBA {214 214 214 255}
-									scale_x digit {0.8}
-									scale_y digit {0.8}
-									shadow digit {1}
-									text string {"Braking"}
-									geometry rectangle {0 280 58 14}
-								}
-								ColorFace {
-									name string {"sbar3"}
-									color [1] {
-										RGBA {0 0 0 120}
-									}
-									geometry rectangle {60 285 108 5}
-								}
-								ColorFace {
-									name string {"bar3"}
-									color [1] {
-										RGBA {188 146 59 255}
-									}
-									geometry rectangle {60 285 108 5}
 								}
 							}
 						}
@@ -1549,7 +1689,7 @@ Project {
 					has_script digit {1}
 					visible digit {0}
 					geometry rectangle {0 0 640 480}
-					children [14] {
+					children [12] {
 						ImageFace {
 							name string {"bg0"}
 							image_path string {"image/online/game/BG_pregrid.png"}
@@ -1584,8 +1724,8 @@ Project {
 							name string {"Card0"}
 							visible digit {0}
 							wide_x digit {-1}
-							wide_w digit {0.666667}
-							geometry rectangle {20 62 196 164}
+							wide_w digit {0.5}
+							geometry rectangle {20 60 147 334}
 							children [10] {
 								ColorFace {
 									name string {"bg"}
@@ -1601,8 +1741,8 @@ Project {
 									color [1] {
 										RGBA {0 0 0 110}
 									}
-									wide_w digit {0.666667}
-									geometry rectangle {0 0 196 24}
+									wide_w digit {0.5}
+									geometry rectangle {0 0 147 24}
 								}
 								ColorFace {
 									name string {"mine"}
@@ -1610,8 +1750,8 @@ Project {
 										RGBA {188 146 59 255}
 									}
 									visible digit {0}
-									wide_w digit {0.666667}
-									geometry rectangle {0 24 196 2}
+									wide_w digit {0.5}
+									geometry rectangle {0 24 147 2}
 								}
 								TextFace {
 									name string {"name"}
@@ -1620,23 +1760,23 @@ Project {
 									text_color RGBA {235 235 235 255}
 									scale_x digit {0.82}
 									scale_y digit {1}
-									wide_w digit {0.666667}
-									geometry rectangle {8 0 120 24}
+									wide_w digit {0.5}
+									geometry rectangle {6 0 88 24}
 								}
 								TextFace {
 									name string {"state"}
 									font string {"hm_16"}
 									align digit {5}
 									text_color RGBA {165 165 167 255}
-									scale_x digit {0.8}
-									scale_y digit {0.8}
-									wide_x digit {0.666667}
-									geometry rectangle {120 0 70 24}
+									scale_x digit {0.75}
+									scale_y digit {0.75}
+									wide_x digit {0.5}
+									geometry rectangle {92 0 50 24}
 								}
 								RaceCourseMapFace {
 									name string {"Card0Car"}
-									wide_x digit {0.333333}
-									geometry rectangle {8 28 180 80}
+									wide_x digit {0.25}
+									geometry rectangle {3 28 141 84}
 								}
 								TextFace {
 									name string {"none"}
@@ -1645,47 +1785,290 @@ Project {
 									text_color RGBA {235 235 235 255}
 									scale_x digit {0.9}
 									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 58 180 20}
+									wide_w digit {0.5}
+									geometry rectangle {6 160 135 20}
+								}
+								Composite {
+									name string {"Info"}
+									wide_w digit {0.5}
+									geometry rectangle {0 114 147 182}
+									children [27] {
+										ColorFace {
+											name string {"info"}
+											color [1] {
+												RGBA {18 18 20 215}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {0 0 147 182}
+										}
+										TextFace {
+											name string {"car"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.8}
+											scale_y digit {1}
+											wide_w digit {0.5}
+											geometry rectangle {6 1 135 22}
+										}
+										ColorFace {
+											name string {"rule"}
+											color [1] {
+												RGBA {255 255 255 70}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {6 23 135 1}
+										}
+										TextFace {
+											name string {"lfact0"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Power"}
+											geometry rectangle {6 26 56 15}
+										}
+										TextFace {
+											name string {"fact0"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 26 85 15}
+										}
+										TextFace {
+											name string {"lfact1"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Top speed"}
+											geometry rectangle {6 41 56 15}
+										}
+										TextFace {
+											name string {"fact1"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 41 85 15}
+										}
+										TextFace {
+											name string {"lfact2"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Year"}
+											geometry rectangle {6 56 56 15}
+										}
+										TextFace {
+											name string {"fact2"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 56 85 15}
+										}
+										TextFace {
+											name string {"lfact3"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Drive"}
+											geometry rectangle {6 71 56 15}
+										}
+										TextFace {
+											name string {"fact3"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 71 85 15}
+										}
+										TextFace {
+											name string {"lfact4"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Weight"}
+											geometry rectangle {6 86 56 15}
+										}
+										TextFace {
+											name string {"fact4"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 86 85 15}
+										}
+										TextFace {
+											name string {"lfact5"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Torque"}
+											geometry rectangle {6 101 56 15}
+										}
+										TextFace {
+											name string {"fact5"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 101 85 15}
+										}
+										TextFace {
+											name string {"lbar0"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Speed"}
+											geometry rectangle {6 118 56 15}
+										}
+										ColorFace {
+											name string {"sbar0"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 123 83 5}
+										}
+										ColorFace {
+											name string {"bar0"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 123 83 5}
+										}
+										TextFace {
+											name string {"lbar1"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Accel."}
+											geometry rectangle {6 133 56 15}
+										}
+										ColorFace {
+											name string {"sbar1"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 138 83 5}
+										}
+										ColorFace {
+											name string {"bar1"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 138 83 5}
+										}
+										TextFace {
+											name string {"lbar2"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Handling"}
+											geometry rectangle {6 148 56 15}
+										}
+										ColorFace {
+											name string {"sbar2"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 153 83 5}
+										}
+										ColorFace {
+											name string {"bar2"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 153 83 5}
+										}
+										TextFace {
+											name string {"lbar3"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Braking"}
+											geometry rectangle {6 163 56 15}
+										}
+										ColorFace {
+											name string {"sbar3"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 168 83 5}
+										}
+										ColorFace {
+											name string {"bar3"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 168 83 5}
+										}
+									}
 								}
 								TextFace {
-									name string {"car"}
-									font string {"hm_16"}
+									name string {"paint"}
+									font string {"hc_20"}
 									align digit {3}
-									text_color RGBA {235 235 235 255}
-									scale_x digit {0.9}
-									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 110 182 20}
+									text_color RGBA {225 225 225 255}
+									scale_x digit {0.64}
+									scale_y digit {0.74}
+									wide_w digit {0.5}
+									geometry rectangle {6 298 135 16}
 								}
 								TextFace {
-									name string {"stats"}
-									font string {"hm_16"}
+									name string {"aids"}
+									font string {"hc_20"}
 									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 128 182 16}
-								}
-								TextFace {
-									name string {"detail"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 144 182 16}
+									text_color RGBA {225 225 225 255}
+									scale_x digit {0.64}
+									scale_y digit {0.74}
+									wide_w digit {0.5}
+									geometry rectangle {6 314 135 16}
 								}
 							}
 						}
 						Composite {
 							name string {"Card1"}
 							visible digit {0}
-							wide_x digit {-0.333333}
-							wide_w digit {0.666667}
-							geometry rectangle {222 62 196 164}
+							wide_x digit {-0.5}
+							wide_w digit {0.5}
+							geometry rectangle {171 60 147 334}
 							children [10] {
 								ColorFace {
 									name string {"bg"}
@@ -1701,8 +2084,8 @@ Project {
 									color [1] {
 										RGBA {0 0 0 110}
 									}
-									wide_w digit {0.666667}
-									geometry rectangle {0 0 196 24}
+									wide_w digit {0.5}
+									geometry rectangle {0 0 147 24}
 								}
 								ColorFace {
 									name string {"mine"}
@@ -1710,8 +2093,8 @@ Project {
 										RGBA {188 146 59 255}
 									}
 									visible digit {0}
-									wide_w digit {0.666667}
-									geometry rectangle {0 24 196 2}
+									wide_w digit {0.5}
+									geometry rectangle {0 24 147 2}
 								}
 								TextFace {
 									name string {"name"}
@@ -1720,23 +2103,23 @@ Project {
 									text_color RGBA {235 235 235 255}
 									scale_x digit {0.82}
 									scale_y digit {1}
-									wide_w digit {0.666667}
-									geometry rectangle {8 0 120 24}
+									wide_w digit {0.5}
+									geometry rectangle {6 0 88 24}
 								}
 								TextFace {
 									name string {"state"}
 									font string {"hm_16"}
 									align digit {5}
 									text_color RGBA {165 165 167 255}
-									scale_x digit {0.8}
-									scale_y digit {0.8}
-									wide_x digit {0.666667}
-									geometry rectangle {120 0 70 24}
+									scale_x digit {0.75}
+									scale_y digit {0.75}
+									wide_x digit {0.5}
+									geometry rectangle {92 0 50 24}
 								}
 								RaceCourseMapFace {
 									name string {"Card1Car"}
-									wide_x digit {0.333333}
-									geometry rectangle {8 28 180 80}
+									wide_x digit {0.25}
+									geometry rectangle {3 28 141 84}
 								}
 								TextFace {
 									name string {"none"}
@@ -1745,47 +2128,289 @@ Project {
 									text_color RGBA {235 235 235 255}
 									scale_x digit {0.9}
 									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 58 180 20}
+									wide_w digit {0.5}
+									geometry rectangle {6 160 135 20}
+								}
+								Composite {
+									name string {"Info"}
+									wide_w digit {0.5}
+									geometry rectangle {0 114 147 182}
+									children [27] {
+										ColorFace {
+											name string {"info"}
+											color [1] {
+												RGBA {18 18 20 215}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {0 0 147 182}
+										}
+										TextFace {
+											name string {"car"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.8}
+											scale_y digit {1}
+											wide_w digit {0.5}
+											geometry rectangle {6 1 135 22}
+										}
+										ColorFace {
+											name string {"rule"}
+											color [1] {
+												RGBA {255 255 255 70}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {6 23 135 1}
+										}
+										TextFace {
+											name string {"lfact0"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Power"}
+											geometry rectangle {6 26 56 15}
+										}
+										TextFace {
+											name string {"fact0"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 26 85 15}
+										}
+										TextFace {
+											name string {"lfact1"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Top speed"}
+											geometry rectangle {6 41 56 15}
+										}
+										TextFace {
+											name string {"fact1"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 41 85 15}
+										}
+										TextFace {
+											name string {"lfact2"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Year"}
+											geometry rectangle {6 56 56 15}
+										}
+										TextFace {
+											name string {"fact2"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 56 85 15}
+										}
+										TextFace {
+											name string {"lfact3"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Drive"}
+											geometry rectangle {6 71 56 15}
+										}
+										TextFace {
+											name string {"fact3"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 71 85 15}
+										}
+										TextFace {
+											name string {"lfact4"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Weight"}
+											geometry rectangle {6 86 56 15}
+										}
+										TextFace {
+											name string {"fact4"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 86 85 15}
+										}
+										TextFace {
+											name string {"lfact5"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Torque"}
+											geometry rectangle {6 101 56 15}
+										}
+										TextFace {
+											name string {"fact5"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 101 85 15}
+										}
+										TextFace {
+											name string {"lbar0"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Speed"}
+											geometry rectangle {6 118 56 15}
+										}
+										ColorFace {
+											name string {"sbar0"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 123 83 5}
+										}
+										ColorFace {
+											name string {"bar0"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 123 83 5}
+										}
+										TextFace {
+											name string {"lbar1"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Accel."}
+											geometry rectangle {6 133 56 15}
+										}
+										ColorFace {
+											name string {"sbar1"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 138 83 5}
+										}
+										ColorFace {
+											name string {"bar1"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 138 83 5}
+										}
+										TextFace {
+											name string {"lbar2"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Handling"}
+											geometry rectangle {6 148 56 15}
+										}
+										ColorFace {
+											name string {"sbar2"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 153 83 5}
+										}
+										ColorFace {
+											name string {"bar2"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 153 83 5}
+										}
+										TextFace {
+											name string {"lbar3"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Braking"}
+											geometry rectangle {6 163 56 15}
+										}
+										ColorFace {
+											name string {"sbar3"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 168 83 5}
+										}
+										ColorFace {
+											name string {"bar3"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 168 83 5}
+										}
+									}
 								}
 								TextFace {
-									name string {"car"}
-									font string {"hm_16"}
+									name string {"paint"}
+									font string {"hc_20"}
 									align digit {3}
-									text_color RGBA {235 235 235 255}
-									scale_x digit {0.9}
-									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 110 182 20}
+									text_color RGBA {225 225 225 255}
+									scale_x digit {0.64}
+									scale_y digit {0.74}
+									wide_w digit {0.5}
+									geometry rectangle {6 298 135 16}
 								}
 								TextFace {
-									name string {"stats"}
-									font string {"hm_16"}
+									name string {"aids"}
+									font string {"hc_20"}
 									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 128 182 16}
-								}
-								TextFace {
-									name string {"detail"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 144 182 16}
+									text_color RGBA {225 225 225 255}
+									scale_x digit {0.64}
+									scale_y digit {0.74}
+									wide_w digit {0.5}
+									geometry rectangle {6 314 135 16}
 								}
 							}
 						}
 						Composite {
 							name string {"Card2"}
 							visible digit {0}
-							wide_x digit {0.333333}
-							wide_w digit {0.666667}
-							geometry rectangle {424 62 196 164}
+							wide_w digit {0.5}
+							geometry rectangle {322 60 147 334}
 							children [10] {
 								ColorFace {
 									name string {"bg"}
@@ -1801,8 +2426,8 @@ Project {
 									color [1] {
 										RGBA {0 0 0 110}
 									}
-									wide_w digit {0.666667}
-									geometry rectangle {0 0 196 24}
+									wide_w digit {0.5}
+									geometry rectangle {0 0 147 24}
 								}
 								ColorFace {
 									name string {"mine"}
@@ -1810,8 +2435,8 @@ Project {
 										RGBA {188 146 59 255}
 									}
 									visible digit {0}
-									wide_w digit {0.666667}
-									geometry rectangle {0 24 196 2}
+									wide_w digit {0.5}
+									geometry rectangle {0 24 147 2}
 								}
 								TextFace {
 									name string {"name"}
@@ -1820,23 +2445,23 @@ Project {
 									text_color RGBA {235 235 235 255}
 									scale_x digit {0.82}
 									scale_y digit {1}
-									wide_w digit {0.666667}
-									geometry rectangle {8 0 120 24}
+									wide_w digit {0.5}
+									geometry rectangle {6 0 88 24}
 								}
 								TextFace {
 									name string {"state"}
 									font string {"hm_16"}
 									align digit {5}
 									text_color RGBA {165 165 167 255}
-									scale_x digit {0.8}
-									scale_y digit {0.8}
-									wide_x digit {0.666667}
-									geometry rectangle {120 0 70 24}
+									scale_x digit {0.75}
+									scale_y digit {0.75}
+									wide_x digit {0.5}
+									geometry rectangle {92 0 50 24}
 								}
 								RaceCourseMapFace {
 									name string {"Card2Car"}
-									wide_x digit {0.333333}
-									geometry rectangle {8 28 180 80}
+									wide_x digit {0.25}
+									geometry rectangle {3 28 141 84}
 								}
 								TextFace {
 									name string {"none"}
@@ -1845,47 +2470,290 @@ Project {
 									text_color RGBA {235 235 235 255}
 									scale_x digit {0.9}
 									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 58 180 20}
+									wide_w digit {0.5}
+									geometry rectangle {6 160 135 20}
+								}
+								Composite {
+									name string {"Info"}
+									wide_w digit {0.5}
+									geometry rectangle {0 114 147 182}
+									children [27] {
+										ColorFace {
+											name string {"info"}
+											color [1] {
+												RGBA {18 18 20 215}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {0 0 147 182}
+										}
+										TextFace {
+											name string {"car"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.8}
+											scale_y digit {1}
+											wide_w digit {0.5}
+											geometry rectangle {6 1 135 22}
+										}
+										ColorFace {
+											name string {"rule"}
+											color [1] {
+												RGBA {255 255 255 70}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {6 23 135 1}
+										}
+										TextFace {
+											name string {"lfact0"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Power"}
+											geometry rectangle {6 26 56 15}
+										}
+										TextFace {
+											name string {"fact0"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 26 85 15}
+										}
+										TextFace {
+											name string {"lfact1"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Top speed"}
+											geometry rectangle {6 41 56 15}
+										}
+										TextFace {
+											name string {"fact1"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 41 85 15}
+										}
+										TextFace {
+											name string {"lfact2"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Year"}
+											geometry rectangle {6 56 56 15}
+										}
+										TextFace {
+											name string {"fact2"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 56 85 15}
+										}
+										TextFace {
+											name string {"lfact3"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Drive"}
+											geometry rectangle {6 71 56 15}
+										}
+										TextFace {
+											name string {"fact3"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 71 85 15}
+										}
+										TextFace {
+											name string {"lfact4"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Weight"}
+											geometry rectangle {6 86 56 15}
+										}
+										TextFace {
+											name string {"fact4"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 86 85 15}
+										}
+										TextFace {
+											name string {"lfact5"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Torque"}
+											geometry rectangle {6 101 56 15}
+										}
+										TextFace {
+											name string {"fact5"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 101 85 15}
+										}
+										TextFace {
+											name string {"lbar0"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Speed"}
+											geometry rectangle {6 118 56 15}
+										}
+										ColorFace {
+											name string {"sbar0"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 123 83 5}
+										}
+										ColorFace {
+											name string {"bar0"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 123 83 5}
+										}
+										TextFace {
+											name string {"lbar1"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Accel."}
+											geometry rectangle {6 133 56 15}
+										}
+										ColorFace {
+											name string {"sbar1"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 138 83 5}
+										}
+										ColorFace {
+											name string {"bar1"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 138 83 5}
+										}
+										TextFace {
+											name string {"lbar2"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Handling"}
+											geometry rectangle {6 148 56 15}
+										}
+										ColorFace {
+											name string {"sbar2"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 153 83 5}
+										}
+										ColorFace {
+											name string {"bar2"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 153 83 5}
+										}
+										TextFace {
+											name string {"lbar3"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Braking"}
+											geometry rectangle {6 163 56 15}
+										}
+										ColorFace {
+											name string {"sbar3"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 168 83 5}
+										}
+										ColorFace {
+											name string {"bar3"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 168 83 5}
+										}
+									}
 								}
 								TextFace {
-									name string {"car"}
-									font string {"hm_16"}
+									name string {"paint"}
+									font string {"hc_20"}
 									align digit {3}
-									text_color RGBA {235 235 235 255}
-									scale_x digit {0.9}
-									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 110 182 20}
+									text_color RGBA {225 225 225 255}
+									scale_x digit {0.64}
+									scale_y digit {0.74}
+									wide_w digit {0.5}
+									geometry rectangle {6 298 135 16}
 								}
 								TextFace {
-									name string {"stats"}
-									font string {"hm_16"}
+									name string {"aids"}
+									font string {"hc_20"}
 									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 128 182 16}
-								}
-								TextFace {
-									name string {"detail"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 144 182 16}
+									text_color RGBA {225 225 225 255}
+									scale_x digit {0.64}
+									scale_y digit {0.74}
+									wide_w digit {0.5}
+									geometry rectangle {6 314 135 16}
 								}
 							}
 						}
 						Composite {
 							name string {"Card3"}
 							visible digit {0}
-							wide_x digit {-1}
-							wide_w digit {0.666667}
-							geometry rectangle {20 234 196 164}
+							wide_x digit {0.5}
+							wide_w digit {0.5}
+							geometry rectangle {473 60 147 334}
 							children [10] {
 								ColorFace {
 									name string {"bg"}
@@ -1901,8 +2769,8 @@ Project {
 									color [1] {
 										RGBA {0 0 0 110}
 									}
-									wide_w digit {0.666667}
-									geometry rectangle {0 0 196 24}
+									wide_w digit {0.5}
+									geometry rectangle {0 0 147 24}
 								}
 								ColorFace {
 									name string {"mine"}
@@ -1910,8 +2778,8 @@ Project {
 										RGBA {188 146 59 255}
 									}
 									visible digit {0}
-									wide_w digit {0.666667}
-									geometry rectangle {0 24 196 2}
+									wide_w digit {0.5}
+									geometry rectangle {0 24 147 2}
 								}
 								TextFace {
 									name string {"name"}
@@ -1920,23 +2788,23 @@ Project {
 									text_color RGBA {235 235 235 255}
 									scale_x digit {0.82}
 									scale_y digit {1}
-									wide_w digit {0.666667}
-									geometry rectangle {8 0 120 24}
+									wide_w digit {0.5}
+									geometry rectangle {6 0 88 24}
 								}
 								TextFace {
 									name string {"state"}
 									font string {"hm_16"}
 									align digit {5}
 									text_color RGBA {165 165 167 255}
-									scale_x digit {0.8}
-									scale_y digit {0.8}
-									wide_x digit {0.666667}
-									geometry rectangle {120 0 70 24}
+									scale_x digit {0.75}
+									scale_y digit {0.75}
+									wide_x digit {0.5}
+									geometry rectangle {92 0 50 24}
 								}
 								RaceCourseMapFace {
 									name string {"Card3Car"}
-									wide_x digit {0.333333}
-									geometry rectangle {8 28 180 80}
+									wide_x digit {0.25}
+									geometry rectangle {3 28 141 84}
 								}
 								TextFace {
 									name string {"none"}
@@ -1945,238 +2813,281 @@ Project {
 									text_color RGBA {235 235 235 255}
 									scale_x digit {0.9}
 									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 58 180 20}
+									wide_w digit {0.5}
+									geometry rectangle {6 160 135 20}
 								}
-								TextFace {
-									name string {"car"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {235 235 235 255}
-									scale_x digit {0.9}
-									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 110 182 20}
-								}
-								TextFace {
-									name string {"stats"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 128 182 16}
-								}
-								TextFace {
-									name string {"detail"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 144 182 16}
-								}
-							}
-						}
-						Composite {
-							name string {"Card4"}
-							visible digit {0}
-							wide_x digit {-0.333333}
-							wide_w digit {0.666667}
-							geometry rectangle {222 234 196 164}
-							children [10] {
-								ColorFace {
-									name string {"bg"}
-									color [4] {
-										RGBA {131 124 118 255}
-										RGBA {90 82 77 255}
-										RGBA {90 82 77 255}
-										RGBA {131 124 118 255}
+								Composite {
+									name string {"Info"}
+									wide_w digit {0.5}
+									geometry rectangle {0 114 147 182}
+									children [27] {
+										ColorFace {
+											name string {"info"}
+											color [1] {
+												RGBA {18 18 20 215}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {0 0 147 182}
+										}
+										TextFace {
+											name string {"car"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.8}
+											scale_y digit {1}
+											wide_w digit {0.5}
+											geometry rectangle {6 1 135 22}
+										}
+										ColorFace {
+											name string {"rule"}
+											color [1] {
+												RGBA {255 255 255 70}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {6 23 135 1}
+										}
+										TextFace {
+											name string {"lfact0"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Power"}
+											geometry rectangle {6 26 56 15}
+										}
+										TextFace {
+											name string {"fact0"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 26 85 15}
+										}
+										TextFace {
+											name string {"lfact1"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Top speed"}
+											geometry rectangle {6 41 56 15}
+										}
+										TextFace {
+											name string {"fact1"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 41 85 15}
+										}
+										TextFace {
+											name string {"lfact2"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Year"}
+											geometry rectangle {6 56 56 15}
+										}
+										TextFace {
+											name string {"fact2"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 56 85 15}
+										}
+										TextFace {
+											name string {"lfact3"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Drive"}
+											geometry rectangle {6 71 56 15}
+										}
+										TextFace {
+											name string {"fact3"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 71 85 15}
+										}
+										TextFace {
+											name string {"lfact4"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Weight"}
+											geometry rectangle {6 86 56 15}
+										}
+										TextFace {
+											name string {"fact4"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 86 85 15}
+										}
+										TextFace {
+											name string {"lfact5"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Torque"}
+											geometry rectangle {6 101 56 15}
+										}
+										TextFace {
+											name string {"fact5"}
+											font string {"hc_20"}
+											align digit {5}
+											text_color RGBA {235 235 235 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											wide_w digit {0.5}
+											geometry rectangle {56 101 85 15}
+										}
+										TextFace {
+											name string {"lbar0"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Speed"}
+											geometry rectangle {6 118 56 15}
+										}
+										ColorFace {
+											name string {"sbar0"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 123 83 5}
+										}
+										ColorFace {
+											name string {"bar0"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 123 83 5}
+										}
+										TextFace {
+											name string {"lbar1"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Accel."}
+											geometry rectangle {6 133 56 15}
+										}
+										ColorFace {
+											name string {"sbar1"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 138 83 5}
+										}
+										ColorFace {
+											name string {"bar1"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 138 83 5}
+										}
+										TextFace {
+											name string {"lbar2"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Handling"}
+											geometry rectangle {6 148 56 15}
+										}
+										ColorFace {
+											name string {"sbar2"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 153 83 5}
+										}
+										ColorFace {
+											name string {"bar2"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 153 83 5}
+										}
+										TextFace {
+											name string {"lbar3"}
+											font string {"hc_20"}
+											align digit {3}
+											text_color RGBA {175 175 178 255}
+											scale_x digit {0.6}
+											scale_y digit {0.74}
+											text string {"Braking"}
+											geometry rectangle {6 163 56 15}
+										}
+										ColorFace {
+											name string {"sbar3"}
+											color [1] {
+												RGBA {255 255 255 45}
+											}
+											wide_w digit {0.5}
+											geometry rectangle {58 168 83 5}
+										}
+										ColorFace {
+											name string {"bar3"}
+											color [1] {
+												RGBA {226 168 36 255}
+											}
+											geometry rectangle {58 168 83 5}
+										}
 									}
 								}
-								ColorFace {
-									name string {"bar"}
-									color [1] {
-										RGBA {0 0 0 110}
-									}
-									wide_w digit {0.666667}
-									geometry rectangle {0 0 196 24}
-								}
-								ColorFace {
-									name string {"mine"}
-									color [1] {
-										RGBA {188 146 59 255}
-									}
-									visible digit {0}
-									wide_w digit {0.666667}
-									geometry rectangle {0 24 196 2}
-								}
 								TextFace {
-									name string {"name"}
+									name string {"paint"}
 									font string {"hc_20"}
 									align digit {3}
-									text_color RGBA {235 235 235 255}
-									scale_x digit {0.82}
-									scale_y digit {1}
-									wide_w digit {0.666667}
-									geometry rectangle {8 0 120 24}
+									text_color RGBA {225 225 225 255}
+									scale_x digit {0.64}
+									scale_y digit {0.74}
+									wide_w digit {0.5}
+									geometry rectangle {6 298 135 16}
 								}
 								TextFace {
-									name string {"state"}
-									font string {"hm_16"}
-									align digit {5}
-									text_color RGBA {165 165 167 255}
-									scale_x digit {0.8}
-									scale_y digit {0.8}
-									wide_x digit {0.666667}
-									geometry rectangle {120 0 70 24}
-								}
-								RaceCourseMapFace {
-									name string {"Card4Car"}
-									wide_x digit {0.333333}
-									geometry rectangle {8 28 180 80}
-								}
-								TextFace {
-									name string {"none"}
-									font string {"hm_16"}
-									align digit {4}
-									text_color RGBA {235 235 235 255}
-									scale_x digit {0.9}
-									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 58 180 20}
-								}
-								TextFace {
-									name string {"car"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {235 235 235 255}
-									scale_x digit {0.9}
-									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 110 182 20}
-								}
-								TextFace {
-									name string {"stats"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 128 182 16}
-								}
-								TextFace {
-									name string {"detail"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 144 182 16}
-								}
-							}
-						}
-						Composite {
-							name string {"Card5"}
-							visible digit {0}
-							wide_x digit {0.333333}
-							wide_w digit {0.666667}
-							geometry rectangle {424 234 196 164}
-							children [10] {
-								ColorFace {
-									name string {"bg"}
-									color [4] {
-										RGBA {131 124 118 255}
-										RGBA {90 82 77 255}
-										RGBA {90 82 77 255}
-										RGBA {131 124 118 255}
-									}
-								}
-								ColorFace {
-									name string {"bar"}
-									color [1] {
-										RGBA {0 0 0 110}
-									}
-									wide_w digit {0.666667}
-									geometry rectangle {0 0 196 24}
-								}
-								ColorFace {
-									name string {"mine"}
-									color [1] {
-										RGBA {188 146 59 255}
-									}
-									visible digit {0}
-									wide_w digit {0.666667}
-									geometry rectangle {0 24 196 2}
-								}
-								TextFace {
-									name string {"name"}
+									name string {"aids"}
 									font string {"hc_20"}
 									align digit {3}
-									text_color RGBA {235 235 235 255}
-									scale_x digit {0.82}
-									scale_y digit {1}
-									wide_w digit {0.666667}
-									geometry rectangle {8 0 120 24}
-								}
-								TextFace {
-									name string {"state"}
-									font string {"hm_16"}
-									align digit {5}
-									text_color RGBA {165 165 167 255}
-									scale_x digit {0.8}
-									scale_y digit {0.8}
-									wide_x digit {0.666667}
-									geometry rectangle {120 0 70 24}
-								}
-								RaceCourseMapFace {
-									name string {"Card5Car"}
-									wide_x digit {0.333333}
-									geometry rectangle {8 28 180 80}
-								}
-								TextFace {
-									name string {"none"}
-									font string {"hm_16"}
-									align digit {4}
-									text_color RGBA {235 235 235 255}
-									scale_x digit {0.9}
-									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 58 180 20}
-								}
-								TextFace {
-									name string {"car"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {235 235 235 255}
-									scale_x digit {0.9}
-									scale_y digit {0.9}
-									wide_w digit {0.666667}
-									geometry rectangle {8 110 182 20}
-								}
-								TextFace {
-									name string {"stats"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 128 182 16}
-								}
-								TextFace {
-									name string {"detail"}
-									font string {"hm_16"}
-									align digit {3}
-									text_color RGBA {205 205 205 255}
-									scale_x digit {0.85}
-									scale_y digit {0.85}
-									wide_w digit {0.666667}
-									geometry rectangle {8 144 182 16}
+									text_color RGBA {225 225 225 255}
+									scale_x digit {0.64}
+									scale_y digit {0.74}
+									wide_w digit {0.5}
+									geometry rectangle {6 314 135 16}
 								}
 							}
 						}

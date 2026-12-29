@@ -46,6 +46,12 @@ SDL_Texture* MenuMovies::still(const std::string& name) {
     if (found != still_textures_.end()) return found->second;
     SDL_Texture*& t = still_textures_[name];
     const auto at = still_at_.find(name);
+    if (menu::CourseArt* art = at == still_at_.end() && course_art ? course_art() : nullptr)
+        if (const auto photo = art->picture(menu::CoursePicture::Photo, name)) {
+            t = SDL_CreateTexture(r_, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, int(photo->width), int(photo->height));
+            if (t) SDL_UpdateTexture(t, nullptr, photo->rgba.data(), int(photo->width) * 4), SDL_SetTextureBlendMode(t, SDL_BLENDMODE_BLEND);
+            return t;
+        }
     if (at == still_at_.end() || size_t(at->second.first) + at->second.second > stills_.size()) return t;
     try {
         const gt3r::video::Frame frame = gt3r::video::decode_ipum(ByteSpan(stills_.data() + at->second.first, at->second.second));
@@ -85,9 +91,15 @@ void MenuMovies::draw(const menu::LiveWidget& face, const SDL_FRect& dst, float 
         m->face = const_cast<menu::LiveWidget&>(face).weak_from_this();
         m->name = s.movie_name;
         m->stacked = stacked;
-        const std::string path = menu::movie_path(root_, s.movie_name);
+        std::string path = menu::movie_path(root_, s.movie_name);
+        bool mod_course = false; // (one without a movie shows its photo)
+        menu::CourseArt* art = course_art && !vfs_.exists(path) ? course_art() : nullptr;
+        if (art && art->is_mod_course(s.movie_name)) {
+            mod_course = true;
+            if (const std::string base = art->movie_of(s.movie_name); !base.empty()) path = menu::movie_path(root_, base);
+        }
         if (!vfs_.exists(path)) {
-            LOG_WARN("Menu movie %s: not on the disc", path.c_str());
+            if (!mod_course) LOG_WARN("Menu movie %s: not on the disc", path.c_str());
             m->failed = true;
         } else {
             try {

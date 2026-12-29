@@ -249,9 +249,17 @@ void add_to_prizes(GameNatives& n, const std::shared_ptr<Module>& into) {
 
 } // namespace
 
+std::optional<std::pair<float, float>> mod_course_picture_size(Runtime& rt, const std::string& path) {
+    const std::shared_ptr<GameNatives> n = natives_of(rt);
+    if (!n || !n->db().db || !n->db().course_art) return std::nullopt;
+    const auto course = n->db().course_art->picture(path);
+    return course ? std::optional(std::pair{float(course->layout_width()), float(course->layout_height())}) : std::nullopt;
+}
+
 std::optional<std::pair<float, float>> mod_picture_size(Runtime& rt, const std::string& path) {
     const std::shared_ptr<GameNatives> n = natives_of(rt);
     if (!n || !n->db().db) return std::nullopt;
+    if (const auto course = mod_course_picture_size(rt, path)) return course;
     const std::optional<db::ModPicture> p = n->db().db->mod_picture(path);
     if (!p || p->png.empty() || !p->disc.empty()) return std::nullopt; // (a mod car's picture takes its stand-in's size)
     if (p->fill_w && p->fill_h) return std::pair{float(p->fill_w), float(p->fill_h)};

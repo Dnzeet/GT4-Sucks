@@ -320,4 +320,19 @@ private:
     bool probing_ = false;    // (lookup)
 };
 
+// A page's static lent a value for a while, for calls of the page's functions that read it when the page is not open. What it
+// was is put back at the end, by an error too. Without that static nothing is changed (held() false).
+class HeldStatic {
+public:
+    HeldStatic(Vm& vm, const std::string& module, const std::string& name, Value value);
+    ~HeldStatic();
+    HeldStatic(const HeldStatic&) = delete;
+    HeldStatic& operator=(const HeldStatic&) = delete;
+    bool held() const { return variable_ != nullptr; }
+
+private:
+    std::shared_ptr<Variable> variable_;
+    Value was_;
+};
+
 } // namespace gt4r::script

@@ -7,6 +7,7 @@
 #include "gt4r/sim/equipment.h"
 #include "gt4r/sim/program.h"
 
+#include <algorithm>
 #include <array>
 
 namespace gt4r::sim {
@@ -52,6 +53,9 @@ bool computed_gears(db::SpecDb& db, const Program& program, Equipment& eq);
 bool stock_car(db::SpecDb& db, const Program& program, const std::string& car_label, Equipment& out);
 
 // The menus' figures of a spec: the engine's peak power and torque with every part's factor.
+// The engine's factor at the start of its curve (a percentage in a byte) after a part's percentage; 255 at most.
+inline u32 scaled_start(u32 factor, int pct) { return u32(std::clamp(int(factor) * pct / 100, 0, 255)); }
+
 struct SpecFigures {
     float ps = 0, kgfm = 0;
     int power_rpm = 0, torque_rpm = 0;

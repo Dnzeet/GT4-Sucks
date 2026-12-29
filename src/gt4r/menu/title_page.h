@@ -1,5 +1,5 @@
 #pragma once
-// The title (arcade TopRoot) with what GT4 SpecII Revisited adds to it:
+// The title (arcade TopRoot) with what GT4 R-Spec adds to it:
 //   - Leaderboards under Gran Turismo Mode, which asks the app for the online leaderboard as the place on Gran Turismo mode's map
 //     does (map_leaderboard.h), and Resume race over Arcade Mode while a suspended race is kept (Runtime::title_resume). Both are
 //     rows of the page's own list: copies of its Arcade Mode row put into the script's `button_list`, which its onInitialize
@@ -15,7 +15,8 @@ class Runtime;
 struct LiveWidget;
 
 // The arcade project loaded, before its onLoad. `leaderboard`: the app has the online leaderboard's page.
-void dress_title(Runtime& rt, LiveWidget& project, bool leaderboard);
+// `rspec`: R-Spec Settings right above Options, which asks for the app's own menu (Runtime::take_rspec_asked).
+void dress_title(Runtime& rt, LiveWidget& project, bool leaderboard, bool rspec = false);
 
 // Around the title's onInitialize (nothing on any other page): Resume race in the list or not, then the first choice, which stays
 // Arcade Mode.

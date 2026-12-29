@@ -70,11 +70,11 @@ struct Reader {
 namespace {
 constexpr u32 tag_of(const char (&t)[5]) { return u32(u8(t[0])) | u32(u8(t[1])) << 8 | u32(u8(t[2])) << 16 | u32(u8(t[3])) << 24; }
 constexpr u32 kInfo = tag_of("INFO"), kPicture = tag_of("PICT"), kGame = tag_of("GAME"), kLiveries = tag_of("LIVR");
-constexpr char kMagic[] = "GT4RRPL2", kMagicStates[] = "GT4RRPL1";
+constexpr char kMagic[] = "GT4RRPL2", kMagicStates[] = "GT4RRPL1", kMagicShown[] = "GT4RRPL3";
 } // namespace
 
 bool ReplayFile::is_replay(ByteSpan d) {
-    return d.size() >= 16 && (std::memcmp(d.data(), kMagic, 8) == 0 || std::memcmp(d.data(), kMagicStates, 8) == 0);
+    return d.size() >= 16 && (std::memcmp(d.data(), kMagic, 8) == 0 || std::memcmp(d.data(), kMagicStates, 8) == 0 || std::memcmp(d.data(), kMagicShown, 8) == 0);
 }
 
 Bytes ReplayFile::encode() const {
@@ -110,11 +110,12 @@ Bytes ReplayFile::encode() const {
     }
     for (const auto& [tag, b] : other) section(tag, b);
     Writer out;
-    for (const char* ch = kMagic; *ch; ++ch) out.u8v(u8(*ch));
+    for (const char* ch = shown.empty() ? kMagic : kMagicShown; *ch; ++ch) out.u8v(u8(*ch));
     out.u32v(u32(body.b.size()));
     const Bytes packed = gt3r::deflate_zlib(body.b);
     out.u32v(u32(packed.size()));
     out.b.insert(out.b.end(), packed.begin(), packed.end());
+    out.b.insert(out.b.end(), shown.begin(), shown.end());
     return out.b;
 }
 
@@ -127,6 +128,11 @@ ReplayFile ReplayFile::decode(ByteSpan file) {
     const Bytes body = gt3r::inflate_raw(file.subspan(18, packed - 2), size);
     Reader r{body};
     ReplayFile f;
+    if (std::memcmp(file.data(), kMagicShown, 8) == 0) {
+        const ByteSpan rest = file.subspan(16 + size_t(packed));
+        if (rest.empty()) throw FormatError("replay: the online race's states are missing");
+        f.shown.assign(rest.begin(), rest.end());
+    }
     f.course = r.str(), f.sequence = r.str(), f.race = r.str();
     f.laps = int(s32(r.u32v()));
     const u32 n = r.u32v();

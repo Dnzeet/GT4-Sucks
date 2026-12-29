@@ -165,6 +165,8 @@ void install_race_natives(Runtime& rt, script::Module& menu);
 // A mod maker's picture's size by the path a face names (its button or logo: the PNG's own size; mod_car_lists.cpp); none
 // for any other path.
 std::optional<std::pair<float, float>> mod_picture_size(Runtime& rt, const std::string& path);
+// The same of a mod course's pictures only (course_art.h).
+std::optional<std::pair<float, float>> mod_course_picture_size(Runtime& rt, const std::string& path);
 
 // The USB camera (menu::MEyetoy, game_natives.cpp): connected, its calls do nothing. A camera face's `device` is one.
 std::shared_ptr<Object> make_camera();

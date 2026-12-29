@@ -10,6 +10,8 @@
 #include "gt4r/app/car_icon.h"
 #include "gt4r/app/editor_popups.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/rspec_face.h"
+#include "gt4r/app/text_field.h"
 #include "gt4r/menu/save_editor.h"
 #include "gt4r/menu/save_editor_prologue.h"
 #include "gt4r/save/card_image.h"
@@ -85,6 +87,9 @@ struct Row {
     std::string square_hint{}; // "{Square}: ..."
     const char* cross_hint = "open"; // what Cross does
     std::string car{}; // a car shown beside the list (its label)
+    std::vector<std::string> options{}; // a choice's, which it has, and one set at once
+    int now = -1;
+    std::function<void(int)> choose{};
     bool selectable() const { return kind != Kind::Heading && kind != Kind::Info; }
 };
 
@@ -122,6 +127,8 @@ public:
             if (takes_dropped_file(e.drop.data)) dropped_ = e.drop.data;
             return;
         }
+        if (field_.active()) return field_.event(e);
+        if (NativePage::on()) return;
         // (A held key repeats in a list to choose from.)
         const bool held = e.type == SDL_EVENT_KEY_DOWN && e.key.repeat && picker_.active && e.key.scancode != SDL_SCANCODE_RETURN && e.key.scancode != SDL_SCANCODE_ESCAPE;
         if (e.type == SDL_EVENT_KEY_DOWN && (!e.key.repeat || held)) {
@@ -132,8 +139,12 @@ public:
         }
     }
 
-    void update(App& app, double) override {
+    bool follows_aspect() const override { return NativePage::on(); }
+    bool holds_dynamic_resolution() const override { return NativePage::on(); }
+
+    void update(App& app, double dt) override {
         take_picked();
+        if (NativePage::ready(app)) return native(app, dt);
         if (files_.waiting()) return;
         const MenuInput& m = app.menu();
         // Keys typed into a field are not also the pad's.
@@ -162,7 +173,16 @@ public:
     }
 
     void render(App& app, Ui& ui) override {
-        (void)app;
+        if (field_.keyboard_open()) {
+            if (NativePage::on()) native_.render(app, ui); // (in view behind the keyboard: never a black page with the keys alone)
+            else page_header(app, ui, "SAVE EDITOR", field_title_);
+            return field_.draw(ui);
+        }
+        if (NativePage::on()) {
+            native_.render(app, ui);
+            if (question_.open()) question_.render(ui);
+            return;
+        }
         hits_.clear();
         if (!editing()) render_list(ui);
         else render_pages(ui);
@@ -176,6 +196,140 @@ public:
     }
 
 private:
+    // ---- On the game's own page (app/rspec_face.h): the same rows; a list to choose from is a page of its own, a question the
+    // game's dialog, a number or a name typed as the other pages have it ----
+    NativePage native_;
+    PageRows shown_;
+    PageQuestion question_;
+    TextField field_;
+    std::string field_title_, picked_from_;
+    bool field_number_ = false;
+
+    void native(App& app, double dt) {
+        NativePage::Look l;
+        l.title = "Save Editor", l.message = message_, l.bad = bad_;
+        if (files_.waiting()) l.work = "Choose a file in the window that opened";
+        // What the rows opened, in the game's way.
+        if (confirm_.active && !question_.open()) {
+            confirm_.active = false;
+            PageQuestion::Question q;
+            const auto& a = confirm_.answers;
+            q.title = "Save Editor", q.lines = {confirm_.text}, q.yes_first = true;
+            q.yes = a.front().first, q.on_yes = a.front().second;
+            if (a.size() > 1) q.no = a.back().first, q.on_no = a.back().second;
+            if (a.size() > 2) q.other = a[1].first, q.on_other = a[1].second;
+            question_.ask(std::move(q));
+        }
+        if ((pad_.active || text_.active) && !field_.active()) {
+            field_number_ = pad_.active;
+            std::string now = text_.value;
+            field_title_ = field_number_ ? pad_.title + "   (" + pad_.text(pad_.lo) + " to " + pad_.text(pad_.hi) + ")" : text_.title;
+            if (field_number_) {
+                now = std::to_string(pad_.value());
+                if (pad_.time) {
+                    char b[32];
+                    const s64 v = pad_.value();
+                    std::snprintf(b, sizeof b, "%d%02d%03d", int(v / 60'000), int(v / 1'000 % 60), int(v % 1'000));
+                    now = b, field_title_ += "   minutes, seconds, thousandths";
+                }
+            }
+            field_.open(app, field_title_, "OK", now, !field_number_ && now.empty(), field_number_ ? TextField::Layout::Number : TextField::Layout::Text);
+        }
+        const bool typing = field_.active();
+        if (typing) typed(app);
+        const bool asked = question_.open();
+        if (asked) question_.update(app, dt);
+        if (field_.active() && !field_.keyboard_open()) l.typing = field_title_, l.typed = field_.text;
+        const bool keys = !typing && !asked && !files_.waiting();
+        if (picker_.active) native_picker(app, dt, l, keys);
+        else if (!editing()) native_list(app, dt, l, keys);
+        else native_pages(app, dt, l, keys);
+    }
+    // The text or number being typed: as the old fields take it, key by key.
+    void typed(App& app) {
+        const TextField::Result r = field_.update(app);
+        if (r == TextField::Result::None) return;
+        if (r == TextField::Result::Done && field_number_) {
+            pad_.digits.clear();
+            for (const char c : field_.text) pad_.add(c);
+            pad_.finish();
+        } else if (r == TextField::Result::Done) {
+            text_.value.clear();
+            for (const char c : field_.text)
+                if (std::isalnum(static_cast<unsigned char>(c))) text_.add(c);
+            text_.finish();
+        }
+        pad_.active = text_.active = false;
+    }
+    void native_picker(App& app, double dt, NativePage::Look& l, bool keys) {
+        if (picked_from_ != picker_.title) picked_from_ = picker_.title, shown_.selected = picker_.sel;
+        shown_.rows.clear();
+        int chosen = -1;
+        for (int i = 0; i < int(picker_.items.size()); ++i) {
+            const ChoicePopup::Item& it = picker_.items[size_t(i)];
+            PageRow& r = shown_.action(it.label, it.note.empty() && it.mark ? "now" : it.note, "choose", [&chosen, i] { chosen = i; });
+            if (it.swatch) r.color = int(it.rgb[0]) | int(it.rgb[1]) << 8 | int(it.rgb[2]) << 16;
+        }
+        l.place = "save/pick/" + picker_.title, l.window = picker_.title;
+        const std::string& car = picker_.items[size_t(std::clamp(shown_.selected, 0, int(picker_.items.size()) - 1))].picture;
+        l.car = car.empty() && editing() ? page().car : car;
+        const NativePage::Did did = native_.update(app, dt, l, shown_, keys);
+        shown_.rows.clear();
+        if (chosen < 0 && !did.back) return;
+        picked_from_.clear();
+        if (chosen >= 0) picker_.choose(chosen);
+        else picker_.cancel();
+    }
+    void native_list(App& app, double dt, NativePage::Look& l, bool keys) {
+        shown_.rows.clear();
+        const auto open = [this](int i) { return [this, i] { list_sel_ = i, choose_listed(); }; };
+        for (int i = 0; i < int(list_.size()); ++i) shown_.action(list_[size_t(i)].label, list_[size_t(i)].value, "open", open(i)).bad = !list_[size_t(i)].readable;
+        shown_.action("Another save: a file", "", "choose the file", open(int(list_.size()))).help = "A memory card image (.ps2, .mcd) or a save's game data file.";
+        shown_.action("Another save: its folder", "", "choose the folder", open(int(list_.size()) + 1));
+        l.place = "save/list", l.side = app.disc() ? app.disc()->info().description : std::string(), l.window = "Choose the saved game to change";
+        shown_.selected = list_sel_;
+        const bool back = native_.update(app, dt, l, shown_, keys).back;
+        list_sel_ = std::clamp(shown_.selected, 0, int(list_.size()) + 1);
+        if (back) app.pop();
+    }
+    void native_pages(App& app, double dt, NativePage::Look& l, bool keys) {
+        rebuild();
+        shown_.rows.clear();
+        for (size_t i = 0; i < rows_.size(); ++i) {
+            const Row& r = rows_[i];
+            PageRow o;
+            o.kind = r.kind == Row::Kind::Heading ? PageRow::Kind::Heading : r.kind == Row::Kind::Info ? PageRow::Kind::Info : r.kind == Row::Kind::Link ? PageRow::Kind::Action : PageRow::Kind::Choice;
+            o.label = r.label, o.value = r.value, o.help = r.hint, o.enabled = r.enabled;
+            if (r.swatch) o.color = int(r.rgb[0]) | int(r.rgb[1]) << 8 | int(r.rgb[2]) << 16;
+            // (each by its place: what it does may make the rows again)
+            if (r.change) o.change = [this, f = r.change](int d) { f(d), touch(); };
+            if (r.choose) o.options = r.options, o.option = size_t(std::max(r.now, 0)), o.choose = [this, f = r.choose](size_t to) { f(int(to)), touch(); };
+            if (r.activate) o.press = [this, i] { activate(rows_[i]); }, o.press_hint = r.kind == Row::Kind::Number ? "type it" : r.cross_hint;
+            if (r.square) {
+                o.other = [this, f = r.square] { f(), touch(); };
+                constexpr std::string_view kSign = "{Square}: ";
+                o.other_hint = r.square_hint.rfind(kSign, 0) == 0 ? r.square_hint.substr(kSign.size()) : r.square_hint;
+            }
+            shown_.rows.push_back(std::move(o));
+        }
+        const size_t depth = stack_.size();
+        Page& p = page();
+        shown_.selected = p.sel;
+        l.place = "save/" + std::to_string(tab_) + "/" + std::to_string(depth) + "/" + p.title;
+        l.tabs = tabs(), l.tab = tab_;
+        l.window = title_ + (depth > 1 ? ":  " + p.title : "") + (edited_ ? "   (changed, not saved)" : "");
+        if (!prologue_) l.side = state().username + "   " + credits(state().money) + "   Day " + with_commas(editor_->days() + 1) + "   " + times(state().garage_count(), "car", "cars");
+        l.car = p.sel >= 0 && p.sel < int(rows_.size()) && !rows_[size_t(p.sel)].car.empty() ? rows_[size_t(p.sel)].car : p.car;
+        l.hints.emplace_back("{Start}", "save");
+        const int before = tab_;
+        const NativePage::Did did = native_.update(app, dt, l, shown_, keys);
+        if (!editing()) return;
+        if (tab_ == before && stack_.size() == depth && !did.changed) page().sel = shown_.selected;
+        if (did.tab >= 0 && did.tab < int(tabs().size())) tab_ = did.tab, open_tab();
+        else if (did.start) save();
+        else if (did.back) back();
+    }
+
     App& app_;
     bool prologue_ = false;
     std::string product_, data_dir_;
@@ -542,6 +696,10 @@ private:
     Row& choice(std::string label, const std::vector<std::string>& options, int now, std::function<void(int)> set, std::string hint = {}) {
         Row r{Row::Kind::Choice, std::move(label), now >= 0 && now < int(options.size()) ? options[size_t(now)] : std::string("-"), std::move(hint)};
         const int n = int(options.size());
+        r.options = options, r.now = now;
+        r.choose = [this, now, n, set](int to) {
+            if (to >= 0 && to < n && to != now) set(to), changed();
+        };
         r.change = [this, now, n, set = std::move(set)](int d) {
             const int to = now < 0 ? (d > 0 ? 0 : n - 1) : (now + d + n) % n;
             if (to != now) set(to), changed();

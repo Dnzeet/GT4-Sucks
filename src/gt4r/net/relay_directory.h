@@ -1,5 +1,6 @@
 #pragma once
 
+#include "gt4r/net/host_lookup.h"
 #include "gt4r/base/types.h"
 #include "net/protocol.h"
 #include "net/socket.h"
@@ -18,6 +19,7 @@ struct DirectoryLobby {
     std::vector<int> positions, laps; // 0 until known; positions are 1-based during a race
     int player_limit = gt3r::net::kMaxPlayers;
     bool racing = false;
+    bool watchable = false; // its race can be watched (from the directory, which asks the relay)
     bool operator==(const DirectoryLobby&) const = default;
 };
 
@@ -50,7 +52,7 @@ public:
     const std::string& error() const { return error_; }
 
 private:
-    bool open();
+    bool open(); // false while the address is being looked up: poll() sends then
     void send(u8 type, const std::vector<u8>& body);
     void receive();
     void retry(u8 type);
@@ -59,7 +61,7 @@ private:
     void send_browse();
     void drop_forgotten();
 
-    gt3r::net::Address server_address_;
+    HostLookup host_;
     gt3r::net::UdpSocket socket_;
     DirectoryLobby published_;
     std::vector<DirectoryLobby> found_;
@@ -73,6 +75,7 @@ private:
     int total_ = 0;
     u16 offset_ = 0;
     bool have_publish_ = false, browsing_ = false;
+    bool looking_ = false; // a request waits for the address
 };
 
 RelayDirectory& relay_directory();

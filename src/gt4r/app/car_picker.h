@@ -56,7 +56,6 @@ public:
         int category = -1;   // GENERIC_CAR +0x11 mod 100: 0 normal, 1 racing, 2 tuning, 3 concept
         int drivetrain = -1; // DRIVETRAIN +0x10: 0 FR, 1 FF, 2 4WD, 3 MR, 4 RR
         int catalog_ps = 0;  // ENGINE +0x1A, PS as catalogued
-        int fallback_ps = 0; // showroom peak PS, filled only when catalog_ps is 0 (41 cars on Spec II)
         int weight_kg = 0;   // CHASSIS +0x06
         int grip_front = 0, grip_rear = 0;   // CHASSIS +0x0E / +0x10, per mille of the axle's tire grip
         int front_weight_pct = 0;            // CHASSIS +0x1C
@@ -70,25 +69,24 @@ public:
 
     const std::vector<Car>& cars() const { return cars_; } // the disc's order
     const Car* find(const std::string& label) const;
-    // The one stock-power figure shown and filtered on everywhere (picker list rows, the preview
-    // panel, the max-power filter, fastest-first tiebreaks, the lobby's View cars fallback): the
-    // catalogued as-sold PS (Car::catalog_ps). NOT the showroom peak (stats().power_ps) when a
-    // catalogued figure exists: that is the built car's unrestricted peak and can differ sharply
-    // (AMG Mercedes CLK-LM '98: catalogued ~608 PS / 600 HP, showroom peak 797 PS / 786 HP), so
-    // mixing the two made the list and the panel disagree. When the disc catalogues no figure
-    // (41 cars on Spec II, mostly LM/concept/PSP-patch cars and the 1886 Benz Patent Motor Wagen),
-    // Car::fallback_ps holds the showroom peak, read once with the catalog, so those cars show
-    // the same HP in the list, panel, filters and View cars instead of a dash in the list, a
-    // figure in the panel, and exclusion from every max-power filter. Cheap (a field read),
-    // unlike stats(), which builds a showroom car: list rows and filters use this, never stats().
-    int display_ps(const Car& car) const { return car.catalog_ps > 0 ? car.catalog_ps : car.fallback_ps; }
-    int display_ps(const std::string& label) const; // 0: no such car, or no figure at all
+    // The one stock-power figure shown and filtered on everywhere (list rows, the preview panel, the max-power filter, the
+    // lobby's cards when they have none of their own), in PS to a hundredth: the car's power as it is built (its showroom peak,
+    // stats()), which the cards, the host's power limit and GT mode's garage go by. Not the catalogued PS, which can be far
+    // from it (AMG Mercedes CLK-LM '98: catalogued 600 HP, built 786 HP): that only when the car cannot be built here.
+    // A garage car's own figure, its parts and its engine's and oil's condition counted, is CarPickerOptions::GarageCar's.
+    float display_ps(const Car& car) const;
+    float display_ps(const std::string& label) const; // 0: no such car, or no figure at all
+    // Works out more cars' figures (stats()) for about `budget_us`, so that a list of them all opens at once: every frame of a
+    // page that may show one. True when all are known.
+    bool warm(int budget_us) const;
+    // The course page a course is on ("World Circuits"), as Gran Turismo mode's halls list it, the mods' courses too; "" for one on none.
+    std::string course_page(const std::string& label) const;
     std::string name(const std::string& label) const; // the label itself when the disc has no such car
     const std::vector<Paint>& paints(const std::string& label); // read when first asked; at least one
 
     // The highlighted car's figures for the picker's preview panel, worked out from this disc's own database and
     // program (sim::Showroom on the car as sold) and kept once read. Power is the showroom car's peak in PS,
-    // which is not the displayed stock power when a catalogued figure exists (display_ps above);
+    // the displayed stock power (display_ps above);
     // top_speed_kmh is the converter's estimated top speed (P +0xFD8), not a catalogue claim. Either is 0 when
     // the disc's data does not give it (Prologue, or a car the showroom cannot build).
     struct Stats {
@@ -98,7 +96,7 @@ public:
         float weight_kg = 0;   // the showroom car's weight (the spec's, with ballast)
         float evaluation = 0;  // the converter's evaluation, in (0, 1] (sim/showroom.h)
     };
-    Stats stats(const std::string& label);
+    Stats stats(const std::string& label) const;
 
     struct Impl;
     ~CarCatalog();
@@ -108,8 +106,10 @@ private:
     std::vector<Car> cars_;
     std::vector<std::vector<Paint>> paints_;
     std::vector<bool> paints_read_;
-    std::vector<Stats> stats_;
-    std::vector<bool> stats_read_;
+    const Stats& stats_at(size_t car) const; // worked out when first asked
+    mutable std::vector<Stats> stats_;
+    mutable std::vector<bool> stats_read_;
+    mutable size_t warmed_ = 0; // warm(): the cars before it are known
     std::unique_ptr<Impl> impl_;
 };
 
@@ -132,13 +132,18 @@ struct CarPickerOptions {
         std::string note;
         int slot = -1; // its place in the save's garage: a favorite garage car is kept by slot, car and paint
         // Its figures as built (tuned parts), shown in place of the catalog's stock ones (0: unknown, the catalog's).
-        int power_ps = 0, weight_kg = 0;
-        float top_speed_kmh = 0;
+        float power_ps = 0; // (with its fraction: rounded once, in the unit shown)
+        int weight_kg = 0;
+        float top_speed_kmh = 0, torque_kgfm = 0;
     };
     std::vector<GarageCar> garage;
     std::function<void(int)> garage_chosen;
     // Called every frame while the picker is shown (the page under it does not run then); false closes it without a choice.
     std::function<bool(App&)> keep_open;
+    // Called every frame too: true when the cars that may be chosen have changed (the online lobby's rules), the new `allowed`,
+    // `garage` and `garage_chosen` put into the options it is given. The picker then lists them again.
+    std::function<bool(CarPickerOptions&)> refresh;
+    std::string remark; // a small line on every page of the picker ("": none)
 };
 
 // The menus' configuration for reading the disc's projects without running them (no data folder: nothing is written), in

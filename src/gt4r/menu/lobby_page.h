@@ -28,6 +28,7 @@ struct LobbyRow {
     bool enabled = true, arrows = false, opens = false, warn = false, mark = false;
     int state = 0;  // the list's own (a player's light)
     int color = -1; // 0xBBGGRR (-1: none)
+    int part = 0;   // a slider's place, of 1000
     std::vector<std::string> choices; // what Cross offers in a list
     int choice = -1;
     bool operator==(const LobbyRow&) const = default;

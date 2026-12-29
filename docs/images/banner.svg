@@ -116,28 +116,14 @@
   <path d="M55 445 H210 L240 465 H1160 L1150 485 H40 Z" fill="url(#chrome)" filter="url(#shadow)"/>
   <ellipse cx="790" cy="122" rx="120" ry="8" fill="#8fd0ff" filter="url(#glow)"/>
 
-  <!-- SpecII Revisited wordmark rendition (from gtmods.site); GT4 badge replaces the racing line -->
-  <g transform="translate(130 134) scale(1.62)" filter="url(#shadow)">
-    <text x="230" y="112" fill="url(#chromeText)" font-family="Noto Sans" font-size="104" font-style="italic" font-weight="900" letter-spacing="-4">spec</text>
-    <text x="478" y="112" fill="url(#specii-blue)" stroke="#e8f0ff" stroke-width="2" font-family="Adwaita Sans" font-size="104" font-style="italic" font-weight="900" letter-spacing="-4">II</text>
-    <text x="300" y="152" fill="#8fc4ff" font-family="Noto Sans" font-size="26" font-style="italic" font-weight="900" letter-spacing="10">REVISITED</text>
-    <path d="M296 165h262" stroke="#4285ff" stroke-width="3"/>
-  </g>
-
-  <g transform="translate(290 282) scale(0.68)">
-    <!-- GT4 rendition: heavy italic GT with a big 4 in a chrome-edged blue block -->
-    <path d="M-235 -95 H245 L215 95 H-265 Z" fill="#0a0f1c"/>
-    <path d="M-225 -85 H232 L205 85 H-252 Z" fill="url(#gt4fill)" stroke="url(#chrome)" stroke-width="5"/>
-    <text x="-70" y="58" text-anchor="middle" font-family="Noto Sans" font-weight="900" font-style="italic" font-size="170" letter-spacing="-8" fill="url(#chromeText)" stroke="#0a1a40" stroke-width="3">GT</text>
-    <text x="125" y="70" text-anchor="middle" font-family="Noto Sans" font-weight="900" font-style="italic" font-size="215" fill="#ff2a33" stroke="#fff" stroke-width="5" paint-order="stroke">4</text>
-    <text x="-18" y="128" text-anchor="middle" font-family="Noto Sans" font-weight="900" font-style="italic" font-size="30" letter-spacing="14" fill="#dfe8ff">GRAN TURISMO</text>
-  </g>
-
+  <!-- the R-Spec logo's two parts, side by side -->
+  <image href="banner-gt4.png" x="135" y="166" width="395" height="264" filter="url(#shadow)"/>
+  <image href="banner-rspec.png" x="560" y="244" width="590" height="108" filter="url(#shadow)"/>
 
   <!-- platform strip -->
   <path d="M150 495 H1090 L1055 555 H115 Z" fill="url(#red)" stroke="#ff6a6a" stroke-width="2"/>
   <ellipse cx="560" cy="555" rx="380" ry="6" fill="#ff4040" filter="url(#glow)"/>
-  <text x="600" y="538" text-anchor="middle" font-family="Noto Sans" font-weight="900" font-style="italic" font-size="31" letter-spacing="3" fill="#fff" filter="url(#shadow)">WINDOWS • LINUX • MACOS • ANDROID • VR</text>
+  <text x="602" y="535" text-anchor="middle" font-family="Noto Sans" font-weight="900" font-style="italic" font-size="26" letter-spacing="2" fill="#fff" filter="url(#shadow)">WINDOWS • LINUX • MACOS • ANDROID • IPHONE/IPAD • VR</text>
 
   <!-- tagline -->
   <path d="M20 597 H55 M1145 597 H1180" stroke="#cfd6e2" stroke-width="2"/>

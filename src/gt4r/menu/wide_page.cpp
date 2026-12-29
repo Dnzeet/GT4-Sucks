@@ -38,7 +38,10 @@ std::shared_ptr<LiveWidget> header_of(const LiveWidget& page) {
 }
 
 void fit(LiveWidget& w, float side) {
-    const float x = w.data.number("wide_x"), width = w.data.number("wide_w");
+    // (Every widget of the page at every picture: one look through its properties, most have neither.)
+    bool follows = false;
+    for (const Property& p : w.data.properties) follows = follows || p.name == "wide_x" || p.name == "wide_w";
+    const float x = follows ? w.data.number("wide_x") : 0, width = follows ? w.data.number("wide_w") : 0;
     if (x != 0 || width != 0) {
         // (What it already took is kept with it: a copy of a widget laid out wide is one too.)
         if (const float more = side - w.data.number("wide_done"); std::fabs(more) > 0.001f) {

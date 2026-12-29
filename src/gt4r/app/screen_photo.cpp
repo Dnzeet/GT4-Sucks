@@ -103,6 +103,7 @@ public:
     }
 
     bool follows_aspect() const override { return true; }
+    bool takes_dropped_mod() const override { return !follows_aspect(); }
     gt3r::TouchLayout touch_layout() const override { return gt3r::TouchLayout::Menu; }
     bool takes_touch(float x, float y) const override { return hold_at(x, y).kind != Hold::None || map_live(x, y); }
 

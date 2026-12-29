@@ -19,4 +19,4 @@ sed -E "s/^project\(GT4SpecIIRevisited VERSION [0-9]+\.[0-9]+\.[0-9]+/project(GT
 mv CMakeLists.txt.new CMakeLists.txt
 grep -q "^project(GT4SpecIIRevisited VERSION $version " CMakeLists.txt || { echo "could not set the version in CMakeLists.txt" >&2; exit 1; }
 if [ -n "${GITHUB_ENV:-}" ]; then echo "GT4R_VERSION_SUFFIX=$suffix" >> "$GITHUB_ENV"; fi
-echo "GT4 SpecII Revisited $version$suffix"
+echo "GT4 R-Spec $version$suffix"

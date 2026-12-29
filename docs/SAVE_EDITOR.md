@@ -51,8 +51,8 @@ calendar or presents ([prologue.md](formats/prologue.md) "The saved game"); its 
 
 The editor runs the menus' own natives on the save's state, with Gran Turismo mode's project loaded and no page shown: a car is
 added by `garage.addNewCar` and opened in Arcade as a purchase does (no diary day: nothing was bought), driven by
-`changeRidingCar`, sold by `delCar`; parts are fitted by `setParts` after the tuning shop's `set_parts_consistent` (a turbine kit
-takes the other aspirations' parts off, front and rear tires stay of one kind), the settings' ranges and values are the settings
+`changeRidingCar`, sold by `delCar`; parts are fitted by the tuning shop's `set_parts_consistent` (front and rear tires stay of
+one kind; an NA tune, a turbine kit and a supercharger go together: `menu/power_parts.h`), the settings' ranges and values are the settings
 page's (`getSuspensionRange`, ...; ASM's word less one, TCS counted from the other end, the toe from -128); the list's power and
 weight follow (0x434FD0). The names are the menus' texts. The lists are the scripts' data (`EventData`, `PresentData`).
 

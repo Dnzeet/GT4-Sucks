@@ -163,6 +163,7 @@ void MenuCars::begin_frame(u64 frame, u64 motion_frame) {
         mods_seen_ = app_.mods_generation();
         cars_.clear();
         models_.clear();
+        sim_.reset(), droops_.clear(), body_lengths_.clear(); // (the cars of the database before)
     }
     frame_ = frame, motion_frame_ = motion_frame, ++shown_;
     fading_now_ = false;
@@ -550,9 +551,10 @@ const menu::SkeletonMotion* MenuCars::skeleton_motion(menu::Project* project, co
 }
 
 struct MenuCars::Sim {
+    std::shared_ptr<db::SpecDb> db; // (held: a mod installed replaces the app's)
     sim::Program program;
     sim::Showroom showroom;
-    Sim(db::SpecDb& db, Disc& disc) : program(sim::Program::load(disc)), showroom(db, program) {}
+    Sim(std::shared_ptr<db::SpecDb> of, Disc& disc) : db(std::move(of)), program(sim::Program::load(disc)), showroom(*db, program) {}
 };
 
 std::array<float, 2> MenuCars::wheel_droop(const std::string& code) {
@@ -561,7 +563,7 @@ std::array<float, 2> MenuCars::wheel_droop(const std::string& code) {
     try {
         db::SpecDb* db = app_.db();
         if (!db || !app_.disc()) return it->second;
-        if (!sim_) sim_ = std::make_unique<Sim>(*db, *app_.disc());
+        if (!sim_) sim_ = std::make_unique<Sim>(app_.shared_db(), *app_.disc());
         sim::Equipment eq;
         if (!sim::stock_equipment(*db, code, eq)) return it->second;
         if (const auto d = sim_->showroom.droop(eq))

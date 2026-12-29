@@ -43,7 +43,7 @@ struct ModCarBody {
     float lower = 0;                              // m: [model] lower_mm (+ Settings -> Mods body_lower_mm)
     std::array<float, 3> body_offset{};           // m: additional (x, y, z) offset from Settings -> Mods
     std::vector<ExhaustEnd> exhaust_overrides;    // non-empty: Settings -> Mods overrides donor/GLB exhaust ends
-    std::optional<bool> driver_left;              // ModCarDef::driver_left: its driver's side, true left (unset: the body car's)
+    std::optional<int> driver_side;               // ModCarDef::driver_side: -1 left, 0 the middle, 1 right (unset: the body car's)
     gt3r::race::ModLamps lamps; // [lamps]: the body of its own's lamp glows (race/car_lamp_list.h)
     std::vector<ExhaustSpec> exhausts;            // [model] exhaust: exhaust ends in glTF frame
     std::optional<WingSpec> wing;                 // [model] wing: fitted wing mount and width in glTF frame

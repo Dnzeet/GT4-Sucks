@@ -6,6 +6,7 @@
 #include "gt4r/settings/wheel_choice.h"
 #include "gt4r/app/screen_saves.h"
 #include "gt4r/app/page.h"
+#include "gt4r/app/rspec_face.h"
 #include "gt4r/race/suspend_ux.h"
 
 #include "base/log.h"
@@ -13,6 +14,7 @@
 #include "gt4r/formats/model/car_model.h"
 #include "gt4r/formats/model/mdls.h"
 #include "gt4r/menu/project.h"
+#include "gt4r/menu/rspec_page.h"
 #include "gt4r/net/identity.h"
 #include "gt4r_version.h"
 
@@ -63,7 +65,7 @@ std::unique_ptr<Screen> make_courses_screen(App& app) {
     });
 }
 
-// The home screen, GT4 SpecII Revisited's own menu (developer_ false): the game, Quick race, Online battle, its saves, the settings, the controls, the mods, the
+// The home screen, GT4 R-Spec's own menu (developer_ false): the game, Quick race, Online battle, its saves, the settings, the controls, the mods, the
 // save editor, the disc library, Quit; Developer tools (developer_ true): the disc's cars, courses and
 // menu pages, the asset browser and a race set up by hand.
 class HubScreen : public Screen {
@@ -72,65 +74,44 @@ public:
 
     bool menu_input_any_device() const override { return true; } // (a way to Settings whatever the controllers are set to)
     bool update_prompts() const override { return true; }      // (the update dialog at startup: app/updates.h)
+    bool follows_aspect() const override { return NativePage::on(); }
+    bool holds_dynamic_resolution() const override { return NativePage::on(); }
 
-    void update(App& app, double) override {
+    void update(App& app, double dt) override {
         const MenuInput& m = app.menu();
-        const std::string stamp = !developer_ && app.disc() ? suspend_saves_of(app).stamp() : std::string();
+        // (The suspended races' files looked at twice a second, and at once when this page is back.)
+        const Uint64 now = SDL_GetTicks();
+        std::string stamp = suspend_stamp_;
+        if (disc_ != app.disc() || now - suspend_seen_ > 400 || now >= suspend_next_) {
+            stamp = !developer_ && app.disc() ? suspend_saves_of(app).stamp() : std::string();
+            suspend_next_ = now + 500;
+        }
+        suspend_seen_ = now;
         if (items_.empty() || disc_ != app.disc() || stamp != suspend_stamp_) {
             suspend_stamp_ = stamp;
             build(app);
+        }
+        if (NativePage::ready(app)) {
+            const int press = developer_ ? native_list(app, dt) : native_menu(app, dt);
+            if (NativePage::on()) {
+                if (press >= 0) open(app, press);
+                return;
+            }
         }
         sel_ = std::clamp(sel_ + m.vertical(), 0, int(items_.size()) - 1);
         bool press = m.pressed(PadButton::Cross);
         for (const RowPointer::Hit& h : mouse_.read(app)) sel_ = h.row, press = press || h.click;
         if (developer_ && m.pressed(PadButton::Triangle)) return app.pop();
-        if (press) {
-            try {
-                switch (items_[size_t(sel_)].action) {
-                case 0: app.push(make_cars_screen(app)); break;
-                case 1: app.push(make_courses_screen(app)); break;
-                case 2: app.push(make_browser_screen()); break;
-                case 29: app.push(make_wheel_choice_screen()); break;
-                case 31: { // Resolution beside the frame rate: on / off
-                    settings::Video v = app.video();
-                    v.fps_resolution = !v.fps_resolution;
-                    app.set_video(v);
-                    break;
-                }
-                case 3: app.show_open_dialog(); break;
-                case 5: app.push(make_menu_viewer(app)); break;
-                case 6: app.push(make_race_screen(app)); break;
-                case 7: app.push(make_game_screen(app)); break;
-                case 32: app.push(make_suspended_screen(app)); break;
-                case 26: app.push(make_quick_race_screen(app)); break;
-                case 30: app.push(make_event_creator_screen(app)); break;
-                case 28: app.push(make_online_game_screen(app)); break;
-                case 8: app.push(make_controls_screen(app)); break;
-                case 9: app.push(make_saves_screen(app)); break;
-                case 22: app.push(make_save_editor(app)); break;
-                case 27: app.push(make_database_screen(app)); break;
-                case 20: app.push(make_settings_screen(app)); break;
-                case 21: app.push(make_settings_screen(app, kModsPage)); break;
-                case 23: app.push(make_hub_screen(true)); break;
-                case 25: app.push(make_settings_screen(app, kDiscPage)); break;
-                case 24: app.pop(); return;
-                default: app.quit(); break;
-                }
-                error_.clear();
-                items_.clear(); // (the notes as they are when this page is back)
-            } catch (const std::exception& e) {
-                error_ = e.what();
-                LOG_WARN("Home screen: %s", e.what());
-            }
-        }
+        if (press) open(app, items_[size_t(sel_)].action);
     }
 
     void render(App& app, Ui& ui) override {
+        if (NativePage::on()) return native_.render(app, ui);
         if (developer_) page_header(app, ui, "DEVELOPER TOOLS", GT4R_VERSION);
-        else ui.header("GT4 SPECII REVISITED", GT4R_VERSION); // (the bottom of the app: nothing to go back to)
+        else ui.header("GT4 R-SPEC", GT4R_VERSION); // (the bottom of the app: nothing to go back to)
         const DiscInfo& d = app.disc()->info();
         ui.text(24, 34, d.description, colors::kAccent);
-        ui.text(24, 46, (d.serial.empty() ? std::string() : d.specii ? d.key : d.key + "  v" + d.version) + (d.verified ? "" : d.modified ? "  (a modified copy)" : "  (not a tested release: some things may not work)"), colors::kDim);
+        ui.text(24, 46, disc_line(d), colors::kDim);
         const float row = items_.size() > 11 ? 20.0f : 22.0f;
         mouse_.begin();
         for (size_t i = 0; i < items_.size(); ++i) {
@@ -146,12 +127,7 @@ public:
             for (const std::string& line : Ui::wrap(items_[size_t(std::clamp(sel_, 0, int(items_.size()) - 1))].help, 280)) ui.text(340, y, line, colors::kText), y += 12;
         y += 10;
         if (!developer_)
-            for (const std::string& line : Ui::wrap(app.disc()->info().game == Game::Prologue
-                                                        ? (app.touch_ui() ? "In the game, tap R-Spec on the title to come back here."
-                                                                          : "In the game, press {Select} on the title, or click R-Spec at its top left, to come back here.")
-                                                        : (app.touch_ui() ? "In the game, tap R-Spec on the title or Gran Turismo mode's map to come back here."
-                                                                          : "In the game, press {Select} on the title or Gran Turismo mode's map, or click R-Spec at their top left, to come back here."),
-                                                    280))
+            for (const std::string& line : Ui::wrap(way_back(app), 280))
                 ui.text(340, y, line, colors::kDim), y += 12;
         y += 8;
         if (!d.problem.empty())
@@ -162,6 +138,133 @@ public:
     }
 
 private:
+    // Does what an item says.
+    void open(App& app, int action) {
+        try {
+            switch (action) {
+            case 0: app.push(make_cars_screen(app)); break;
+            case 1: app.push(make_courses_screen(app)); break;
+            case 2: app.push(make_browser_screen()); break;
+            case 29: app.push(make_wheel_choice_screen()); break;
+            case 31: { // Resolution beside the frame rate: on / off
+                settings::Video v = app.video();
+                v.fps_resolution = !v.fps_resolution;
+                app.set_video(v);
+                break;
+            }
+            case 3: app.show_open_dialog(); break;
+            case 5: app.push(make_menu_viewer(app)); break;
+            case 6: app.push(make_race_screen(app)); break;
+            case 7: app.push(make_game_screen(app)); break;
+            case 33: app.push(make_game_screen_at(app, app.left_game_at())); break;
+            case 32: app.push(make_suspended_screen(app)); break;
+            case 26: app.push(make_quick_race_screen(app)); break;
+            case 30: app.push(make_event_creator_screen(app)); break;
+            case 28: app.push(make_online_game_screen(app)); break;
+            case 8: app.push(make_controls_screen(app)); break;
+            case 9: app.push(make_saves_screen(app)); break;
+            case 22: app.push(make_save_editor(app)); break;
+            case 27: app.push(make_database_screen(app)); break;
+            case 20: app.push(make_settings_screen(app)); break;
+            case 21: app.push(make_settings_screen(app, kModsPage)); break;
+            case 23: app.push(make_hub_screen(true)); break;
+            case 25: app.push(make_settings_screen(app, kDiscPage)); break;
+            case 24: app.pop(); return;
+            default: app.quit(); break;
+            }
+            error_.clear();
+            items_.clear(); // (the notes as they are when this page is back)
+        } catch (const std::exception& e) {
+            error_ = e.what();
+            LOG_WARN("Home screen: %s", e.what());
+        }
+    }
+
+    // ---- The game's own pages (app/rspec_face.h): what was chosen, -1 nothing.
+
+    // The home screen as the Options' first page: a tile for each item, in three groups.
+    int native_menu(App& app, double dt) {
+        struct Tile {
+            int action, group;
+            const char* icon; // a picture of the disc's
+            int width = 99;   // drawn 45 high, as Options' own are; the home map's are taller pictures
+        };
+        static constexpr Tile kTiles[] = {
+            {7, 0, "image/option/Misc.png"},           {32, 0, "image/option/Steering.png"},   {26, 0, "image/option/Race.png"},
+            {30, 0, "image/gtmode/home/diary.png", 48},    {28, 0, "image/option/Language.png"},       {9, 1, "image/gtmode/home/save.png", 49},
+            {22, 1, "image/gtmode/home/status.png", 45},   {27, 1, "image/gtmode/home/garage.png", 48},    {25, 1, "image/gtmode/home/trade.png", 49},
+            {20, 2, "image/gtmode/home/option.png", 48}, {8, 2, "image/option/JP/Controller.png"}, {21, 2, "image/gtmode/home/oil_icon.png", 26},
+            {23, 2, "image/option/Unit.png"},
+        };
+        const DiscInfo& d = app.disc()->info();
+        menu::LobbyView v;
+        v.text["page"] = "menu", v.text["place"] = "menu";
+        v.text["title"] = "R-Spec Menu", v.text["version"] = "GT4 R-Spec " GT4R_VERSION, v.text["disc"] = d.description;
+        v.text["group0"] = "Race", v.text["group1"] = "Garage & saved games", v.text["group2"] = "Setup";
+        menu::LobbyRows groups[3];
+        std::vector<int> actions[3];
+        for (const Item& item : items_) {
+            if (item.action == 4) {
+                v.number["exit"] = 1, v.text["exit_tip"] = "Exit Game";
+                continue;
+            }
+            if (item.action == 33) {
+                v.number["back"] = 1, v.text["back_tip"] = "Go Back";
+                continue;
+            }
+            for (const Tile& t : kTiles) {
+                if (t.action != item.action) continue;
+                menu::LobbyRow& r = groups[t.group].emplace_back();
+                r.label = item.label, r.image = t.icon, r.state = t.width;
+                r.note = (item.note.empty() ? std::string() : item.note + ".   ") + item.help;
+                if (item.action == 7) r.note += "   " + plain_prompts(way_back(app));
+                if (item.action == 25) r.note = disc_line(d) + ".   " + r.note;
+                actions[t.group].push_back(item.action);
+            }
+        }
+        for (int g = 0; g < 3; ++g) v.list("tiles" + std::to_string(g), std::move(groups[g]));
+        const std::string error = !error_.empty() ? error_ : !app.last_error().empty() ? app.last_error() : d.problem;
+        v.text["message"] = error, v.number["message_bad"] = 1;
+        for (const RspecFace::Act& a : native_.update(app, dt, std::move(v))) {
+            if (a.verb == "exit") return 4;
+            if (a.verb == "return") return 33;
+            const int g = a.list.size() == 6 && a.list.rfind("tiles", 0) == 0 ? a.list[5] - '0' : -1;
+            if (g >= 0 && g < 3 && a.index >= 0 && size_t(a.index) < actions[g].size()) return actions[g][size_t(a.index)];
+        }
+        return -1;
+    }
+
+    // Developer tools as a page of rows.
+    int native_list(App& app, double dt) {
+        int chosen = -1;
+        rows_.rows.clear();
+        for (const Item& item : items_) {
+            if (item.action == 24) continue; // (the page has its own way back)
+            const auto choose = [&chosen, action = item.action] { chosen = action; };
+            PageRow& r = item.action == 31 ? rows_.choice(item.label, {"Off", "On"}, item.note == "On", [choose](size_t) { choose(); })
+                                           : rows_.action(item.label, item.note, "open", choose);
+            r.help = item.help;
+        }
+        NativePage::Look look;
+        look.place = "developer", look.title = "Developer Tools", look.window = "The disc's cars, courses, pages and files", look.side = "GT4 R-Spec " GT4R_VERSION;
+        look.message = error_, look.bad = true;
+        const NativePage::Did did = native_.update(app, dt, look, rows_);
+        rows_.rows.clear();
+        return did.back ? 24 : chosen;
+    }
+
+    static std::string disc_line(const DiscInfo& d) {
+        return (d.serial.empty() ? std::string() : d.specii ? d.key : d.key + "  v" + d.version) + (d.verified ? "" : d.modified ? "  (a modified copy)" : "  (not a tested release: some things may not work)");
+    }
+    // How to come back here from the game.
+    static std::string way_back(App& app) {
+        if (app.disc()->info().game == Game::Prologue)
+            return app.touch_ui() ? "In the game, tap R-Spec on the title to come back here."
+                                  : "In the game, press {Select} on the title, or click R-Spec at its top left, to come back here.";
+        return app.touch_ui() ? "In the game, tap R-Spec on the title or Gran Turismo mode's map to come back here."
+                              : "In the game, press {Select} on the title or Gran Turismo mode's map, or click R-Spec at their top left, to come back here.";
+    }
+
     struct Item {
         std::string label, note, help;
         int action;
@@ -193,8 +296,10 @@ private:
             items_.push_back({"Save editor", "", "Change a saved game: credits, the garage, licenses, events and more. The save as it was is kept.", 22});
             items_.push_back({"Discs...", "", "Your disc library: switch to another disc, or add one.", 25});
             items_.push_back({"Developer tools", "", "Viewers for the disc's cars, courses, menu pages and files, and a race set up by hand.", 23});
+            if (!app.left_game_at().empty())
+                items_.push_back({"Go back", "", app.left_game_at() == "gtmode" ? "Back to Gran Turismo mode's map." : "Back to the game's title.", 33});
 #if !defined(SDL_PLATFORM_IOS) // (iOS apps do not quit themselves: the app switcher closes them)
-            items_.push_back({"Quit", "", "Leave GT4 SpecII Revisited.", 4});
+            items_.push_back({"Quit", "", "Leave GT4 R-Spec.", 4});
 #endif
             return;
         }
@@ -226,7 +331,10 @@ private:
     std::vector<Item> items_;
     const Disc* disc_ = nullptr;
     std::string suspend_stamp_;
+    Uint64 suspend_seen_ = 0, suspend_next_ = 0; // (ms: the last update, and when the files are looked at again)
     RowPointer mouse_;
+    NativePage native_;
+    PageRows rows_; // (Developer tools on the game's page)
     int sel_ = 0;
     std::string error_;
 };

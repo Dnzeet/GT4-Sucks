@@ -1,0 +1,202 @@
+From matt-pulsipher/GT3-revisited (1712062, 3460304, b2fe06b), onto a pin before online protocol 8: 90 and 120 fps targets, and thermal control that lowers the frame rate only for heat, never under 60. Drop this patch once the pinned engine includes them.
+
+diff --git a/src/app/frame_rate_choices.h b/src/app/frame_rate_choices.h
+new file mode 100644
+index 0000000..7171265
+--- /dev/null
++++ b/src/app/frame_rate_choices.h
+@@ -0,0 +1,66 @@
++#pragma once
++
++#include "platform/display_rate.h"
++#include "render/frame_rate.h"
++
++#include <SDL3/SDL_video.h>
++
++#include <string>
++#include <vector>
++
++namespace gt3r {
++
++// The menu can skip 90 while offering 120. Its row indices are not the config values.
++struct FrameRateChoices {
++    using Target = render::FrameRateTarget;
++    std::vector<Target> targets;
++    std::vector<std::string> labels;
++    size_t selected = 0;
++
++    FrameRateChoices(const std::vector<float>& modes, Target current) {
++        using enum render::FrameRateTarget;
++        for (Target target : {Fps30, Fps60, Fps90, Fps120, Unlimited}) {
++            const float hz = render::high_refresh_hz(target);
++            const bool supported = !hz || std::any_of(modes.begin(), modes.end(), [hz](float r) { return std::abs(r - hz) < 0.5f; });
++            // A saved cap can outlive its monitor. Keep it visible until the player changes it.
++            if (!supported && current != target) continue;
++            if (current == target) selected = targets.size();
++            targets.push_back(target);
++            labels.push_back(target == Unlimited ? "Unlimited" : std::string(render::frame_rate_word(target)) + (supported ? " fps" : " fps (saved)"));
++        }
++    }
++};
++
++// Settings rebuilds rows every frame. Only enumerate modes when opening the
++// screen or moving it to a different display or resolution.
++class FrameRateMenu {
++public:
++    FrameRateChoices choices(SDL_Window* window, render::FrameRateTarget current) {
++        const SDL_DisplayID display = window ? SDL_GetDisplayForWindow(window) : 0;
++        const SDL_DisplayMode* mode = display ? SDL_GetCurrentDisplayMode(display) : nullptr;
++        if (mode && (display != display_ || mode->w != w_ || mode->h != h_ || mode->refresh_rate != hz_)) {
++            display_ = display;
++            w_ = mode->w;
++            h_ = mode->h;
++            hz_ = mode->refresh_rate;
++            modes_ = platform::display_refresh_rates();
++            modes_.push_back(hz_);
++#if !defined(SDL_PLATFORM_ANDROID)
++            int count = 0;
++            SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(display, &count);
++            for (int i = 0; i < count; ++i)
++                if (modes[i]->w == w_ && modes[i]->h == h_) modes_.push_back(modes[i]->refresh_rate);
++            SDL_free(modes);
++#endif
++        }
++        return {modes_, current};
++    }
++
++private:
++    SDL_DisplayID display_ = 0;
++    int w_ = 0, h_ = 0;
++    float hz_ = 0;
++    std::vector<float> modes_;
++};
++
++} // namespace gt3r
+diff --git a/src/render/frame_rate.h b/src/render/frame_rate.h
+index 23dabc6..334c575 100644
+--- a/src/render/frame_rate.h
++++ b/src/render/frame_rate.h
+@@ -8,18 +8,31 @@
+ 
+ namespace gt3r::render {
+ 
+-// In Display's choice order. The simulation always runs at its own fixed rate.
+-enum class FrameRateTarget { Fps30, Fps60, Unlimited };
++// The simulation always runs at its own fixed rate.
++enum class FrameRateTarget { Fps30, Fps60, Unlimited, Fps90, Fps120 };
+ 
+ inline const char* frame_rate_word(FrameRateTarget target) {
+-    return target == FrameRateTarget::Fps30 ? "30" : target == FrameRateTarget::Fps60 ? "60" : "unlimited";
++    using enum FrameRateTarget;
++    switch (target) {
++    case Fps30: return "30";
++    case Fps60: return "60";
++    case Fps90: return "90";
++    case Fps120: return "120";
++    case Unlimited: return "unlimited";
++    }
++    return "unlimited";
++}
++
++// Only the high targets need an explicit request on phones that default games to 60 Hz.
++inline float high_refresh_hz(FrameRateTarget target) {
++    return target == FrameRateTarget::Fps90 ? 90 : target == FrameRateTarget::Fps120 ? 120 : 0;
+ }
+ 
+ // Match fractional refresh rates (59.94, 119.88). On a 90 or 144 Hz display a 60 fps
+ // target still limits the loop to 60, including with VSync off. Film replays have their
+ // own cap and need equal slots, so they take the nearest whole number of refreshes.
+ inline double frame_limit_hz(FrameRateTarget target, double refresh_hz, double replay_cap = 0) {
+-    double rate = target == FrameRateTarget::Fps30 ? 30 : target == FrameRateTarget::Fps60 ? 60 : 0;
++    double rate = target == FrameRateTarget::Fps30 ? 30 : target == FrameRateTarget::Fps60 ? 60 : high_refresh_hz(target);
+     const auto aligned = [refresh_hz](double fps) {
+         return refresh_hz > 0 ? refresh_hz / std::max(1.0, std::round(refresh_hz / fps)) : fps;
+     };
+diff --git a/src/render/thermal_targets.h b/src/render/thermal_targets.h
+new file mode 100644
+index 0000000..5bd62b1
+--- /dev/null
++++ b/src/render/thermal_targets.h
+@@ -0,0 +1,69 @@
++#pragma once
++
++#include "render/frame_rate.h"
++#include "render/thermal_governor.h"
++
++#include <algorithm>
++#include <cmath>
++#include <vector>
++
++namespace gt3r::render {
++
++// Android can start games at 60 Hz even on faster displays. Use the same request
++// with thermal control off, at startup, and after cooling back to the top step.
++inline float preferred_refresh_hz(const std::vector<float>& rates, FrameRateTarget target) {
++    if (target == FrameRateTarget::Unlimited)
++        return rates.empty() ? 0 : *std::max_element(rates.begin(), rates.end());
++    const float wanted = std::max(60.0f, high_refresh_hz(target));
++    for (float hz : rates)
++        if (std::abs(hz - wanted) < 0.5f) return hz;
++    return 0;
++}
++
++// A slow scene on a cool device is not evidence of heat. Use frame times only
++// to refine a thermal step while Android is reporting pressure.
++inline bool judge_thermal_frames(const ThermalGovernor& governor) {
++    using enum ThermalGovernor::Heat;
++    return governor.heat() == Warm || governor.heat() == Hot;
++}
++
++// Start at the selected rate or, for Unlimited, the fastest advertised mode.
++inline std::vector<ThermalStep> thermal_steps(std::vector<float> rates, float top_hz, FrameRateTarget target) {
++    if (const float high = high_refresh_hz(target); high > 0) top_hz = high;
++    else if (target != FrameRateTarget::Unlimited) return {{float(frame_limit_hz(target, top_hz)), top_hz}};
++
++    if (!(top_hz > 1)) top_hz = 60;
++    std::erase_if(rates, [top_hz](float hz) { return hz > top_hz + 0.5f; });
++    rates.push_back(top_hz); // Android can omit the active mode.
++    auto steps = thermal_ladder(rates, top_hz);
++    // A 90 Hz mode contributes a 45 fps step, which would become 30 on a 60 Hz display.
++    // End at 60 even when no mode is an exact multiple of it.
++    std::erase_if(steps, [](const ThermalStep& s) { return s.fps <= 60.5f; });
++    const float floor = float(frame_limit_hz(FrameRateTarget::Fps60, top_hz));
++    steps.push_back({floor, display_for_rate(rates, floor)});
++    return steps;
++}
++
++struct ThermalPacing {
++    float preferred_hz; // 0 leaves the refresh rate to Android
++    float limit;        // 0 leaves pacing to the player's target and VSync
++};
++
++inline ThermalPacing thermal_pacing(const ThermalGovernor& governor, float top_hz, float hz, bool vsync) {
++    // With VSync off, cap at what the panel can show, even before any heat.
++    // Use the advertised maximum, never a transient 60 Hz startup mode.
++    if (governor.step() == 0) {
++        const bool paced = vsync && hz > 1 && std::abs(top_hz - hz) < 0.5f;
++        return {top_hz, paced ? 0 : top_hz};
++    }
++    const auto& step = governor.current();
++    const bool lower = step.display_hz < top_hz - 0.5f && step.display_hz <= hz + 0.5f;
++    // A delayed or refused mode change can round even a 60 fps step down to 45 on 90 Hz.
++    const float floor = float(frame_limit_hz(FrameRateTarget::Fps60, hz));
++    const float fps = std::max(floor, thermal_paced_rate(step.fps, hz));
++    // A display preference does not limit how fast the game can draw with Lowest input delay.
++    const bool paced = vsync && hz > 1 && std::abs(fps - hz) < 0.5f;
++    return {lower ? step.display_hz : 0, paced ? 0 : fps};
++}
++
++} // namespace gt3r::render
+diff --git a/src/render/video_settings.cpp b/src/render/video_settings.cpp
+index 588b45d..1157eea 100644
+--- a/src/render/video_settings.cpp
++++ b/src/render/video_settings.cpp
+@@ -43,6 +43,8 @@ FrameRateTarget frame_rate_target_setting(const IniDocument& config, bool mobile
+     if (const auto value = config.get("video", "frame_rate_target")) {
+         if (*value == "30") return FrameRateTarget::Fps30;
+         if (*value == "60") return FrameRateTarget::Fps60;
++        if (*value == "90") return FrameRateTarget::Fps90;
++        if (*value == "120") return FrameRateTarget::Fps120;
+         if (to_lower(*value) == "unlimited") return FrameRateTarget::Unlimited;
+     } else if (const auto legacy = config.get("video", "limit_60fps")) {
+         const auto flag = to_lower(trim(*legacy));
