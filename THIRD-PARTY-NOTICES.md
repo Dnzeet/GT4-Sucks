@@ -6,6 +6,7 @@ Revisited's engine and includes the components below; their notices follow.
 | Component | Version | License | Used for |
 |---|---|---|---|
 | [GT3 Revisited](https://github.com/matt-pulsipher/GT3-revisited) (the engine) | the `engine/gt3r` submodule | MIT | the engine GT4 R-Spec runs on |
+| [GT3 Race Edition](https://github.com/VeganPizza40/GT3-Race-Edition) by VeganPizza40 (built on GT3 Revisited) | December 2026 | MIT | the time of day: its clock, its colors and the headlight beams (`src/gt4r/race/time_of_day.*`, `patches/engine/zzzzzzz-day-night.patch`); the smarter drivers: their racing line, driving and practice (`src/gt4r/sim/ai/pace_ai.*`, `pace_practice.*`) |
 | [SDL 3](https://libsdl.org) | 3.4.12 (the VR builds: its development branch at the engine's pinned commit) | zlib | windows, input, controllers, sound, the GPU, the VR headset's session; built in (Windows: `SDL3.dll`) |
 | [zlib](https://zlib.net) | 1.3.1 (or the system's) | zlib | the disc's compressed files |
 | [libchdr](https://github.com/rtissera/libchdr) | 0.3.0 | BSD-3-Clause | reading `.chd` disc images |
@@ -26,7 +27,7 @@ SDL, zlib, libchdr with its dependencies, Speex and the OpenXR loader are fetche
 are not part of this repository; the texts below are those of the pinned versions. The fonts'
 licenses and ANGLE's ship beside the program as the files named above.
 
-## GT3 Revisited
+## GT3 Revisited, GT3 Race Edition
 
 ```text
 MIT License

@@ -4,6 +4,8 @@ GT4 R-Spec reads every file through a layered file system: **the enabled mods, h
 disc**. A mod can replace a file of the disc or add new ones without touching the disc image. On top of plain file
 replacement, the game reads text files for new cars, makers, wheels, courses and events.
 
+**New to this?** Start with [complete example mods for tracks and cars](MOD_GUIDE.md), ready to copy.
+
 This guide covers everything a mod can do in this game. Many file formats are shared with GT3 Revisited (the shared
 engine, `engine/gt3r`). Where a format is the same, this guide says so and links the shared engine's guide,
 [engine/gt3r/docs/MODDING.md](../engine/gt3r/docs/MODDING.md), for the long details. Everything listed here as new or

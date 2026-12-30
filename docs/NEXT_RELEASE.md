@@ -10,6 +10,11 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
 
 <!-- POST: start -->
 
+### Quick race
+- **Time of day**: race at dawn, morning, midday, evening, sunset, dusk, twilight or night, and let the clock run while you race with *Time speed*. Lamps and headlight beams come on after sunset. Courses made for evening or night keep their own light
+- **Smarter drivers**: opponents that practice the course and then race on their own line, at four levels (Easy, Normal, Hard, Professional). The first race with new cars or on a new course can take a few minutes to start. Tarmac courses only
+- Both are off until you choose them, and both are based on [VeganPizza40](https://github.com/VeganPizza40)'s work in [GT3 Race Edition](https://github.com/VeganPizza40/GT3-Race-Edition). Thank you!
+
 ### Online
 - **The car picker only shows cars the lobby allows**: the host's power limit, tires, favorites and garage rules, and the PSP cars and LM Restoration patches. It follows along while it is open when the host changes a rule or a player comes or goes. The CPU cars' picker lists the cars everyone in the lobby has
 - **New car rules for the host**: minimum and maximum weight, drivetrain (RWD, FWD, AWD, 2WD, or by engine place: FR, FF, MR, RR) and the most front and rear downforce, under Race Rules > Car rules. Garage cars count with their parts and settings. Players on an older version do not see these rules, but the host's game still keeps a car that breaks them from starting
@@ -48,6 +53,9 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
 
 ### Little or not tested
 
+- **Time of day:** ray tracing, wet roads, split screen, VR and mod cars at night, and night on a real Windows or Android device
+- **Smarter drivers:** the wait before the race on a phone, and loading a saved replay. A race with them cannot be suspended. They touch walls a little more often than the game's own drivers
+- **Both together:** built and unit tested, not raced here
 - **Windows, Android, macOS and iOS:** the new menus, lobby, spectating and online replays were only tried on Linux
 - **Online:** real internet races with the new version, more than two players in replays and spectating, and a full race with a mod car's own sounds
 - **Touch and controllers:** the new keyboard, menus and lobby with a finger or a real pad

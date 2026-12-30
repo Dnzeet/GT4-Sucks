@@ -329,7 +329,9 @@ Setup setup_from_env() {
             for (std::string_view n : gt3r::split(v, ':'))
                 if (i < p.size()) p[i++] = std::clamp(std::atoi(std::string(n).c_str()), -5, 5);
             picture_settings(false).v = picture_settings(true).v = p;
-        } else if (k == "language") s.options["language"] = v; // (the race display's pack and words, as the game's options give them)
+        } else if (k == "time") s.options[race::TimeOfDay::kHourOption] = !v.empty() && std::isdigit(static_cast<unsigned char>(v[0])) ? float(std::atof(v.c_str())) : race::TimeOfDay::time_hour(race::TimeOfDay::time_index(v)); // (an hour, or a time's name)
+        else if (k == "time_speed") s.options[race::TimeOfDay::kSpeedOption] = float(std::atof(v.c_str()));
+        else if (k == "language") s.options["language"] = v; // (the race display's pack and words, as the game's options give them)
         else if (k == "bspec") s.bspec = v != "0";
         else if (k == "pit") s.pit = v != "0";
         else if (k == "mt") s.player.automatic = v == "0";

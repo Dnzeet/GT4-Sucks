@@ -16,6 +16,7 @@
 #include "gt4r/formats/course/ai_line.h"
 #include "gt4r/race/simulation.h"
 #include "gt4r/sim/ai/course_lines.h"
+#include "gt4r/sim/ai/pace_ai.h"
 #include "gt4r/sim/ai/tables.h"
 #include "gt4r/sim/session.h"
 #include "gt4r/sim/step_rate.h"
@@ -326,6 +327,17 @@ public:
     // 80 none).
     void set_limits(u8 player_kmh, u8 computer_kmh) { limit_player_ = player_kmh, limit_computer_ = computer_kmh; }
 
+    // The smarter drivers (ours: pace_ai.h) for the computer's cars that have a plan in `plan`, while they race; the game's own
+    // driver keeps the start, the pits, the recovery and the race's end. None (the default): the game's drivers alone.
+    void set_smart(std::shared_ptr<const PaceShared> plan);
+    bool smart() const { return smart_ != nullptr; }
+    bool smart_driving(size_t car) const { return car < smart_cars_.size() && smart_cars_[car].driving; }
+    PaceCar& smart_car(size_t car) { return smart_cars_[car]; } // (practice reads and clears what the lap saw)
+    // What a car can do by its tires, brakes and downforce, before practice corrects it.
+    PaceModel smart_guess(size_t car) const;
+    // The racing line for this course (empty: none can be made).
+    PacePath smart_path() const;
+
     const CourseLines& lines() const { return lines_; }
     const Tables& tables() const { return tables_; }
     size_t size() const { return drivers_.size(); }
@@ -432,6 +444,7 @@ private:
     gt3r::ee::F ai_grip(const Driver& d, int surface) const;
     void speed_control(Driver& d, gt3r::ee::F target, gt3r::ee::F gain);
     void steer_to(Driver& d, gt3r::ee::F target);
+    bool smart_drive(Driver& d); // (the smarter drivers' outputs in place of the decision's; false: the decision stands)
     void bspec_experience(Driver& d, int table, gt3r::ee::F v);
     void pd_steer(Driver& d, gt3r::ee::F dir, gt3r::ee::F rd, gt3r::ee::F r, gt3r::ee::F amax, gt3r::ee::F ky);
     void set_kind(Driver& d, int kind);
@@ -491,6 +504,8 @@ private:
     Band band_;
     u8 limit_player_ = 0, limit_computer_ = 0;
     std::array<u32, 24> soft_{}; // a material's soft flag (the program's table)
+    std::shared_ptr<const PaceShared> smart_; // the smarter drivers' plans (null: off), and each car's state
+    std::vector<PaceCar> smart_cars_;
 
     friend struct gt4r::sim::suspend::FieldAccess;
 };

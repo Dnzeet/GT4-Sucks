@@ -1035,8 +1035,8 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
             mv.parts.push_back(std::move(part));
         }
     }
-    const auto body_levels = [&](int brake, float morph_weight, int turned = -2, const std::map<u16, float>& weights = {}) {
-        mdls::Scene base = body_scene(brake != 0, opt.lamp_level, spoiler);
+    const auto body_levels = [&](int brake, float morph_weight, int turned = -2, const std::map<u16, float>& weights = {}, bool night = false) {
+        mdls::Scene base = body_scene(brake != 0, night ? 1 : opt.lamp_level, spoiler);
         base.morph_weight = morph_weight;
         base.morph_weights = weights;
         base.registers = still_registers[size_t(brake)];
@@ -1375,6 +1375,12 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
             to_gpu(band.gpu, std::move(bm), true);
         }
         to_gpu(body_[size_t(brake)], std::move(m));
+        // (The bodies whose script moves parts of them keep the one body: theirs is split into bands and parts above.)
+        if (opt.night_body && !opt.lamp_level && !own_body_ && !moving_) {
+            scene::Model lit = body_levels(brake, -1, turned, {}, true);
+            if (mod && mod->fit) gt3r::fit_body(lit, *mod->fit);
+            if (!lit.meshes.empty()) to_gpu(night_body_[size_t(brake)], std::move(lit));
+        }
     }
     if (moving_) {
         // The parts at rest: the still registers' turns (the steering wheel straight, the lever as made).
@@ -1843,7 +1849,7 @@ void CarVisual::to_gpu(std::unique_ptr<render::GpuModel>& slot, scene::Model m, 
 
 void CarVisual::streak_lamps(float brake_ramp, bool braking, std::vector<StreakLamp>& out) const {
     out.clear();
-    if (lamp_level_ == 0) return;
+    if (lamp_level() == 0) return;
     auto add = [&](const gt3r::race::CarLampRecord& r, const std::array<float, 3>& rgb, float strength) {
         StreakLamp l;
         l.pos = r.pos, l.into = r.view_axis, l.size = r.a, l.rgb = rgb, l.strength = strength;
@@ -1939,7 +1945,7 @@ void CarVisual::step_motion(Motion& m, float seconds, const MotionInput& in) con
     // scripts.
     m.time_ms += u32(std::max(0.0f, seconds * 1000.0f));
     m.state.set_host(mv.time_cell, m.time_ms);
-    m.state.set_host(mv.timezone_cell, u32(lamp_level_));
+    m.state.set_host(mv.timezone_cell, u32(lamp_level()));
     m.state.set_host_f(mv.rpm_cell, in.engine_rpm);
     m.state.set_host_f(mv.brake_cell, in.brake);
     m.state.set_host_f(mv.taillamp_cell, in.brake_lamps ? 1.0f : 0.0f);
@@ -2179,7 +2185,7 @@ size_t CarVisual::triangles(const CarState& s, int lod, int copies, float step) 
     const int part_lod = own_body_ ? std::min(lod, part_levels_ - 1) : lod; // (as add_items)
     const size_t b = s.brake_lamps && !own_body_ ? 1 : 0;
     add(wing_.get(), std::min(lod, wing_lods_ - 1));
-    add(body_[b && body_[1] ? 1 : 0].get(), lod);
+    add(shown_body(b != 0), lod);
     if (moving_) {
         add(moving_->band[b].gpu.get(), lod);
         for (const auto& part : moving_->parts) add(part.gpu[b].get(), lod);
@@ -2297,7 +2303,7 @@ CarVisual::BodyItems CarVisual::add_items(std::vector<render::DrawItem>& items, 
     if (!still_.empty() && driver_shows(s, eye, view))
         for (const std::unique_ptr<DriverFigure>& d : still_) d->add_items(items, body);
     const size_t body_first = items.size();
-    if (const render::GpuModel* m = body_[s.brake_lamps && body_[1] ? 1 : 0].get()) {
+    if (const render::GpuModel* m = shown_body(s.brake_lamps)) {
         render::DrawItem it{m, body, lod};
         it.far_whole = true;
         // Every pass in model order, as the car's program draws (a part drawn after a decal covers it), and the opaque ones'
