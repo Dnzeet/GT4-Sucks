@@ -3,12 +3,15 @@
 #include "gt4r/disc/disc.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/course/runway_gtrw.h"
+#include "gt4r/sim/ai/pace_practice.h"
 #include "gt4r/sim/ai/pit_stops.h"
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/rules_start.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
+#include <limits>
 #include <stdexcept>
 
 namespace gt4r::sim::ai {
@@ -39,7 +42,7 @@ namespace {
 
 FieldRun run_field_with(Disc& disc, db::SpecDb& db, const Field::Reader* read, const std::string& course, const std::vector<FieldCar>& field_cars,
                         int laps, const Pace& pace, double limit, const std::function<void(const Session&, const Field&)>& on_step,
-                        const std::function<void(Session&, Field&)>& control) {
+                        const std::function<void(Session&, Field&)>& control, const SmartRun& smart = {}) {
     const Program program = Program::load(disc);
     std::optional<Bytes> read_data;
     if (read) read_data = (*read)("crs/" + course);
@@ -59,7 +62,8 @@ FieldRun run_field_with(Disc& disc, db::SpecDb& db, const Field::Reader* read, c
             entries[i].start_distance = float(rules::rolling_start_distance(-400, 20, int(entries.size()), entries[i].grid_place >= 0 ? entries[i].grid_place : int(i)));
     Session::Options options;
     options.hold_steps = 0; // (the run's own, the drivers deciding through it)
-    auto session = std::make_unique<Session>(db, program, std::make_shared<const course::Runway>(std::move(*road)), entries, course_row(db, course), &options);
+    const auto runway = std::make_shared<const course::Runway>(std::move(*road));
+    auto session = std::make_unique<Session>(db, program, runway, entries, course_row(db, course), &options);
     std::vector<size_t> computer(cars.size());
     for (size_t i = 0; i < computer.size(); ++i) computer[i] = i;
     bool rolling = false;
@@ -74,6 +78,24 @@ FieldRun run_field_with(Disc& disc, db::SpecDb& db, const Field::Reader* read, c
     out.lap_length = session->ground().road().length;
     out.notes = session->notes();
     out.cars.resize(cars.size());
+    if (smart.level >= 0) {
+        const std::optional<course::AiData> ai = read ? Field::read(*read, course) : Field::read(disc, course);
+        SmartSetup s;
+        s.race = session.get(), s.field = field.get(), s.data = ai ? &*ai : nullptr, s.program = &program, s.level = smart.level, s.threads = smart.threads;
+        for (size_t i = 0; i < cars.size(); ++i)
+            if (i >= smart.cars.size() || smart.cars[i]) s.cars.push_back(i);
+        s.alone = [&](size_t car) {
+            Entry e = entries[car];
+            e.grid_place = 0, e.fuel = false, e.start_speed = 0, e.start_distance = std::numeric_limits<float>::quiet_NaN();
+            return std::make_unique<Session>(db, program, runway, std::span<const Entry>(&e, 1), course_row(db, course));
+        };
+        const auto from = std::chrono::steady_clock::now();
+        if (std::shared_ptr<const PaceShared> plans = smart_plans(s)) {
+            for (const auto& p : plans->cars) out.smart_cars += p != nullptr;
+            field->set_smart(std::move(plans));
+        }
+        out.practice_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count();
+    }
     for (size_t i = 0; i < cars.size(); ++i) out.cars[i].car = cars[i];
     std::vector<race::CarInput> in(cars.size());
     if (rolling)
@@ -141,9 +163,10 @@ std::vector<FieldCar> stock_field(db::SpecDb& db, const Program& program, const 
 } // namespace
 
 FieldRun run_field(Disc& disc, const std::string& course, const std::vector<FieldCar>& field_cars, int laps, const Pace& pace, double limit,
-                   const std::function<void(const Session&, const Field&)>& on_step, const std::function<void(Session&, Field&)>& control) {
+                   const std::function<void(const Session&, const Field&)>& on_step, const std::function<void(Session&, Field&)>& control,
+                   const SmartRun& smart) {
     db::SpecDb db = open_specdb(disc);
-    return run_field_with(disc, db, nullptr, course, field_cars, laps, pace, limit, on_step, control);
+    return run_field_with(disc, db, nullptr, course, field_cars, laps, pace, limit, on_step, control, smart);
 }
 
 FieldRun run_field(Disc& disc, const Field::Reader& read, const std::string& course, const std::vector<std::string>& labels, int laps,

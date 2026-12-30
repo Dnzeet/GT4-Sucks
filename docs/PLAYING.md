@@ -80,6 +80,17 @@ language, and the options' Language changes it.
    single race (its start, tires and pages). Gran Turismo 4 sets no skill per driver (Arcade's difficulty only chooses which
    cars race), and no race of the game has a catch-up: the opponents drive as Arcade's do. *Save as...* keeps a race under a
    name (the same name replaces it); saved races follow *Custom race* in the list ({Square} deletes one).
+   *Time of day* draws a race at another hour (Dawn, Morning, Midday, Evening, Sunset, Dusk, Twilight or Night), and *Time
+   speed* lets the clock run while you race, from ten minutes of the day to eight hours in each minute of the race. The
+   cars' lamps and headlights come on after sunset. It is there in a custom race, Arcade's single race and the events of
+   Gran Turismo mode, and in their replays. The courses made for the evening or the night (Special Stage Route 5, Hong Kong,
+   Seattle, Motegi and others) keep their own light, and so do the license tests, the missions and online races. The shadows
+   on the ground are part of the course and do not turn with the sun; they darken with it.
+   *Smarter drivers* gives your opponents another driver than the game's: Easy, Normal, Hard or Professional (Off is the game's
+   own). They learn the course before the race, so the first start with new cars or on a new course takes a while, up to a few
+   minutes with many different cars; the next race with the same ones starts at once. It is there in a custom race, Arcade's
+   single race and Gran Turismo mode's events, not on dirt and snow or in license tests, missions and online races. A race
+   with it cannot be suspended.
 
 ## Controls
 

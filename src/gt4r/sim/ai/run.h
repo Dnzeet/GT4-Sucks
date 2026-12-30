@@ -26,6 +26,15 @@ struct FieldRun {
     double seconds = 0;           // simulated
     std::vector<CarRun> cars;     // in grid order
     std::vector<std::string> notes;
+    double practice_seconds = 0;  // what the smarter drivers' practice took (real time)
+    int smart_cars = 0;           // the cars with a plan of theirs
+};
+
+// The smarter drivers in a run (pace_practice.h): the level (-1 off) and the cars that have them (empty: all).
+struct SmartRun {
+    int level = -1;
+    std::vector<bool> cars;
+    unsigned threads = 0;
 };
 
 // A car of a run: its name for the report and its entry (equipment, rolling start).
@@ -42,7 +51,7 @@ FieldRun run_field(Disc& disc, const std::string& course, const std::vector<std:
 // `control`, when given, is called before each step's drivers (for checks that command them: B-spec, the pits, the end).
 FieldRun run_field(Disc& disc, const std::string& course, const std::vector<FieldCar>& cars, int laps, const Pace& pace = {},
                    double limit = 0, const std::function<void(const Session&, const Field&)>& on_step = {},
-                   const std::function<void(Session&, Field&)>& control = {});
+                   const std::function<void(Session&, Field&)>& control = {}, const SmartRun& smart = {});
 
 // The same with the course, its drivers' file and the car database read through `read` (the game's files as a Vfs serves
 // them: a mod course and its recipe as a race reads them).

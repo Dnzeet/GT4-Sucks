@@ -20,6 +20,7 @@
 #include "gt4r/race/replay_effects.h"
 #include "gt4r/race/replay_script.h"
 #include "gt4r/race/simulation.h"
+#include "gt4r/race/time_of_day.h"
 #include "gt4r/net/car_service.h"
 #include "gt4r/sim/ai/drivers.h"
 #include "gt4r/sim/ai/pit_stops.h"
@@ -130,6 +131,9 @@ public:
     // Throws FormatError (no such course, a car without a race model).
     RaceWorld(App& app, const WorldSetup& setup);
     ~RaceWorld();
+
+    // Whether the smarter drivers (sim/ai/pace_ai.h) drive the computer's cars.
+    bool smart_drivers() const;
 
     // The cars back on their start places, at rest; the course's animations from their start. A record playing back ends.
     void restart();
@@ -679,6 +683,9 @@ public:
     // The cars move by the game's simulation (false: the stand-in).
     bool simulated() const { return session_ != nullptr; }
     bool night() const { return night_; }
+    // The time of day the race is drawn at (race/time_of_day.h; not active: the course's own), and its look now.
+    const race::TimeOfDay& time_of_day() const { return tod_; }
+    race::TodLook day_look() const { return tod_.look(weather_seconds()); }
     const WorldSetup& setup() const { return setup_; }
     // The game's simulation (null: the stand-in runs), and its entries as the race was set up with them.
     const sim::Session* session() const { return session_.get(); }
@@ -749,6 +756,7 @@ private:
     void gloss_reflection(std::vector<gt3r::render::DrawItem>& items, size_t sky_end, const std::vector<std::array<float, 3>>& car_mirrors,
                           const gt3r::render::Vec3& eye) const;
     void build_simulation();
+    void smart_field(const sim::Program& program, const std::vector<sim::Entry>& entries);
     void arm_bspec(const sim::Program& program);
     // Every car at its nearest level in every view, the mirror and a wet road's reflection too: the free photo mode's, and
     // [video] car_detail = full's.
@@ -852,6 +860,9 @@ private:
     void put_back(const Saved& s);
     void restart_world(); // (restart() without ending a playback)
     bool night_ = false, noted_ = false;
+    race::TimeOfDay tod_;
+    // The headlight beams of the cars nearest the eye, for View3D (none by day).
+    std::vector<gt3r::render::DrawOptions::Beam> head_beams(std::span<const race::CarState> cars, const gt3r::render::Vec3& eye, float strength) const;
     gt3r::render::DrawOptions::PostGrade grade_;
     std::optional<race::GlowFilter> glow_; // the course's glow filter (race/glow_filter.h)
     bool snapshot_ = false, keep_last_ = false;

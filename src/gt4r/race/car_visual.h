@@ -127,6 +127,7 @@ public:
     struct Options {
         u32 paint = 0;      // Pat0 paint
         int lamp_level = 0; // 0 lights off, 1 on (a night course)
+        bool night_body = false; // with lamp_level 0: the body with its lights on too (light_lamps: a race into the night)
         ByteSpan wing;      // a fitted wing's model set (wing/lod/<label>); empty: none
         // A fitted wheel's model set (wheel/lod/<label>, wheel/menu/<label>: a WHEEL row's label), drawn in place of the
         // car file's own wheel set (the same four models and texture sets). Empty: the car's own.
@@ -390,7 +391,9 @@ public:
     void animate(float seconds);
     void restart_animation();
     // The lamp level it was built with (0 off, 1 on: the course's night, or a car the race lights; RaceBase::vf38).
-    int lamp_level() const { return lamp_level_; }
+    int lamp_level() const { return lamp_level_ || lamps_lit_ ? 1 : 0; }
+    // Its lights on or off from here (Options::night_body; a car built with them on keeps them).
+    void light_lamps(bool on) { lamps_lit_ = on; }
     // The body's opaque triangles at its nearest level, in the model's frame (body_matrix): what hides the lamps' glows
     // behind this car.
     const gt3r::race::Occluder& occluder() const { return occluder_; }
@@ -517,6 +520,12 @@ private:
     std::vector<render::Mat4> part_matrices(const mdls::ScriptState& st, const MotionInput& in) const;
     std::unique_ptr<Moving> moving_;
     int lamp_level_ = 0;
+    bool lamps_lit_ = false;
+    std::array<std::unique_ptr<render::GpuModel>, 2> night_body_; // body_ with the lights on (Options::night_body)
+    const render::GpuModel* shown_body(bool brake) const {
+        const auto& b = lamps_lit_ && night_body_[0] ? night_body_ : body_;
+        return b[brake && b[1] ? 1 : 0].get();
+    }
     std::vector<std::pair<int, float>> lamp_flash_; // per lit-list lamp: its flashing pattern (0 none) and phase
     std::array<float, 2> flash_time_{};             // the two patterns' times
     // A Gran Turismo 3 car file's brake parts drawn by its program's rule (car_visual_prologue.cpp): on a wheel's two

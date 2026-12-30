@@ -375,7 +375,7 @@ Field& Field::operator=(const Field&) = default;
 
 size_t Field::heap_bytes() const {
     auto v = [](const auto& list) { return list.capacity() * sizeof(list[0]); };
-    size_t n = v(drivers_) + v(ranks_) + v(marks_) + v(near_);
+    size_t n = v(drivers_) + v(ranks_) + v(marks_) + v(near_) + v(smart_cars_);
     for (const ValuePtr<Driver>& d : drivers_)
         if (d) n += sizeof(Driver);
     return n;
@@ -1653,9 +1653,11 @@ void Field::decide(Driver& d) {
                 else if (k::deg60 < aeps) d.state = 1;
             }
         } else {
-            if (theta <= aeps) d.state = 2;
+            // (a car on the smarter drivers' line: turned round only when it is to that line, which can lie far from this one's)
+            const bool own = smart_ && d.car < smart_cars_.size() && smart_cars_[d.car].driving && smart_cars_[d.car].turned < k::deg60;
+            if (theta <= aeps && !own) d.state = 2;
             else if (hit_front && v < k::kmh1 && -k::kmh1 < v) d.state = 1;
-            else if (hit_rear && k::deg45 < aeps) d.state = 2;
+            else if (hit_rear && k::deg45 < aeps && !own) d.state = 2;
         }
         if (d.state != before) d.state_hold = step_rate_.steps(180, 150);
     }
@@ -2031,6 +2033,150 @@ void Field::suggest(Driver& d) {
     }
 }
 
+// ---- the smarter drivers (pace_ai.h) ----------------------------------------------------------------------------
+
+// The road's materials as the smarter drivers take them: tarmac and its paved kinds, and the kerbs (1, 10 .. 12: the ones the
+// wet turns into the same surface 21, surface_index). Everything else is off the road.
+static bool smart_kerb(int m) { return m == 1 || (m >= 10 && m <= 12); }
+static bool smart_road(int m) { return m == 0 || (m >= 7 && m <= 9) || smart_kerb(m); }
+
+void Field::set_smart(std::shared_ptr<const PaceShared> plan) {
+    smart_ = std::move(plan);
+    smart_cars_.assign(smart_ ? drivers_.size() : 0, {});
+}
+
+PacePath Field::smart_path() const {
+    const int line = lines_.resolve(CourseLines::kMain);
+    if (prologue_ || line < 0 || line == CourseLines::kPitLane || line == CourseLines::kPitStop) return {};
+    const std::vector<LinePoint>& pts = lines_.line(line);
+    const int metres = int(lines_.lap());
+    if (pts.size() < 3 || metres < 64) return {};
+    std::vector<F> xs, ys;
+    F h0, x, y, h;
+    bool have = false;
+    size_t hint = 0;
+    for (int i = 0; i < metres; ++i) { // a point every metre of the course's distance, those that do not move on left out
+        while (hint < pts.size() && pts[hint].dist <= float(i)) ++hint;
+        if (place(line, int(hint), int_f(i), x, y, h)) {
+            if (!have) h0 = h;
+            have = true;
+        }
+        if (!have) continue;
+        if (!xs.empty()) {
+            const F dx = x - xs.back(), dy = y - ys.back();
+            if (dx * dx + dy * dy < F(0.04f)) continue;
+        }
+        xs.push_back(x), ys.push_back(y);
+    }
+    const RoadGround& ground = session_->ground();
+    PaceRoad road;
+    road.ground = [&ground](F px, F py, F ph, PaceRoad::Ground& out) {
+        const F from[3] = {px, ph + F(2.5f), -py};
+        GroundHit hit;
+        if (!ground.query(from, hit)) return false;
+        out.height = F(hit.point.y);
+        out.kerb = smart_kerb(hit.material), out.road = smart_road(hit.material) && !(hit.flags & 1);
+        return true;
+    };
+    const course::Runway& r = ground.road();
+    for (const auto& [a, b] : r.wall_segments()) {
+        const Vec3 &p = r.wall_vertices[a].pos, &q = r.wall_vertices[b].pos;
+        road.walls.push_back({F(p.x), -F(p.z), F(q.x), -F(q.z), (F(p.y) + F(q.y)) * kHalf});
+    }
+    return pace_path(std::move(xs), std::move(ys), h0, F(lines_.lap()), road);
+}
+
+PaceModel Field::smart_guess(size_t car) const {
+    const Driver& d = *drivers_[car];
+    const ex::Car& c = session_->record(car);
+    // (as corner_speed and braking take them, on tarmac)
+    const TireView rf = tire_view(*session_, tables_.known, car, d.lay, d.lay_raw[0xC], 0), rr = tire_view(*session_, tables_.known, car, d.lay, d.lay_raw[0xD], 0);
+    const F g = ai_grip(d, 0), w = d.p.front_weight;
+    PaceModel m;
+    m.lat = (((w * rf.mu) * rf.grip) + (((kOne - w) * rr.mu) * rr.grip)) * g;
+    m.lat_k = d.p.downforce;
+    const u8 axle = d.lay_raw[0x10] & 1;
+    const F width = tables_.known ? session_->extra(car).tires.width[axle] : c.p.width[axle];
+    F mu = rf.mu * g;
+    if (rf.load_curve->n > 0 && width != F()) mu = mu * ex::lookup_bisect(*rf.load_curve, (c.p.weight * kHalf) / width);
+    mu = (mu * rf.brake_peak) * c.p.cam_offset[axle];
+    const F hq = mu * F::raw(0x411CCCCC); // 9.8
+    F coef = kOne / (hq + hq);
+    if (coef < c.p.brake_coef) coef = c.p.brake_coef;
+    m.brake = kOne / (coef + coef);
+    return m;
+}
+
+bool Field::smart_drive(Driver& d) {
+    if (!smart_ || prologue_ || d.control != 2 || d.car >= smart_->cars.size() || !smart_->cars[d.car]) return false;
+    PaceCar& st = smart_cars_[d.car];
+    const ex::Car& c = session_->record(d.car);
+    if (c.race_hold != 0) return false;
+    if (d.kind != 0 || d.state != 0 || d.line == CourseLines::kPitLane || d.line == CourseLines::kPitStop || c.hold != 0 || session_->finished(d.car)) {
+        pace_leave(st, d.kind == 4);
+        return false;
+    }
+    PaceSelf self;
+    self.car = d.car, self.dt = c.dt, self.yaw_rate = c.yaw_rate;
+    self.hx = -gt3r::ee::sin(c.heading), self.hy = gt3r::ee::cos(c.heading);
+    self.first_gear = c.gear < 2;
+    self.wall = session_->state(d.car).wall_hit > 0;
+    int front = 0, rear = 0, wheels = 0;
+    F worn;
+    for (int w = 0; w < int(d.lay_raw[1]) && w < 4; ++w) {
+        const ex::Wheel& wh = c.w[size_t(w)];
+        const F peak = tire_view(*session_, tables_.known, d.car, d.lay, w, wh.surface).peak_slip, slip = gt3r::ee::abs(c.t[size_t(w)].slip_angle);
+        if (gt3r::s8(d.lay_raw[0x3C + size_t(w)]) > 0) {
+            self.peak_front = self.peak_front + peak, self.slip_front = self.slip_front + slip, self.steer_dir = self.steer_dir + wh.slip_dir;
+            ++front;
+        } else self.peak_rear = self.peak_rear + peak, self.slip_rear = self.slip_rear + slip, ++rear;
+        worn = worn + wh.wear_grip, ++wheels;
+        const int m = c.g[size_t(w)].material & 31;
+        const bool left = d.lay_raw[0x1C + size_t(w)] == 0;
+        if (smart_kerb(m)) (left ? self.kerb_l : self.kerb_r) = true;
+        else if (!smart_road(m)) (left ? self.off_l : self.off_r) = true;
+    }
+    if (front == 0) return false;
+    self.peak_front = self.peak_front / int_f(front), self.slip_front = self.slip_front / int_f(front), self.steer_dir = self.steer_dir / int_f(front);
+    if (rear) self.peak_rear = self.peak_rear / int_f(rear), self.slip_rear = self.slip_rear / int_f(rear);
+    else self.peak_rear = self.peak_front;
+    self.wear = worn / int_f(wheels);
+    // The tires' sideways grip by their slip angle (curve A up to its peak), read back.
+    const auto curve = [&](int w) -> const ex::Table<8>& { return rules::tire_record(session_->extra(d.car).tires, d.lay, w, u8(c.w[size_t(w)].surface % 24)).curve_a; };
+    int fw = -1, rw = -1;
+    for (int w = 0; w < int(d.lay_raw[1]) && w < 4; ++w) (gt3r::s8(d.lay_raw[0x3C + size_t(w)]) > 0 ? fw : rw) = w;
+    if (rw < 0) rw = fw;
+    const auto share = [&](int w, F slip, F peak) { return peak <= slip ? kOne : rules::table(curve(w), slip) / rules::table(curve(w), peak); };
+    self.used_front = share(fw, self.slip_front, self.peak_front), self.used_rear = share(rw, self.slip_rear, self.peak_rear);
+    {
+        F was, at;
+        size_t k = 1;
+        for (int i = 1; i <= 32 && k < self.slip_at.size(); ++i) {
+            const F x = self.peak_front * int_f(i) / int_f(32), now = share(fw, x, self.peak_front);
+            for (; k < self.slip_at.size() && int_f(s32(k)) <= now * int_f(10); ++k) {
+                const F u = was < now ? (int_f(s32(k)) / int_f(10) - was) / (now - was) : kOne;
+                self.slip_at[k] = at + (x - at) * u;
+            }
+            was = now, at = x;
+        }
+        for (; k < self.slip_at.size(); ++k) self.slip_at[k] = self.peak_front;
+    }
+    std::vector<PaceOther> cars(session_->size());
+    for (size_t i = 0; i < cars.size(); ++i) {
+        const ex::Car& o = session_->record(i);
+        PaceOther& p = cars[i];
+        p.x = o.pos.x, p.y = o.pos.y, p.vx = o.vel.x, p.vy = o.vel.y, p.speed = o.speed;
+        p.course = F(session_->state(i).course_v), p.lap = session_->state(i).lap, p.out = o.ghost != 0 || session_->finished(i);
+    }
+    PaceOut out;
+    if (!pace_drive(self, st, *smart_, cars, smart_cars_, out)) return false;
+    const F lock = c.p.max_lock;
+    d.steer = c.steer_cmd;
+    steer_to(d, lock < out.steer ? lock : out.steer < -lock ? -lock : out.steer);
+    d.throttle = out.throttle, d.brake = out.brake, d.reverse = false, d.shift_lock = 0;
+    return true;
+}
+
 void Field::decide_car(size_t car, race::CarInput& in) {
     if (car >= drivers_.size() || !drivers_[car]) return;
     Driver& d = *drivers_[car];
@@ -2046,9 +2192,10 @@ void Field::decide_car(size_t car, race::CarInput& in) {
         if ((d.control != 0 || d.kind != 0) && c.race_hold == 0 && (c.hold != 0 || d.kind == 8)) idle(d);
         else decide(d);
     }
+    const bool smart = smart_drive(d); // (its throttle goes in as it is)
     // The outputs into the controls (0x464F38): the throttle pedal slews to the wanted throttle by the step in the arcs.
     const ex::Car& c = session_->record(d.car);
-    const F thr = pedal(d);
+    const F thr = smart ? d.throttle : pedal(d);
     d.applied_throttle = thr.host();
     suggest(d);
     in = race::CarInput{};
