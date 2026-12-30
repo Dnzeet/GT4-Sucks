@@ -19,6 +19,7 @@
 #include "audio/audio_engine.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/db/car_parts.h"
+#include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_wheels.h"
 #include "base/file.h"
 #include "gt4r/menu/game_bspec.h"
@@ -432,11 +433,19 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         std::optional<race::ModCarBody> own_body = race::mod_car_body(*app.db(), entry->label, false, night_ ? 2 : 0, car_paint.index);
         race::colour_mod_body(own_body, car_paint);
         if (own_body) mod_body = std::make_shared<const race::ModCarBody>(std::move(*own_body));
+        // Two cars can share a day body but have different night models. Resolve the path before sharing a car job.
+        std::string mod_night_path;
+        if (tod_.moving() && !lamp_level && mod_body && mod_body->glb) {
+            if (const db::ModCarDef* def = app.db()->mod_cars().def(entry->label))
+                mod_night_path = def->file_path(def->model_time[2]);
+            if (mod_night_path == mod_body->glb_path) mod_night_path.clear();
+        }
         const bool open = !app.db()->prologue() && race::open_body(race::open_top_kind(*app.db(), entry->label), setup.entries.size(), dirt_course, setup.split_screen) &&
                           app.vfs()->exists("car/open/" + entry->model);
         const bool showroom = setup.showroom_cars && app.vfs()->exists("car/menu/" + entry->model);
         const std::string folder = showroom ? "car/menu/" : open ? "car/open/" : "car/lod/";
         const std::string key = folder + entry->model + "#" + std::to_string(e.paint) + "#" + wing + "#" + wheel + (wheels.own_rear() ? "/rear:" + wheels.rear : std::string()) + "#" + std::to_string(lamp_level) + (mod_body ? "#" + mod_body->key() : std::string()) +
+                                (mod_night_path.empty() ? std::string() : "#night:" + mod_night_path) +
                                 (car_paint.livery || car_paint.computed ? "#" + entry->label : std::string()); // (a livery is its car's, not its model's)
         if (const auto [at, fresh] = job_of.try_emplace(key, jobs.size()); fresh) {
             CarJob& job = jobs.add();
@@ -449,6 +458,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             o.paint = car_paint.paint, o.livery = car_paint.livery, o.computed = car_paint.computed;
             o.lamp_level = lamp_level;
             o.night_body = tod_.moving();
+            o.mod_night_path = std::move(mod_night_path);
             o.hood_profile = true; // (a custom camera on the bonnet: the car's own shape)
             o.clamp_rim_highlights = true; // (the course's light: no rim's highlight layer wraps)
             o.generate_mod_lods = app.video().generate_mod_lods && app.car_detail() != settings::CarDetail::Full;
