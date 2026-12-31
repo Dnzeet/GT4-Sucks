@@ -1,5 +1,5 @@
 // The online lobby as pages of the game's own menus (docs/specs/lobby-pages.md): the first page, the lists (lobbies, rules, tires,
-// courses, cars), the room and everyone's cars. Written for GT4 SpecII Revisited; runs in its menu runtime beside the disc's projects.
+// courses, cars), the room and everyone's cars. Written for GT4 R-Spec; runs in its menu runtime beside the disc's projects.
 //
 // It keeps nothing of the lobby: what it shows is main::lobby's (src/gt4r/menu/lobby_page.h), and what the player does is told to it
 // (act). The pictures are the player's own disc's: the online project's, as GT4's Online Public Beta left them there.

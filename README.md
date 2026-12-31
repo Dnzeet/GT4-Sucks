@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0--rc1-1f5fbf?style=flat-square&labelColor=555" alt="release v1.2.0-rc1"></a>
+  <a href="https://github.com/sxdot/GT4-R-Spec/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0--rc1-1f5fbf?style=flat-square&labelColor=555" alt="release v1.2.0-rc1"></a>
   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20VR-1f5fbf?style=flat-square&labelColor=555" alt="platforms">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1f5fbf?style=flat-square&labelColor=555" alt="license MIT"></a>
   <a href="https://www.gtmods.site"><img src="https://img.shields.io/badge/site-www.gtmods.site-1f5fbf?style=flat-square&labelColor=555" alt="gtmods.site"></a>
@@ -18,7 +18,7 @@
 </p>
 <p align="center">
   <a href="https://discord.gg/FAaYMn8AFM"><img src="https://img.shields.io/badge/Discord-GT4%20SpecII%20Revisited%20%26%20GT%20Mod%20Manager-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" height="32"></a>
-  <a href="https://github.com/sxdot/GT4-SpecII-Revisited/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-24292f?style=for-the-badge&logo=github&logoColor=white" alt="Discussions" height="32"></a>
+  <a href="https://github.com/sxdot/GT4-R-Spec/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-24292f?style=for-the-badge&logo=github&logoColor=white" alt="Discussions" height="32"></a>
 </p>
 
 <p align="center">
@@ -94,25 +94,25 @@ saved games. The Japanese release's own driving rules are still being added (it 
 
 ## Installing
 
-Download the package for your computer or phone from the [GT4 R-Spec Releases](https://github.com/sxdot/GT4-SpecII-Revisited/releases) page. Each
+Download the package for your computer or phone from the [GT4 R-Spec Releases](https://github.com/sxdot/GT4-R-Spec/releases) page. Each
 release lists `SHA256SUMS`, and every file carries a build attestation: `gh attestation verify
 <file> --repo <owner>/<repository>` checks that it was built by this repository's workflow from the
 tagged source. The packages are not signed with a developer certificate, so the first launch
 needs one extra step:
 
-- **Windows** (x64): [`gt4-r-spec-windows-x64.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-windows-x64.zip). Unzip it and run `gt4r.exe`. If SmartScreen says
+- **Windows** (x64): [`gt4-r-spec-windows-x64.zip`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-windows-x64.zip). Unzip it and run `gt4r.exe`. If SmartScreen says
   "Windows protected your PC", choose **More info → Run anyway**.
-- **Windows with a PC VR headset** (x64): [`gt4-r-spec-windows-x64-vr.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-windows-x64-vr.zip). New in 0.9.9
+- **Windows with a PC VR headset** (x64): [`gt4-r-spec-windows-x64-vr.zip`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-windows-x64-vr.zip). New in 0.9.9
   and not yet tried on a headset ([docs/VR.md](docs/VR.md)).
-- **macOS** (12 or later, Apple silicon): [`gt4-r-spec-macos-arm64.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-macos-arm64.zip). Unzip it and open
+- **macOS** (12 or later, Apple silicon): [`gt4-r-spec-macos-arm64.zip`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-macos-arm64.zip). Unzip it and open
   `gt4r.app`; when macOS blocks it, choose **Open Anyway** in **System Settings → Privacy & Security**. New in 0.9.9.
-- **Linux** (x86_64): [`gt4-r-spec-linux-x86_64.tar.gz`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-linux-x86_64.tar.gz). Extract it and run `bin/gt4r`. Or
-  [`gt4-r-spec-linux-x86_64.AppImage`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-linux-x86_64.AppImage): make it executable (`chmod +x gt4-r-spec-linux-x86_64.AppImage`) and run it. 3D needs a
+- **Linux** (x86_64): [`gt4-r-spec-linux-x86_64.tar.gz`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-linux-x86_64.tar.gz). Extract it and run `bin/gt4r`. Or
+  [`gt4-r-spec-linux-x86_64.AppImage`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-linux-x86_64.AppImage): make it executable (`chmod +x gt4-r-spec-linux-x86_64.AppImage`) and run it. 3D needs a
   Vulkan driver (Mesa's `mesa-vulkan-drivers` on AMD and Intel, or your GPU maker's), or on
   older GPUs OpenGL ES 3.0.
-- **Linux** (arm64, also for Linux VR headsets): [`gt4-r-spec-linux-arm64-vr.AppImage`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-linux-arm64-vr.AppImage).
+- **Linux** (arm64, also for Linux VR headsets): [`gt4-r-spec-linux-arm64-vr.AppImage`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-linux-arm64-vr.AppImage).
   Make it executable and run it; without a headset it plays on the screen. New in 0.9.9.
-- **Android** (7.0 or later, arm64 or x86_64, with Vulkan): [`gt4-r-spec-android.apk`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-android.apk). Open it on the
+- **Android** (7.0 or later, arm64 or x86_64, with Vulkan): [`gt4-r-spec-android.apk`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-android.apk). Open it on the
   phone or tablet (from the browser's downloads or the Files app) and allow installing apps from
   that source when Android asks. Where Android requires verified developers for apps installed
   this way, use its install flow for unverified apps (in Developer options), or install it from a
@@ -123,7 +123,7 @@ needs one extra step:
   that version before installing v0.9.7 or newer. A copy you built yourself is signed with another key: Android won't update it
   with the release's APK, so uninstall it first, which deletes its storage (move the saves out
   through the Files app, "GT4 R-Spec", before).
-- **Meta Quest**: [`gt4-r-spec-quest.apk`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-quest.apk). Install it with `adb install gt4-r-spec-quest.apk` or
+- **Meta Quest**: [`gt4-r-spec-quest.apk`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-quest.apk). Install it with `adb install gt4-r-spec-quest.apk` or
   SideQuest ([android/README.md](android/README.md)). New in 0.9.9 and not yet tried on a headset.
 - **iPhone and iPad** (iOS 16 or later): there is no package, because an iOS app has to be signed for the device it
   runs on. Build it on a Mac and install it with Xcode and your own Apple ID; a free account is enough
