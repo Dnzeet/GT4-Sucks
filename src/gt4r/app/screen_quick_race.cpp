@@ -688,6 +688,9 @@ private:
     }
     // The grid's opponents within the race's limit of different models: the first ones stay, the others become cars of those
     // models in turn, in other colors.
+    static bool same_cars(const std::vector<PickedCar>& a, const std::vector<PickedCar>& b) {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const PickedCar& x, const PickedCar& y) { return x.label == y.label && x.paint == y.paint; });
+    }
     void limit_models() {
         if (custom_.models <= 0) return;
         std::vector<PickedCar> models;
@@ -788,7 +791,13 @@ private:
             fill.press_hint = "draw the opponents at this level";
             std::vector<std::string> models{"No limit"};
             for (int v = 1; v <= CustomRace::kMostModels; ++v) models.push_back(std::to_string(v));
-            r.choice("Different models, at most", models, size_t(custom_.models), [this](size_t i) { custom_.models = int(i), limit_models(), keep_custom(); });
+            r.choice("Different models, at most", models, size_t(custom_.models), [this](size_t i) {
+                // (from the grid as it was before a limit, while nothing else changed it: going past 1 to 4 keeps four models)
+                if (!limited_.empty() && same_cars(custom_.opponents, limited_)) custom_.opponents = unlimited_;
+                unlimited_ = custom_.opponents, custom_.models = int(i);
+                limit_models();
+                limited_ = custom_.opponents, keep_custom();
+            });
             for (size_t k = 0; k < custom_.opponents.size(); ++k) {
                 const PickedCar& o = custom_.opponents[k];
                 r.action("Opponent " + std::to_string(k + 1), cars_->name(o.label) + ", " + paint_name(o), "choose another", [this, k] { go_ = [this, k] { pick(int(k)); }; });
@@ -1167,6 +1176,7 @@ private:
     std::vector<std::string> course_list_;
     std::map<std::string, int> fields_;
     int fill_level_ = 0;
+    std::vector<PickedCar> unlimited_, limited_; // the custom grid before and after its limit of models was last chosen
     // Prologue's arcade: the cars' own races, the dirt courses.
     bool prologue_ = false;
     std::map<std::string, std::string> prologue_races_;
