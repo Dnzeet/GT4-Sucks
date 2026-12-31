@@ -51,7 +51,7 @@ std::string car_key(const Session& s, const Field& f, size_t car) {
     const auto& spec = s.spec(car).bytes;
     k.append(reinterpret_cast<const char*>(spec.data()), spec.size());
     Equipment e = s.equipment(car);
-    std::fill_n(e.bytes.begin() + Equipment::Variation, 8, u8(0)); // (its paint does not matter)
+    std::fill_n(e.bytes.begin() + Equipment::Variation, 9, u8(0)); // (its paint does not matter: the paint table's row, and its number in the byte after it)
     k.append(reinterpret_cast<const char*>(e.bytes.data()), e.bytes.size());
     const Params& p = f.params(car);
     append(k, p.front_weight.bits), append(k, p.downforce.bits);

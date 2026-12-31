@@ -961,8 +961,11 @@ void RaceWorld::smart_field(const sim::Program& program, const std::vector<sim::
         const auto from = std::chrono::steady_clock::now();
         std::shared_ptr<const sim::ai::PaceShared> plans = sim::ai::smart_plans(s);
         if (!plans) return LOG_INFO("Drive: no smarter drivers on %s", setup_.course.c_str());
+        std::vector<const void*> different;
+        for (const auto& p : plans->cars)
+            if (p && std::find(different.begin(), different.end(), p.get()) == different.end()) different.push_back(p.get());
         field_->set_smart(std::move(plans));
-        LOG_INFO("Drive: smarter drivers (%s), %zu cars, made ready in %.1f s", sim::ai::pace_level_name(level), s.cars.size(),
+        LOG_INFO("Drive: smarter drivers (%s), %zu cars of %zu kinds, made ready in %.1f s", sim::ai::pace_level_name(level), s.cars.size(), different.size(),
                  std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count());
     } catch (const std::exception& e) {
         LOG_WARN("Drive: no smarter drivers (%s)", e.what());
