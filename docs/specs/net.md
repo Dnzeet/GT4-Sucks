@@ -291,6 +291,7 @@ laps apart, once one has finished, before the first state, after its player left
 | Laps, order, finish | as any race; the times are the owners' | as any race |
 | Tire wear | the host's setting by `lan_wear` (0x354F30's numbers from the program) | the same |
 | Boost | by `lan_boost` (0x354EB8's numbers), the rubber band from the leader; off by default | the same |
+| Time of day (ours) | the host's (`RaceRules::day_time`, `day_speed`: `race/time_of_day.h`'s named times and speeds); the clock counts the steps since the countdown began, which the machines share; the picture alone, so a build that knows none races along under the course's own light. A spectator takes the clock up where the players' stands | none |
 | Fuel | as the race row's (`sample_entry_1`) on the course | the same |
 | Penalty | none | none: the host's kind is sent, but the conductor's virtual 26 (0x34CA20) takes it only in a `RaceArcadeSingle` (0x3BFD00); a LAN race keeps its row's, which has none |
 | Handicap | none | none |

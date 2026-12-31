@@ -5,7 +5,9 @@
 #include "gt4r/race/time_of_day.h"
 
 #include <cmath>
+#include <map>
 #include <string>
+#include <variant>
 
 using namespace gt4r;
 using namespace gt4r::race;
@@ -88,6 +90,15 @@ TEST(time_of_day_menu_names) {
     CHECK(TimeOfDay::speed_name(TimeOfDay::speed_index(60)) == "1 min = 1 hour");
     CHECK(TimeOfDay::speed_name(TimeOfDay::speed_index(240)) == "1 min = 4 hours");
     CHECK(TimeOfDay::speed_name(TimeOfDay::speed_index(10)) == "1 min = 10 min");
+}
+
+TEST(time_of_day_options) {
+    std::map<std::string, std::variant<gt3r::s32, float, std::string>> o;
+    TimeOfDay::put(o, 0, 0);
+    CHECK(o.empty()); // (the course's own: a race as it always was)
+    TimeOfDay::put(o, TimeOfDay::time_index("night"), TimeOfDay::speed_index(60));
+    CHECK(o.size() == 2 && near(std::get<float>(o[TimeOfDay::kSpeedOption]), 60.0f));
+    CHECK(near(std::get<float>(o[TimeOfDay::kHourOption]), TimeOfDay::time_hour(TimeOfDay::time_index("night"))));
 }
 
 // The courses the clock leaves alone: with lamps, or made for the evening; La Sarthe, marked for lit cars, is lit by day.
