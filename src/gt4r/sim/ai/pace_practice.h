@@ -61,5 +61,8 @@ void clear_practice();
 // A kept plan's file: its learned part, for a path of `points` points. Load: null when it is not one, or not whole.
 bool save_plan(const std::string& file, const PaceProfile& plan);
 std::shared_ptr<PaceProfile> load_plan(const std::string& file, size_t points);
+// The same of a course's line (load: not ok() then).
+bool save_line(const std::string& file, const PacePath& path);
+PacePath load_line(const std::string& file);
 
 } // namespace gt4r::sim::ai

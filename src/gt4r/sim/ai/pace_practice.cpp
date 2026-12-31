@@ -84,6 +84,24 @@ void trim_store(const std::string& folder) {
     for (size_t i = 0; i + 1500 < files.size(); ++i) gt3r::host_remove(folder + "/" + files[i].second);
 }
 constexpr char kPlanMark[8] = {'G', 'T', '4', 'P', 'L', 'A', 'N', '1'};
+// A kept file: the mark, its words and their sum. One cut short or changed is known by the sum (read: empty) and found again.
+bool write_words(const std::string& file, const std::vector<u32>& words) {
+    std::string d(kPlanMark, sizeof kPlanMark);
+    for (u32 w : words) append(d, w);
+    append(d, fnv(d, 0xCBF29CE484222325ull));
+    return gt3r::write_host_file(file, gt3r::ByteSpan(reinterpret_cast<const u8*>(d.data()), d.size()));
+}
+std::vector<u32> read_words(const std::string& file) {
+    const std::optional<gt3r::Bytes> in = gt3r::read_host_file(file);
+    if (!in || in->size() < sizeof kPlanMark + 8 || in->size() % 4 != 0 || std::memcmp(in->data(), kPlanMark, sizeof kPlanMark) != 0) return {};
+    const std::string d(in->begin(), in->end() - 8);
+    u64 sum;
+    std::memcpy(&sum, in->data() + d.size(), 8);
+    if (sum != fnv(d, 0xCBF29CE484222325ull)) return {};
+    std::vector<u32> w((d.size() - sizeof kPlanMark) / 4);
+    if (!w.empty()) std::memcpy(w.data(), d.data() + sizeof kPlanMark, w.size() * 4);
+    return w;
+}
 
 } // namespace
 
@@ -102,41 +120,38 @@ void clear_practice() {
 }
 
 bool save_plan(const std::string& file, const PaceProfile& plan) {
-    std::string d(kPlanMark, sizeof kPlanMark);
-    append(d, u32(plan.scale.size())), append(d, u32(plan.aim.size())), append(d, u32(plan.wide_exit));
-    append(d, plan.m.lat.bits), append(d, plan.m.lat_k.bits), append(d, plan.m.brake.bits), append(d, plan.brake_scale.bits);
-    for (F v : plan.scale) append(d, v.bits);
-    for (F v : plan.aim) append(d, v.bits);
-    append(d, fnv(d, 0xCBF29CE484222325ull));
-    // (one cut short is known by its sum, and practiced again)
-    return gt3r::write_host_file(file, gt3r::ByteSpan(reinterpret_cast<const u8*>(d.data()), d.size()));
+    std::vector<u32> w{u32(plan.scale.size()), u32(plan.aim.size()), u32(plan.wide_exit), plan.m.lat.bits, plan.m.lat_k.bits, plan.m.brake.bits, plan.brake_scale.bits};
+    for (F v : plan.scale) w.push_back(v.bits);
+    for (F v : plan.aim) w.push_back(v.bits);
+    return write_words(file, w);
 }
 
 std::shared_ptr<PaceProfile> load_plan(const std::string& file, size_t points) {
-    const std::optional<gt3r::Bytes> in = gt3r::read_host_file(file);
-    if (!in) return nullptr;
-    const std::string d(in->begin(), in->end());
-    constexpr size_t kHead = sizeof kPlanMark + 7 * 4;
-    if (d.size() < kHead + 8 || std::memcmp(d.data(), kPlanMark, sizeof kPlanMark) != 0) return nullptr;
-    size_t at = sizeof kPlanMark;
-    const auto next = [&] {
-        u32 v;
-        std::memcpy(&v, d.data() + at, 4);
-        at += 4;
-        return v;
-    };
-    const u32 n = next(), aims = next(), wide = next();
-    if (n != points || (aims != 0 && aims != n) || wide > 1 || d.size() != kHead + (size_t(n) + aims) * 4 + 8) return nullptr;
-    u64 sum;
-    std::memcpy(&sum, d.data() + d.size() - 8, 8);
-    if (sum != fnv(d.substr(0, d.size() - 8), 0xCBF29CE484222325ull)) return nullptr;
+    const std::vector<u32> w = read_words(file);
+    if (w.size() < 7 || w[0] != points || (w[1] != 0 && w[1] != w[0]) || w[2] > 1 || w.size() != 7 + size_t(w[0]) + w[1]) return nullptr;
     auto p = std::make_shared<PaceProfile>();
-    p->wide_exit = wide != 0;
-    p->m.lat = F::raw(next()), p->m.lat_k = F::raw(next()), p->m.brake = F::raw(next()), p->brake_scale = F::raw(next());
-    p->scale.resize(n), p->aim.resize(aims);
-    for (F& v : p->scale) v = F::raw(next());
-    for (F& v : p->aim) v = F::raw(next());
+    p->wide_exit = w[2] != 0;
+    p->m.lat = F::raw(w[3]), p->m.lat_k = F::raw(w[4]), p->m.brake = F::raw(w[5]), p->brake_scale = F::raw(w[6]);
+    for (size_t i = 7; i < w.size(); ++i) (i < 7 + points ? p->scale : p->aim).push_back(F::raw(w[i]));
     return p;
+}
+
+bool save_line(const std::string& file, const PacePath& path) {
+    std::vector<u32> w{u32(path.p.size()), path.lap.bits};
+    for (const PacePoint& p : path.p)
+        for (F v : {p.x, p.y, p.tx, p.ty, p.len, p.kappa, p.room_l, p.room_r}) w.push_back(v.bits);
+    return write_words(file, w);
+}
+
+PacePath load_line(const std::string& file) {
+    const std::vector<u32> w = read_words(file);
+    PacePath out;
+    if (w.size() < 2 || w.size() != 2 + size_t(w[0]) * 8) return out;
+    out.lap = F::raw(w[1]), out.p.resize(w[0]);
+    size_t at = 2;
+    for (PacePoint& p : out.p)
+        for (F* v : {&p.x, &p.y, &p.tx, &p.ty, &p.len, &p.kappa, &p.room_l, &p.room_r}) *v = F::raw(w[at++]);
+    return out;
 }
 
 std::shared_ptr<const PaceProfile> practice(Session& session, Field& field, const PacePath& path, PracticeReport* report) {
@@ -295,7 +310,15 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
         const std::lock_guard<std::mutex> lock(c.m);
         if (c.course == course) known = true, out->path = c.path, plans = c.plans;
     }
-    if (!known) out->path = s.field->smart_path();
+    const unsigned most = s.threads ? s.threads : unsigned(std::clamp(int(std::thread::hardware_concurrency()) - 2, 1, 8));
+    if (!known) {
+        const std::string file = s.store.empty() ? std::string() : plan_file(s, course, "the line");
+        if (!file.empty()) out->path = load_line(file);
+        if (!out->path.ok()) {
+            out->path = s.field->smart_path(most);
+            if (!file.empty() && out->path.ok()) gt3r::host_make_dir(s.store), save_line(file, out->path);
+        }
+    }
     if (!out->path.ok()) return nullptr;
     // Each different car once, set up here, then driven, several at once.
     struct Job {
@@ -306,8 +329,12 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
     };
     std::vector<Job> jobs;
     std::vector<std::string> keys;
+    // (what the race's cars have in common: its rules, its steps a second and the game whose tables they drive by)
+    std::string common = s.rules;
+    append(common, s.race->step_rate().hz), append(common, s.program->release());
+    for (bool b : {s.program->ours(), s.program->specii(), s.program->prologue_values()}) append(common, b);
     for (size_t car : s.cars) {
-        keys.push_back(s.rules + car_key(*s.race, *s.field, car));
+        keys.push_back(common + car_key(*s.race, *s.field, car));
         if (plans.count(keys.back())) continue;
         if (!s.store.empty())
             if (std::shared_ptr<PaceProfile> p = load_plan(plan_file(s, course, keys.back()), out->path.p.size())) {
@@ -328,7 +355,6 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
     }
     if (!jobs.empty()) {
         const StepRate rate = s.race->step_rate();
-        const unsigned most = s.threads ? s.threads : std::clamp(int(std::thread::hardware_concurrency()) - 2, 1, 8);
         std::atomic<size_t> next{0}, finished{0};
         std::mutex m;
         std::condition_variable cv;

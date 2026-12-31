@@ -5,7 +5,9 @@
 #include "base/ee_math.h"
 
 #include <algorithm>
+#include <exception>
 #include <map>
+#include <thread>
 
 namespace gt4r::sim::ai {
 
@@ -51,6 +53,25 @@ void resample(std::vector<F>& xs, std::vector<F>& ys) {
     xs = std::move(ox), ys = std::move(oy);
 }
 
+// f(i) for each i under n, on `threads` threads (each i's work its own).
+template <class Work> void in_parts(size_t n, unsigned threads, const Work& f) {
+    const size_t parts = std::clamp<size_t>(threads, 1, std::max<size_t>(1, n / 64));
+    std::vector<std::exception_ptr> failed(parts);
+    const auto part = [&](size_t k) {
+        try {
+            for (size_t i = n * k / parts; i < n * (k + 1) / parts; ++i) f(i);
+        } catch (...) {
+            failed[k] = std::current_exception();
+        }
+    };
+    std::vector<std::thread> pool;
+    for (size_t k = 1; k < parts; ++k) pool.emplace_back(part, k);
+    part(0);
+    for (std::thread& t : pool) t.join();
+    for (const std::exception_ptr& e : failed)
+        if (e) std::rethrow_exception(e);
+}
+
 // The corridor either side of the line (xs, ys): each point's left normal (nx, ny) and the offsets lo .. hi along it the
 // car's center may take (see racing_line; a point narrower than the car: -reach .. reach, `free` set).
 template <class Gaps>
@@ -59,16 +80,22 @@ void corridor(const std::vector<F>& xs, const std::vector<F>& ys, const PaceRoad
     const size_t m = xs.size();
     nx.assign(m, kZero), ny.assign(m, kZero), lo.assign(m, kZero), hi.assign(m, kZero), free.assign(m, 0);
     const F step = F(0.25f), reach = F(24.0f);
-    F h = h0;
+    // the line's own points first (their heights the reference for the probes either side, and each for the next)
+    std::vector<F> height(m);
+    std::vector<u8> is_on(m, 0);
+    F at_h = h0;
     for (size_t i = 0; i < m; ++i) {
+        if (PaceRoad::Ground g; road.ground(xs[i], ys[i], at_h, g)) at_h = g.height, is_on[i] = g.road;
+        height[i] = at_h;
+    }
+    in_parts(m, road.threads, [&](size_t i) {
         const size_t j = (i + 1) % m, b = (i + m - 1) % m;
         F tx = xs[j] - xs[b], ty = ys[j] - ys[b];
         const F tl = ee::sqrt(tx * tx + ty * ty);
         tx = tx / tl, ty = ty / tl;
         nx[i] = -ty, ny[i] = tx; // (left normal)
-        // the line's own point (its height the reference for the probes either side)
-        bool on = false;
-        if (PaceRoad::Ground g; road.ground(xs[i], ys[i], h, g)) h = g.height, on = g.road;
+        const F h = height[i];
+        const bool on = is_on[i] != 0;
         F ext[2];
         for (int side = 0; side < 2; ++side) {
             const F dir = side == 0 ? kOne : -kOne;
@@ -90,7 +117,7 @@ void corridor(const std::vector<F>& xs, const std::vector<F>& ys, const PaceRoad
         hi[i] = ee::min(ext[0], wl - clear);
         lo[i] = -ee::min(ext[1], wr - clear);
         if (hi[i] < lo[i]) lo[i] = -reach, hi[i] = reach, free[i] = 1; // (narrower than the car: a pit lane's split, a gap)
-    }
+    });
     // smooth the bounds a little (a probe that slips through a gap between triangles reads as a notch)
     for (int it = 0; it < 2; ++it) {
         std::vector<F> a = lo, c = hi;
@@ -148,17 +175,19 @@ void racing_line(std::vector<F>& xs, std::vector<F>& ys, const PaceRoad& road, F
         const F h = kStep * ee::int_to_f(s32(stride));
         std::vector<F> shorter(q);
         for (size_t k = 0; k < q; ++k) shorter[k] = ee::min(F(1.5f) * bend[k * stride] * h * h, F(3.0f));
+        const F by = rate * kStep * ee::int_to_f(s32(stride));
+        const F over_h = kOne / h; // (h is a power of two: times this is over it, to the bit)
+        std::vector<F> two_less(q);
+        for (size_t k = 0; k < q; ++k) two_less[k] = kTwo - t[k] * t[k];
         for (int it = 0; it < iters; ++it) {
             for (size_t k = 0; k < q; ++k) {
-                const size_t a = (k + q - 1) % q, c = (k + 1) % q;
-                e[k] = t[k] + yy[a] / (kStep * ee::int_to_f(s32(stride))) + yy[c] / (kStep * ee::int_to_f(s32(stride))) -
-                       (kTwo - t[k] * t[k]) * yy[k] / (kStep * ee::int_to_f(s32(stride)));
+                const size_t a = k ? k - 1 : q - 1, c = k + 1 < q ? k + 1 : 0;
+                e[k] = t[k] + yy[a] * over_h + yy[c] * over_h - two_less[k] * yy[k] * over_h;
             }
             const F carry = ee::int_to_f(it) / ee::int_to_f(it + 3);
-            const F by = rate * kStep * ee::int_to_f(s32(stride));
             for (size_t k = 0; k < q; ++k) {
-                const size_t a = (k + q - 1) % q, c = (k + 1) % q, i = k * stride;
-                const F g = e[a] + e[c] - (kTwo - t[k] * t[k]) * e[k] - shorter[k] * e[k];
+                const size_t a = k ? k - 1 : q - 1, c = k + 1 < q ? k + 1 : 0, i = k * stride;
+                const F g = e[a] + e[c] - two_less[k] * e[k] - shorter[k] * e[k];
                 const F next = clampf(yy[k] - g * by, lo[i], hi[i]);
                 yy[k] = clampf(next + (next - dd[k]) * carry, lo[i], hi[i]);
                 dd[k] = next;

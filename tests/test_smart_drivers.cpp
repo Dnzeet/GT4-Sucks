@@ -8,6 +8,7 @@
 #include "gt4r/sim/ai/pace_practice.h"
 #include "gt4r/sim/ai/run.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -30,7 +31,7 @@ double off_center(double x, double y) { // (from the oval's middle line)
     const double cx = x < 0 ? 0 : x > kStraight ? kStraight : x;
     return std::hypot(x - cx, y) - kRadius;
 }
-sim::ai::PacePath oval() {
+sim::ai::PacePath oval(unsigned threads = 1) {
     std::vector<F> xs, ys;
     for (int i = 0; i < 300; ++i) xs.push_back(F(float(i))), ys.push_back(F(float(-kRadius)));
     const int arc = int(kPi * kRadius);
@@ -44,6 +45,7 @@ sim::ai::PacePath oval() {
         xs.push_back(F(float(kRadius * std::cos(a)))), ys.push_back(F(float(kRadius * std::sin(a))));
     }
     sim::ai::PaceRoad road;
+    road.threads = threads;
     road.ground = [](F x, F y, F, sim::ai::PaceRoad::Ground& g) {
         g.height = F(0.0f), g.road = std::fabs(off_center(x.host(), y.host())) < kHalfWidth, g.kerb = false;
         return true;
@@ -170,6 +172,21 @@ TEST(smart_drivers_kept_plan) {
     }
     std::remove(file.c_str());
     CHECK(sim::ai::load_plan(file, path.p.size()) == nullptr);
+}
+
+TEST(smart_drivers_kept_line) {
+    const sim::ai::PacePath path = oval();
+    const auto same = [](const sim::ai::PacePath& a, const sim::ai::PacePath& b) {
+        if (a.p.size() != b.p.size() || a.lap.bits != b.lap.bits) return false;
+        return std::equal(a.p.begin(), a.p.end(), b.p.begin(), [](const sim::ai::PacePoint& p, const sim::ai::PacePoint& q) { return std::memcmp(&p, &q, sizeof p) == 0; });
+    };
+    CHECK(same(path, oval(3))); // (the road asked on three threads: the same line)
+    const std::string file = "smart_drivers_test_line.plan";
+    CHECK(sim::ai::save_line(file, path));
+    CHECK(same(sim::ai::load_line(file), path));
+    CHECK(sim::ai::load_plan(file, path.p.size()) == nullptr);
+    std::remove(file.c_str());
+    CHECK(!sim::ai::load_line(file).ok());
 }
 
 TEST(smart_drivers_disc_race) {
