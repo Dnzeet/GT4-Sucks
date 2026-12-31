@@ -223,7 +223,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure --verbose # (the tests run, skipped and failed, at the end)
       # main's Linux test build is available for local smoke testing; it contains binaries only, never game data.
       - uses: actions/upload-artifact@v4
-        if: runner.os == 'Linux'
+        if: github.ref == 'refs/heads/main' && runner.os == 'Linux'
         with:
           name: gt4r-linux-test-${{ github.sha }}
           path: |
