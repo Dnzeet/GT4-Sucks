@@ -12,7 +12,7 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
 
 ### Quick race
 - **Time of day**: race at dawn, morning, midday, evening, sunset, dusk, twilight or night, and let the clock run while you race with *Time speed*. Lamps and headlight beams come on after sunset. Courses made for evening or night keep their own light
-- **Smarter drivers**: opponents that practice the course and then race on their own line, at four levels (Easy, Normal, Hard, Professional). The first race with new cars or on a new course can take a few minutes to start. Tarmac courses only
+- **Smarter drivers**: opponents that practice the course and then race on their own line, at four levels (Easy, Normal, Hard, Professional). The first race with new car models or on a new course takes longer to start, cars of one model learn the course together, and what they learned is kept for next time. Tarmac courses only
 - Both are off until you choose them, and both are based on [VeganPizza40](https://github.com/VeganPizza40)'s work in [GT3 Race Edition](https://github.com/VeganPizza40/GT3-Race-Edition). Thank you!
 
 ### Online

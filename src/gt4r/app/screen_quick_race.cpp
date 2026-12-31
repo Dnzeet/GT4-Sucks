@@ -165,6 +165,7 @@ struct SmartChoice {
 };
 
 struct CustomRace {
+    static constexpr int kMostModels = 12; // (the limit's largest choice)
     std::string name; // a saved race's ("" : not saved)
     std::string course;
     int laps = 2, place = -1; // the player's start place (0 the front; -1 the back)
@@ -172,6 +173,7 @@ struct CustomRace {
     SmartChoice smart;
     PickedCar car;
     std::vector<PickedCar> opponents;
+    int models = 0; // the most different models a filled grid has (0: no limit): fewer practice faster (the smarter drivers)
     bool chosen = false; // its opponents were chosen (none too); a race never chosen is filled like Arcade when it opens
 
     static PickedCar parse(const std::string& t) {
@@ -188,6 +190,7 @@ struct CustomRace {
         if (const std::string v = get("place"); !v.empty()) place = std::atoi(v.c_str());
         day = DayChoice::parse(get("time"), get("time_speed"));
         smart = SmartChoice::parse(get("smart"));
+        models = std::clamp(std::atoi(get("models").c_str()), 0, kMostModels);
         car = parse(get("car"));
         opponents.clear();
         chosen = cfg.get(section, "opponents").has_value();
@@ -197,7 +200,7 @@ struct CustomRace {
     void write(gt3r::IniDocument& cfg, const std::string& section) const {
         cfg.set(section, "name", name), cfg.set(section, "course", course), cfg.set(section, "laps", std::to_string(laps));
         cfg.set(section, "time", day.time_text()), cfg.set(section, "time_speed", day.speed_text());
-        cfg.set(section, "smart", SmartChoice::key(smart.choice));
+        cfg.set(section, "smart", SmartChoice::key(smart.choice)), cfg.set(section, "models", std::to_string(models));
         cfg.set(section, "place", std::to_string(place)), cfg.set(section, "car", car.label + ":" + std::to_string(car.paint));
         cfg.set(section, "opponents", std::to_string(opponents.size()));
         for (size_t k = 0; k < opponents.size(); ++k) cfg.set(section, "opponent" + std::to_string(k + 1), opponents[k].label + ":" + std::to_string(opponents[k].paint));
@@ -681,6 +684,25 @@ private:
         if (int(custom_.opponents.size()) == count) std::copy(kept.begin(), kept.end(), custom_.opponents.begin());
         else
             while (!kept.empty() && int(custom_.opponents.size()) < count) custom_.opponents.push_back(kept[custom_.opponents.size() % kept.size()]); // (Arcade draws none)
+        limit_models();
+    }
+    // The grid's opponents within the race's limit of different models: the first ones stay, the others become cars of those
+    // models in turn, in other colors.
+    void limit_models() {
+        if (custom_.models <= 0) return;
+        std::vector<PickedCar> models;
+        size_t turn = 0;
+        for (PickedCar& o : custom_.opponents) {
+            if (std::any_of(models.begin(), models.end(), [&](const PickedCar& m) { return m.label == o.label; })) continue;
+            if (int(models.size()) < custom_.models) {
+                models.push_back(o);
+                continue;
+            }
+            const PickedCar& m = models[turn % models.size()];
+            const int paints = std::max(1, int(cars_->paints(m.label).size()));
+            o = {m.label, (std::max(0, m.paint) + 1 + int(turn / models.size())) % paints};
+            ++turn;
+        }
     }
     // `count` opponents as Arcade draws them for the player's car on the course at Arcade's level (GameRoot.set_enemy_cars in
     // Arcade's own script: MCarData.PickUpEnemyCars around the car's evaluation); places past what it drew keep their cars.
@@ -762,8 +784,11 @@ private:
             std::vector<std::string> levels;
             for (int v = -10; v <= 10; ++v) levels.push_back(v > 0 ? "+" + std::to_string(v) : std::to_string(v));
             PageRow& fill = r.choice("Fill the grid like Arcade", levels, size_t(std::clamp(fill_level_, -10, 10) + 10), [this](size_t i) { fill_level_ = int(i) - 10, keep(); });
-            fill.press = [this] { go_ = [this] { fill_like_arcade(int(custom_.opponents.size())), keep_custom(); }; };
+            fill.press = [this] { go_ = [this] { fill_like_arcade(int(custom_.opponents.size())), limit_models(), keep_custom(); }; };
             fill.press_hint = "draw the opponents at this level";
+            std::vector<std::string> models{"No limit"};
+            for (int v = 1; v <= CustomRace::kMostModels; ++v) models.push_back(std::to_string(v));
+            r.choice("Different models, at most", models, size_t(custom_.models), [this](size_t i) { custom_.models = int(i), limit_models(), keep_custom(); });
             for (size_t k = 0; k < custom_.opponents.size(); ++k) {
                 const PickedCar& o = custom_.opponents[k];
                 r.action("Opponent " + std::to_string(k + 1), cars_->name(o.label) + ", " + paint_name(o), "choose another", [this, k] { go_ = [this, k] { pick(int(k)); }; });
