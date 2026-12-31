@@ -83,8 +83,8 @@ language, and the options' Language changes it.
    *Time of day* draws a race at another hour (Dawn, Morning, Midday, Evening, Sunset, Dusk, Twilight or Night), and *Time
    speed* lets the clock run while you race, from ten minutes of the day to eight hours in each minute of the race. The
    cars' lamps and headlights come on after sunset. It is there in a custom race, Arcade's single race and the events of
-   Gran Turismo mode, and in their replays. The courses made for the evening or the night (Special Stage Route 5, Hong Kong,
-   Seattle, Motegi and others) keep their own light, and so do the license tests, the missions and online races. The shadows
+   Gran Turismo mode, in online races (the host sets it, below), and in their replays. The courses made for the evening or the night (Special Stage Route 5, Hong Kong,
+   Seattle, Motegi and others) keep their own light, and so do the license tests and the missions. The shadows
    on the ground are part of the course and do not turn with the sun; they darken with it.
    *Smarter drivers* gives your opponents another driver than the game's: Easy, Normal, Hard or Professional (Off is the game's
    own). They learn the course before the race, so the first start with new cars or on a new course takes a while, longer with
@@ -701,7 +701,9 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where 
 2. The lobby: the grid of players with their cars, whether they are ready and their round trip; the race rules; your car;
    and the session. The host chooses the course (every course of the disc, whatever your saved game has open, and the host's
    mod courses), the laps,
-   above which round trip two cars drive through each other, tire wear, the boost for the cars behind, the car rules (a
+   above which round trip two cars drive through each other, tire wear, the boost for the cars behind, the time of day and
+   how fast it goes by (Race Rules; the same light for everyone, spectators included; a course made for the evening or the
+   night keeps its own), the car rules (a
    power limit, garage cars or not, and every car or each player's favorites alone) and the allowed tires: any of the tire
    kinds, or one alone for everybody. Everyone else sees them.
 3. Your car: Cross on *Change car* opens the car picker; Left and Right step through your saved game's garage cars, which
@@ -740,6 +742,8 @@ laps = 2
 ghost_ms = 150           ; contact up to this round trip; 0: always
 tire_wear = 0
 boost = 0                ; 0 none, 1 weak, 2 strong
+time = track             ; track (the course's own), dawn, morning, midday, evening, sunset, dusk, twilight, night
+time_speed = 0           ; clock seconds a second: 0, 10, 30, 60, 120, 240, 480
 max_power = 0            ; PS; 0: no limit
 min_weight = 0           ; kg; 0: no limit
 max_weight = 0           ; kg; 0: no limit

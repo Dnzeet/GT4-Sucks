@@ -2,6 +2,7 @@
 
 #include "gt4r/net/identity.h"
 #include "gt4r/net/spectate.h"
+#include "gt4r/race/time_of_day.h"
 
 #include "base/log.h"
 
@@ -14,6 +15,7 @@ namespace gt4r::net {
 namespace {
 
 constexpr u8 kRecordVersion = 1;
+constexpr size_t kDayRules = 2;   // the bytes of the time of day ('D')
 constexpr size_t kBuildRules = 9; // the bytes of the rules on a car's build ('R')
 constexpr size_t kMaxRecord = 1024; // (Session::set_car_info's limit)
 constexpr size_t kLobbyNameMax = 32; // (the lobby list's, relay_directory.cpp)
@@ -147,7 +149,9 @@ Bytes encode_member(const Member& m, bool host) {
     // The host's rules on a car's build after everything, so that a reader that knows none has read the rest: u8 'R', u8 the size
     // of what follows, u16 the least and u16 the most weight, u8 the drivetrains, u16 and u16 the most downforce + 1.
     const bool more_rules = host && m.limits.more();
-    const size_t rules_size = more_rules ? 2 + kBuildRules : 0;
+    // The host's time of day after them, the same way: u8 'D', u8 the size of what follows, u8 the time, u8 the clock's speed.
+    const bool day_rules = host && (m.rules.day_time || m.rules.day_speed);
+    const size_t rules_size = (more_rules ? 2 + kBuildRules : 0) + (day_rules ? 2 + kDayRules : 0);
     const size_t name_size = (lobby_name.empty() ? 0 : 2 + lobby_name.size()) + course_size + rules_size;
     if (!m.chat.empty()) {
         size_t first = m.chat.size() > kChatTail ? m.chat.size() - kChatTail : 0;
@@ -183,6 +187,7 @@ Bytes encode_member(const Member& m, bool host) {
         w.u16_(m.limits.min_weight), w.u16_(m.limits.max_weight), w.u8_(u8(m.limits.drives & (kAllDrives | kDriveByEngine)));
         for (const s16 v : m.limits.max_downforce) w.u16_(u16(std::clamp<int>(v, -1, 255) + 1));
     }
+    if (day_rules) w.u8_('D'), w.u8_(u8(kDayRules)), w.u8_(m.rules.day_time), w.u8_(m.rules.day_speed);
     return w.data;
 }
 
@@ -263,6 +268,12 @@ std::optional<Member> decode_member(ByteSpan data) {
             m.limits.drives = u8(r.u8_() & (kAllDrives | kDriveByEngine));
             for (s16& v : m.limits.max_downforce) v = s16(std::min<int>(r.u16_(), 256) - 1);
             (void)r.bytes(size - kBuildRules); // (a later build's)
+        } else if (next == 'D' && (flags & 1)) {
+            const size_t size = r.u8_();
+            if (size < kDayRules) break;
+            const u8 time = r.u8_(), speed = r.u8_(); // (one this build has no name for: the course's own, no clock)
+            m.rules.day_time = time < race::TimeOfDay::kTimes ? time : 0, m.rules.day_speed = speed < race::TimeOfDay::kSpeeds ? speed : 0;
+            (void)r.bytes(size - kDayRules); // (a later build's)
         } else break;
         next = r.ok() && r.remaining() ? r.u8_() : 0;
     }

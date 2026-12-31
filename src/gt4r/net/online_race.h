@@ -42,6 +42,9 @@ struct RaceRules {
     int penalty = 0;        // penalty_type: 0 none, 1 a speed limit, 2 the pit lane
     int heavy = 0;          // LAN_heavy: the network's load
     int ghost_ping_ms = 150; // a pair whose round trip is above this does not collide (0: always collide)
+    // Ours: the time of day the race is drawn at and its clock's speed (race/time_of_day.h's indices; 0 and 0: the course's own).
+    // The picture alone: a build that knows none races along under the course's own light.
+    u8 day_time = 0, day_speed = 0;
 };
 
 struct OnlineRace {

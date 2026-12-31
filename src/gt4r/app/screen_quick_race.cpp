@@ -137,11 +137,7 @@ struct DayChoice {
     std::string time_text() const { return race::TimeOfDay::time_key(time); }
     std::string speed_text() const { return std::to_string(race::TimeOfDay::speed_value(speed)); }
     // Into the race's options (they go with it into its replays): nothing for the course's own.
-    template <class Options> void put(Options& options) const {
-        if (time == 0 && speed == 0) return;
-        options[race::TimeOfDay::kHourOption] = race::TimeOfDay::time_hour(time);
-        options[race::TimeOfDay::kSpeedOption] = float(race::TimeOfDay::speed_value(speed));
-    }
+    template <class Options> void put(Options& options) const { race::TimeOfDay::put(options, time, speed); }
 };
 
 // The smarter drivers for the computer's cars (sim/ai/pace_ai.h): 0 off (the game's own drivers), else their level + 1.

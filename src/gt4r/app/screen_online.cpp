@@ -2,18 +2,19 @@
 //
 // config.ini [online] (the lobby's, screen_online_lobby.cpp): `server` the relay server (online_server: the offered one
 // until the player chooses another or none), `port` the local network's, `name`, `course`, `laps`, `ghost_ms`, and the
-// host's rules `tire_wear`, `boost`, `max_power`, `garage_cars`, `any_car`, `allowed_tires` (a mask of the tire kinds); our
+// host's rules `tire_wear`, `boost`, `time`, `time_speed` (race/time_of_day.h), `max_power`, `garage_cars`, `any_car`, `allowed_tires` (a mask of the tire kinds); our
 // car `car`, `paint`, `tire` (its tire kind, -1 its own), `gearbox`, `asm`, `tcs`.
 // GT4R_NET_LOOPBACK=1: nothing but this machine is asked or told (tests).
 //
 // GT4R_ONLINE="host,players=2,course=tsukuba,laps=2,car=<label>" / "join=127.0.0.1,car=<label>,name=Two" with
 // --screen online: a race between copies without the menus (`server=127.0.0.1:47751,codefile=/tmp/code.txt`: through a
-// relay server; `paint`, `tire`, `mt=1`, `races=2` more; `port`). The race itself reads GT4R_RACE as Drive does.
+// relay server; `paint`, `tire`, `mt=1`, `races=2`, `time=night`, `time_speed=60` more; `port`). The race itself reads GT4R_RACE as Drive does.
 
 #include "gt4r/app/online.h"
 #include "gt4r/net/mod_course_id.h"
 #include "gt4r/net/mod_course_package.h"
 #include "gt4r/net/version_check.h"
+#include "gt4r/race/time_of_day.h"
 
 #include "base/config.h"
 #include "base/file.h"
@@ -203,6 +204,8 @@ public:
             else if (k == "laps") rules_.laps = std::clamp(std::atoi(v.c_str()), 1, 99);
             else if (k == "wear") rules_.tire_wear = v != "0";
             else if (k == "boost") rules_.boost = std::atoi(v.c_str());
+            else if (k == "time") rules_.day_time = u8(race::TimeOfDay::time_index(v));
+            else if (k == "time_speed") rules_.day_speed = u8(race::TimeOfDay::speed_index(std::atoi(v.c_str())));
             else if (k == "car") c.label = v;
             else if (k == "paint") c.paint = u8(std::atoi(v.c_str()));
             else if (k == "tire") c.tire = std::atoi(v.c_str());
