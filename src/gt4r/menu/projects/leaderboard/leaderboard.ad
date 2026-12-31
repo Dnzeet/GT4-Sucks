@@ -1,5 +1,5 @@
 // The online leaderboard as a page of the game's own menus (docs/specs/scoreboard.md): the fastest lap of every track, and a
-// track's 20 fastest. Written for GT4 R-Spec; runs in its menu runtime beside the disc's projects.
+// track's 20 fastest. Written for GT4 SpecII Revisited; runs in its menu runtime beside the disc's projects.
 //
 // What it shows comes from main::leaderboard (src/gt4r/menu/leaderboard_page.h). The pictures are the player's own disc's: the
 // ranking project's (the game's online ranking) and the Options pages'.

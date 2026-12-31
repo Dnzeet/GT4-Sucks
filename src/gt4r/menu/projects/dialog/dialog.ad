@@ -1,5 +1,5 @@
 // A question of the app's own in the game's dialog box: the disc's common project's ConfirmDialog, opened over an empty page. Written
-// for GT4 R-Spec; runs in its menu runtime beside the disc's projects.
+// for GT4 SpecII Revisited; runs in its menu runtime beside the disc's projects.
 //
 // What is asked is main::ask's (src/gt4r/menu/dialog_page.h), the answer is told to it: 1 yes or OK, 0 no or cancel, 2 the third button.
 //
