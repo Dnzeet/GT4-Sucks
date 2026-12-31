@@ -1,5 +1,7 @@
 #include "gt4r/sim/ai/pace_practice.h"
 
+#include "base/file.h"
+
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -41,7 +43,9 @@ std::string course_key(const Session& s, const course::AiData& data) {
         for (const auto& p : line) append(k, p.x), append(k, p.y), append(k, p.radius);
     return k;
 }
-// What of a car as raced makes its plan: its spec and equipment, and its driver's parameters.
+// What of a car as raced makes its plan: its spec and equipment, and its driver's parameters that the practice takes over. (Not
+// those the game varies by the place on the grid, as the yaw gain: the practice has none of them, and with them in here cars of
+// one model practiced up to three times.)
 std::string car_key(const Session& s, const Field& f, size_t car) {
     std::string k;
     const auto& spec = s.spec(car).bytes;
@@ -50,10 +54,36 @@ std::string car_key(const Session& s, const Field& f, size_t car) {
     std::fill_n(e.bytes.begin() + Equipment::Variation, 8, u8(0)); // (its paint does not matter)
     k.append(reinterpret_cast<const char*>(e.bytes.data()), e.bytes.size());
     const Params& p = f.params(car);
-    append(k, p.yaw_gain.bits), append(k, p.steer_rate.bits), append(k, p.front_weight.bits), append(k, p.downforce.bits);
+    append(k, p.front_weight.bits), append(k, p.downforce.bits);
     for (F g : p.grip) append(k, g.bits);
+    append(k, p.aids);
     return k;
 }
+
+u64 fnv(const std::string& s, u64 h) {
+    for (char c : s) h = (h ^ u8(c)) * 0x100000001B3ull;
+    return h;
+}
+std::string hex(u64 v) {
+    std::string s(16, '0');
+    for (int i = 15; i >= 0; --i, v >>= 4) s[size_t(i)] = "0123456789abcdef"[v & 15];
+    return s;
+}
+// A plan's file: named by what it was found for.
+std::string plan_file(const SmartSetup& s, const std::string& course, const std::string& car) {
+    const std::string k = s.build + '\n' + std::to_string(SmartOption::kRules) + '\n' + std::to_string(course.size()) + '\n' + course + car;
+    return s.store + "/" + hex(fnv(k, 0xCBF29CE484222325ull)) + hex(fnv(k, 0x9E3779B97F4A7C15ull)) + ".plan";
+}
+// The store kept small: its oldest files go when it holds more than 2,000 (some 40 MB).
+void trim_store(const std::string& folder) {
+    std::vector<std::pair<s64, std::string>> files;
+    for (const gt3r::HostDirEntry& f : gt3r::host_dir_entries(folder))
+        if (!f.dir && f.name.ends_with(".plan")) files.push_back({f.mtime, f.name});
+    if (files.size() <= 2000) return;
+    std::sort(files.begin(), files.end());
+    for (size_t i = 0; i + 1500 < files.size(); ++i) gt3r::host_remove(folder + "/" + files[i].second);
+}
+constexpr char kPlanMark[8] = {'G', 'T', '4', 'P', 'L', 'A', 'N', '1'};
 
 } // namespace
 
@@ -69,6 +99,44 @@ void clear_practice() {
     Cache& c = cache();
     const std::lock_guard<std::mutex> lock(c.m);
     c.course.clear(), c.path = {}, c.plans.clear();
+}
+
+bool save_plan(const std::string& file, const PaceProfile& plan) {
+    std::string d(kPlanMark, sizeof kPlanMark);
+    append(d, u32(plan.scale.size())), append(d, u32(plan.aim.size())), append(d, u32(plan.wide_exit));
+    append(d, plan.m.lat.bits), append(d, plan.m.lat_k.bits), append(d, plan.m.brake.bits), append(d, plan.brake_scale.bits);
+    for (F v : plan.scale) append(d, v.bits);
+    for (F v : plan.aim) append(d, v.bits);
+    append(d, fnv(d, 0xCBF29CE484222325ull));
+    // (one cut short is known by its sum, and practiced again)
+    return gt3r::write_host_file(file, gt3r::ByteSpan(reinterpret_cast<const u8*>(d.data()), d.size()));
+}
+
+std::shared_ptr<PaceProfile> load_plan(const std::string& file, size_t points) {
+    const std::optional<gt3r::Bytes> in = gt3r::read_host_file(file);
+    if (!in) return nullptr;
+    const std::string d(in->begin(), in->end());
+    constexpr size_t kHead = sizeof kPlanMark + 7 * 4;
+    if (d.size() < kHead + 8 || std::memcmp(d.data(), kPlanMark, sizeof kPlanMark) != 0) return nullptr;
+    size_t at = sizeof kPlanMark;
+    const auto next = [&] {
+        u32 v;
+        std::memcpy(&v, d.data() + at, 4);
+        at += 4;
+        return v;
+    };
+    const u32 n = next(), aims = next(), wide = next();
+    if (n != points || (aims != 0 && aims != n) || wide > 1 || d.size() != kHead + (size_t(n) + aims) * 4 + 8) return nullptr;
+    u64 sum;
+    std::memcpy(&sum, d.data() + d.size() - 8, 8);
+    if (sum != fnv(d.substr(0, d.size() - 8), 0xCBF29CE484222325ull)) return nullptr;
+    auto p = std::make_shared<PaceProfile>();
+    p->wide_exit = wide != 0;
+    p->m.lat = F::raw(next()), p->m.lat_k = F::raw(next()), p->m.brake = F::raw(next()), p->brake_scale = F::raw(next());
+    p->scale.resize(n), p->aim.resize(aims);
+    for (F& v : p->scale) v = F::raw(next());
+    for (F& v : p->aim) v = F::raw(next());
+    return p;
 }
 
 std::shared_ptr<const PaceProfile> practice(Session& session, Field& field, const PacePath& path, PracticeReport* report) {
@@ -229,7 +297,7 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
     }
     if (!known) out->path = s.field->smart_path();
     if (!out->path.ok()) return nullptr;
-    // Each different car once, set up here, then driven on up to four threads.
+    // Each different car once, set up here, then driven, several at once.
     struct Job {
         std::string key;
         std::unique_ptr<Session> session;
@@ -241,6 +309,12 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
     for (size_t car : s.cars) {
         keys.push_back(s.rules + car_key(*s.race, *s.field, car));
         if (plans.count(keys.back())) continue;
+        if (!s.store.empty())
+            if (std::shared_ptr<PaceProfile> p = load_plan(plan_file(s, course, keys.back()), out->path.p.size())) {
+                pace_speeds(out->path, *p, s.race->record(car).p.top_speed);
+                plans[keys.back()] = std::move(p);
+                continue;
+            }
         plans[keys.back()] = nullptr;
         Job j;
         j.key = keys.back(), j.session = s.alone(car);
@@ -254,7 +328,7 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
     }
     if (!jobs.empty()) {
         const StepRate rate = s.race->step_rate();
-        const unsigned most = s.threads ? s.threads : std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u);
+        const unsigned most = s.threads ? s.threads : std::clamp(int(std::thread::hardware_concurrency()) - 2, 1, 8);
         std::atomic<size_t> next{0}, finished{0};
         std::mutex m;
         std::condition_variable cv;
@@ -289,6 +363,12 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
         for (std::thread& th : pool) th.join();
         if (failed) std::rethrow_exception(failed);
         for (Job& j : jobs) plans[j.key] = j.plan;
+        if (!s.store.empty()) {
+            gt3r::host_make_dir(s.store);
+            for (const Job& j : jobs)
+                if (j.plan) save_plan(plan_file(s, course, j.key), *j.plan);
+            trim_store(s.store);
+        }
     }
     {
         const std::lock_guard<std::mutex> lock(c.m);

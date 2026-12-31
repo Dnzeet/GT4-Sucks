@@ -1132,7 +1132,7 @@ private:
     SmartChoice smart_;
     std::function<void()> after_notice_; // a race to start once its notice is drawn
     int notice_frames_ = 0;
-    static constexpr const char* kPracticing = "Your opponents are practicing on the course. This can take a minute or two the first time.";
+    static constexpr const char* kPracticing = "Your opponents are practicing on the course. This can take a while the first time with these cars here.";
     std::map<std::string, bool> has_races_;
     std::unique_ptr<menu::Runtime> probe_;      // menus for the natives' answers on the setup page
     std::unique_ptr<menu::Runtime> race_menus_; // the last race's

@@ -444,6 +444,7 @@ bool laps_car(const PaceOther& a, const PaceOther& b, F ds, F lap) {
 // keeps it a car's width and a little away, so a car being passed leaves room too.
 void racecraft(const PaceSelf& c, PaceCar& st, const PaceShared& sh, std::span<const PaceOther> cars, std::span<PaceCar> all, size_t i0,
                F e, F av) {
+    if (!st.seen.empty() && cars.size() == 1 && st.off == kZero && st.rejoin == 0) return; // (alone at practice: on its line throughout)
     const PacePath& path = sh.path;
     const size_t me = c.car;
     const F speed = cars[me].speed;

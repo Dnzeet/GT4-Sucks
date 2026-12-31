@@ -11,6 +11,7 @@
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/program_tables_prologue.h"
 
+#include "base/build_info.h"
 #include "base/hitch.h"
 #include "base/log.h"
 #include "gt4r/audio/race_sound.h"
@@ -951,6 +952,9 @@ void RaceWorld::smart_field(const sim::Program& program, const std::vector<sim::
             alone->set_class_grip(grip);
             return alone;
         };
+        const gt3r::SourceInfo& source = gt3r::build_info().source;
+        s.store = app_.data_dir() + "smart_drivers";
+        s.build = std::string(GT4R_VERSION) + " " + source.revision + (source.state == gt3r::TreeState::Clean ? "" : " " + gt3r::build_info().built);
         // (the practice takes a while: the window keeps answering the system)
         if (SDL_IsMainThread()) s.waiting = [](size_t, size_t) { SDL_PumpEvents(); };
         const auto from = std::chrono::steady_clock::now();

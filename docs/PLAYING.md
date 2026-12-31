@@ -87,8 +87,9 @@ language, and the options' Language changes it.
    Seattle, Motegi and others) keep their own light, and so do the license tests, the missions and online races. The shadows
    on the ground are part of the course and do not turn with the sun; they darken with it.
    *Smarter drivers* gives your opponents another driver than the game's: Easy, Normal, Hard or Professional (Off is the game's
-   own). They learn the course before the race, so the first start with new cars or on a new course takes a while, up to a few
-   minutes with many different cars; the next race with the same ones starts at once. It is there in a custom race, Arcade's
+   own). They learn the course before the race, so the first start with new cars or on a new course takes a while, longer with
+   more different models on the grid (cars of one model learn it once between them). What they learned is kept: the next race with
+   the same ones starts at once, also after the game was closed. It is there in a custom race, Arcade's
    single race and Gran Turismo mode's events, not on dirt and snow or in license tests, missions and online races. A race
    with it cannot be suspended.
 

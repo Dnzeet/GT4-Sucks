@@ -3,11 +3,15 @@
 
 #include "test_framework.h"
 
+#include "base/file.h"
+
 #include "gt4r/sim/ai/pace_practice.h"
 #include "gt4r/sim/ai/run.h"
 
 #include <cmath>
+#include <cstdio>
 #include <cstring>
+#include <optional>
 
 using namespace gt4r;
 using gt3r::ee::F;
@@ -134,6 +138,38 @@ TEST(smart_drivers_option) {
     }
     options[sim::ai::SmartOption::kKey] = std::string("101");
     CHECK(sim::ai::SmartOption::level(options) == -1);
+}
+
+TEST(smart_drivers_kept_plan) {
+    const sim::ai::PacePath path = oval();
+    sim::ai::PaceProfile plan;
+    plan.m = {F(10.0f), F(0.001f), F(9.0f)}, plan.wide_exit = true, plan.brake_scale = F(0.9f);
+    sim::ai::pace_speeds(path, plan, F(50.0f));
+    for (size_t i = 0; i < plan.scale.size(); ++i) plan.scale[i] = F(1.0f + float(i % 7) * 0.01f);
+    plan.aim.assign(plan.scale.size(), F(-0.25f));
+    const std::string file = "smart_drivers_test.plan";
+    CHECK(sim::ai::save_plan(file, plan));
+    const std::shared_ptr<sim::ai::PaceProfile> back = sim::ai::load_plan(file, path.p.size());
+    CHECK(back != nullptr);
+    if (back) {
+        bool same = back->scale.size() == plan.scale.size() && back->aim.size() == plan.aim.size() && back->wide_exit && back->brake_scale.bits == plan.brake_scale.bits &&
+                    back->m.lat.bits == plan.m.lat.bits && back->m.lat_k.bits == plan.m.lat_k.bits && back->m.brake.bits == plan.m.brake.bits;
+        for (size_t i = 0; same && i < plan.scale.size(); ++i) same = back->scale[i].bits == plan.scale[i].bits && back->aim[i].bits == plan.aim[i].bits;
+        CHECK(same);
+    }
+    CHECK(sim::ai::load_plan(file, path.p.size() + 1) == nullptr); // (another line's)
+    std::optional<gt3r::Bytes> bytes = gt3r::read_host_file(file);
+    CHECK(bytes.has_value());
+    if (bytes) {
+        (*bytes)[60] ^= 1;
+        CHECK(gt3r::write_host_file(file, *bytes));
+        CHECK(sim::ai::load_plan(file, path.p.size()) == nullptr); // (a changed byte)
+        bytes->resize(bytes->size() / 2);
+        CHECK(gt3r::write_host_file(file, *bytes));
+        CHECK(sim::ai::load_plan(file, path.p.size()) == nullptr); // (cut short)
+    }
+    std::remove(file.c_str());
+    CHECK(sim::ai::load_plan(file, path.p.size()) == nullptr);
 }
 
 TEST(smart_drivers_disc_race) {
