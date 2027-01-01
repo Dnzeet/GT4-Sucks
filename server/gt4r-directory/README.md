@@ -1,4 +1,4 @@
-# GT4 SpecII Revisited lobby directory
+# GT4 R-Spec lobby directory
 
 This service supplies public internet-lobby discovery to the game and a read-only JSON API to a website. It uses only the
 Python standard library. The game advertises lobbies hosted through a relay; the directory is not the game relay and never
@@ -49,13 +49,13 @@ curl 'https://gtmods.site/specii/api/v1/lobbies?game=gt4r-specii'
 
 ```json
 {
-  "game": "GT4 SpecII Revisited", "lobby_count": 1, "player_count": 2, "watchable_count": 1, "spectator_count": 3,
+  "game": "GT4 R-Spec", "lobby_count": 1, "player_count": 2, "watchable_count": 1, "spectator_count": 3,
   "offset": 0, "limit": 8,
   "lobbies": [{
     "relay": "relay.gtmods.site", "code": "ABCD2345", "name": "Sunday racing", "disc": "gt4-specii",
     "track": "tsukuba", "track_name": "Tsukuba Circuit", "player_limit": 8, "racing": true,
     "players": [{"name": "One", "position": 1, "lap": 3}, {"name": "Two", "position": 2, "lap": 3}],
-    "player_count": 2, "game": "GT4 SpecII Revisited", "game_id": "gt4r-specii",
+    "player_count": 2, "game": "GT4 R-Spec", "game_id": "gt4r-specii",
     "join_link": "gt4specii://join/ABCD2345?server=relay.gtmods.site",
     "spectating_allowed": true, "watchable": true, "spectators": 3,
     "watch_link": "gt4specii://join/ABCD2345?server=relay.gtmods.site&watch=1"

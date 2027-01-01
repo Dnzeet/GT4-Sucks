@@ -11,6 +11,8 @@
 #include "gt4r/sim/car_spec.h"
 #include "gt4r/sim/program_tables_prologue.h"
 
+#include "base/app_identity.h"
+#include "base/build_info.h"
 #include "base/hitch.h"
 #include "base/log.h"
 #include "gt4r/audio/race_sound.h"
@@ -19,6 +21,7 @@
 #include "audio/audio_engine.h"
 #include "gt4r/formats/course/course_file.h"
 #include "gt4r/formats/db/car_parts.h"
+#include "gt4r/formats/db/mod_cars.h"
 #include "gt4r/formats/db/mod_wheels.h"
 #include "base/file.h"
 #include "gt4r/menu/game_bspec.h"
@@ -434,11 +437,19 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
         std::optional<race::ModCarBody> own_body = race::mod_car_body(*app.db(), entry->label, false, night_ ? 2 : 0, car_paint.index);
         race::colour_mod_body(own_body, car_paint);
         if (own_body) mod_body = std::make_shared<const race::ModCarBody>(std::move(*own_body));
+        // Two cars can share a day body but have different night models. Resolve the path before sharing a car job.
+        std::string mod_night_path;
+        if (tod_.moving() && !lamp_level && mod_body && mod_body->glb) {
+            if (const db::ModCarDef* def = app.db()->mod_cars().def(entry->label))
+                mod_night_path = def->file_path(def->model_time[2]);
+            if (mod_night_path == mod_body->glb_path) mod_night_path.clear();
+        }
         const bool open = !app.db()->prologue() && race::open_body(race::open_top_kind(*app.db(), entry->label), setup.entries.size(), dirt_course, setup.split_screen) &&
                           app.vfs()->exists("car/open/" + entry->model);
         const bool showroom = setup.showroom_cars && app.vfs()->exists("car/menu/" + entry->model);
         const std::string folder = showroom ? "car/menu/" : open ? "car/open/" : "car/lod/";
         const std::string key = folder + entry->model + "#" + std::to_string(e.paint) + "#" + wing + "#" + wheel + (wheels.own_rear() ? "/rear:" + wheels.rear : std::string()) + "#" + std::to_string(lamp_level) + (mod_body ? "#" + mod_body->key() : std::string()) +
+                                (mod_night_path.empty() ? std::string() : "#night:" + mod_night_path) +
                                 (car_paint.livery || car_paint.computed ? "#" + entry->label : std::string()); // (a livery is its car's, not its model's)
         if (const auto [at, fresh] = job_of.try_emplace(key, jobs.size()); fresh) {
             CarJob& job = jobs.add();
@@ -451,6 +462,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
             o.paint = car_paint.paint, o.livery = car_paint.livery, o.computed = car_paint.computed;
             o.lamp_level = lamp_level;
             o.night_body = tod_.moving();
+            o.mod_night_path = std::move(mod_night_path);
             o.hood_profile = true; // (a custom camera on the bonnet: the car's own shape)
             o.clamp_rim_highlights = true; // (the course's light: no rim's highlight layer wraps)
             o.generate_mod_lods = app.video().generate_mod_lods && app.car_detail() != settings::CarDetail::Full;
@@ -951,13 +963,19 @@ void RaceWorld::smart_field(const sim::Program& program, const std::vector<sim::
             alone->set_class_grip(grip);
             return alone;
         };
+        const gt3r::SourceInfo& source = gt3r::build_info().source;
+        s.store = app_.data_dir() + "smart_drivers";
+        s.build = gt3r::app_identity().version + " " + source.revision + (source.state == gt3r::TreeState::Clean ? "" : " " + gt3r::build_info().built);
         // (the practice takes a while: the window keeps answering the system)
         if (SDL_IsMainThread()) s.waiting = [](size_t, size_t) { SDL_PumpEvents(); };
         const auto from = std::chrono::steady_clock::now();
         std::shared_ptr<const sim::ai::PaceShared> plans = sim::ai::smart_plans(s);
         if (!plans) return LOG_INFO("Drive: no smarter drivers on %s", setup_.course.c_str());
+        std::vector<const void*> different;
+        for (const auto& p : plans->cars)
+            if (p && std::find(different.begin(), different.end(), p.get()) == different.end()) different.push_back(p.get());
         field_->set_smart(std::move(plans));
-        LOG_INFO("Drive: smarter drivers (%s), %zu cars, made ready in %.1f s", sim::ai::pace_level_name(level), s.cars.size(),
+        LOG_INFO("Drive: smarter drivers (%s), %zu cars of %zu kinds, made ready in %.1f s", sim::ai::pace_level_name(level), s.cars.size(), different.size(),
                  std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count());
     } catch (const std::exception& e) {
         LOG_WARN("Drive: no smarter drivers (%s)", e.what());

@@ -336,7 +336,7 @@ public:
     // What a car can do by its tires, brakes and downforce, before practice corrects it.
     PaceModel smart_guess(size_t car) const;
     // The racing line for this course (empty: none can be made).
-    PacePath smart_path() const;
+    PacePath smart_path(unsigned threads = 1) const;
 
     const CourseLines& lines() const { return lines_; }
     const Tables& tables() const { return tables_; }

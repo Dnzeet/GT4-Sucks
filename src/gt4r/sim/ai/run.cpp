@@ -81,7 +81,7 @@ FieldRun run_field_with(Disc& disc, db::SpecDb& db, const Field::Reader* read, c
     if (smart.level >= 0) {
         const std::optional<course::AiData> ai = read ? Field::read(*read, course) : Field::read(disc, course);
         SmartSetup s;
-        s.race = session.get(), s.field = field.get(), s.data = ai ? &*ai : nullptr, s.program = &program, s.level = smart.level, s.threads = smart.threads;
+        s.race = session.get(), s.field = field.get(), s.data = ai ? &*ai : nullptr, s.program = &program, s.level = smart.level, s.threads = smart.threads, s.store = smart.store;
         for (size_t i = 0; i < cars.size(); ++i)
             if (i >= smart.cars.size() || smart.cars[i]) s.cars.push_back(i);
         s.alone = [&](size_t car) {

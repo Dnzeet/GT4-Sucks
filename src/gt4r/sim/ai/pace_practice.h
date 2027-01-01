@@ -5,7 +5,7 @@
 //
 // The same cars on the same course always find the same plans, on any machine and in any number of threads: a replay needs only
 // to know that the drivers were on and at which level. Plans found are kept for the run of the game (a restart, the replay
-// after the race and the next race with the same cars take them at once).
+// after the race and the next race with the same cars take them at once), and in files for the next (SmartSetup::store).
 
 #include "gt4r/sim/ai/drivers.h"
 
@@ -41,7 +41,10 @@ struct SmartSetup {
     std::function<std::unique_ptr<Session>(size_t car)> alone;
     // Called on the caller's thread every few hundredths of a second while the cars practice.
     std::function<void(size_t done, size_t total)> waiting;
-    unsigned threads = 0; // 0: up to 4
+    unsigned threads = 0; // 0: as many as the machine has less two, at most 8
+    // The folder the plans are kept in between runs of the game (empty: none), and the build that finds them: another build's
+    // are not taken, as its cars may drive differently.
+    std::string store, build;
 };
 
 // The plans, null where the course has no racing line for them.
@@ -54,5 +57,12 @@ struct PracticeReport {
 };
 std::shared_ptr<const PaceProfile> practice(Session& session, Field& field, const PacePath& path, PracticeReport* report = nullptr);
 void clear_practice();
+
+// A kept plan's file: its learned part, for a path of `points` points. Load: null when it is not one, or not whole.
+bool save_plan(const std::string& file, const PaceProfile& plan);
+std::shared_ptr<PaceProfile> load_plan(const std::string& file, size_t points);
+// The same of a course's line (load: not ok() then).
+bool save_line(const std::string& file, const PacePath& path);
+PacePath load_line(const std::string& file);
 
 } // namespace gt4r::sim::ai

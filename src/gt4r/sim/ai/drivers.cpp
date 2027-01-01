@@ -2045,7 +2045,7 @@ void Field::set_smart(std::shared_ptr<const PaceShared> plan) {
     smart_cars_.assign(smart_ ? drivers_.size() : 0, {});
 }
 
-PacePath Field::smart_path() const {
+PacePath Field::smart_path(unsigned threads) const {
     const int line = lines_.resolve(CourseLines::kMain);
     if (prologue_ || line < 0 || line == CourseLines::kPitLane || line == CourseLines::kPitStop) return {};
     const std::vector<LinePoint>& pts = lines_.line(line);
@@ -2070,6 +2070,7 @@ PacePath Field::smart_path() const {
     }
     const RoadGround& ground = session_->ground();
     PaceRoad road;
+    road.threads = threads;
     road.ground = [&ground](F px, F py, F ph, PaceRoad::Ground& out) {
         const F from[3] = {px, ph + F(2.5f), -py};
         GroundHit hit;

@@ -293,6 +293,13 @@ void online_set_up(Setup& setup, const std::shared_ptr<const net::OnlineRace>& o
     }
 }
 
+// The options the race's world runs with, and keeps in its replays: an online race's with the host's time of day.
+WorldSetup::Options world_options(const Setup& setup) {
+    WorldSetup::Options options = setup.options;
+    if (setup.online) race::TimeOfDay::put(options, setup.online->rules.day_time, setup.online->rules.day_speed);
+    return options;
+}
+
 Setup setup_from_env() {
     Setup s;
     const char* env = SDL_getenv("GT4R_RACE");
@@ -915,7 +922,7 @@ public:
             else if (free_run(setup.sequence)) ws.pit_rule = {false, 0};
         }
         ws.laps = setup.laps;
-        ws.options = setup.options;
+        ws.options = world_options(setup);
         ws.playlist = setup.playlist;
         ws.remember_song = !setup.demo_run; // (a demonstration's songs are not the next race's)
         // The grid: the player at the back, the others ahead of him in entry order.
@@ -1061,7 +1068,7 @@ public:
         setup_.laps = laps;
         setup_.penalty_option = next.penalty_option, setup_.tire_damage = next.tire_damage;
         setup_.event_row = next.event_row;
-        stale_ = world_->set_run_options(laps, next.event_row, next.options) || stale_;
+        stale_ = world_->set_run_options(laps, next.event_row, world_options(next)) || stale_;
     }
     // What the player chose for his car (the next run's).
     void set_player(const RaceWorld::PlayerChoice& c) {
@@ -2241,6 +2248,10 @@ public:
     // Its picture begins at the race's moment `clock`: no opening shots, the clock and the hold as they are.
     void enter_race(s64 clock) {
         flow_.enter(clock);
+        // The course's clock (the time of day, a mod course's lightning) where the players' stands: the start's hold and the race.
+        RaceWorld::Animations a = world_->animations();
+        a.weather_steps = u32(std::max<s64>(0, clock < 0 ? s64(flow_.hold_total()) - flow_.hold_left() : s64(flow_.hold_total()) + clock / net::kClockPerStep));
+        world_->set_animations(a);
         start_camera_.begin(nullptr, false, 0, {}, world_->cars()[0]);
         prev_cars_.clear(), view_cut_ = true;
         entered_steps_ = 0;

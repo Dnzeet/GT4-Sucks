@@ -2,6 +2,7 @@
 
 #include "gt4r/net/identity.h"
 #include "gt4r/net/version_check.h"
+#include "gt4r/race/time_of_day.h"
 
 #include "base/log.h"
 
@@ -49,7 +50,9 @@ Bytes encode_card(const WatchCard& c) {
         w.u16_(u16(choice.data.size())); // (its reader takes what follows as sections of its own)
         w.bytes(choice.data);
     }
-    if (!c.course_digest.empty()) w.str(c.course_digest);
+    const bool day = c.rules.day_time || c.rules.day_speed;
+    if (!c.course_digest.empty() || day) w.str(c.course_digest); // ("" : a course of the disc)
+    if (day) w.u8_(c.rules.day_time), w.u8_(c.rules.day_speed);
     return std::move(w.data);
 }
 
@@ -79,6 +82,10 @@ std::optional<WatchCard> decode_card(ByteSpan data) {
         c.cars.push_back(std::move(car));
     }
     if (r.remaining()) c.course_digest = r.str();
+    if (r.remaining()) {
+        const u8 time = r.u8_(), speed = r.u8_();
+        c.rules.day_time = time < race::TimeOfDay::kTimes ? time : 0, c.rules.day_speed = speed < race::TimeOfDay::kSpeeds ? speed : 0;
+    }
     if (!r.ok()) return std::nullopt;
     return c;
 }

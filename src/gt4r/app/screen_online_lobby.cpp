@@ -32,6 +32,7 @@
 #include "gt4r/app/presence.h"
 #include "gt4r/net/presence_text.h"
 #include "gt4r/race/replay_file.h"
+#include "gt4r/race/time_of_day.h"
 #include "gt4r/net/mod_server.h"
 #include "gt4r/net/spectate.h"
 #include "net/join_link.h"
@@ -86,6 +87,8 @@ public:
         limits_.cpu_tire = std::clamp(number("cpu_tire", -1), -1, net::kTireKinds - 1);
         rules_.tire_wear = number("tire_wear", 0) != 0;
         rules_.boost = std::clamp(number("boost", 0), 0, 2);
+        rules_.day_time = u8(race::TimeOfDay::time_index(cfg.get("online", "time").value_or("")));
+        rules_.day_speed = u8(race::TimeOfDay::speed_index(number("time_speed", 0)));
         lobby_name_ = cfg.get("online", "lobby_name").value_or("");
         lobby_private_ = number("lobby_private", 0) != 0;
         spectators_ = number("spectators", 1) != 0;
@@ -2205,6 +2208,7 @@ private:
         cfg.set("online", "cpu_tire", std::to_string(limits_.cpu_tire));
         cfg.set("online", "tire_wear", rules_.tire_wear ? "1" : "0");
         cfg.set("online", "boost", std::to_string(rules_.boost));
+        cfg.set("online", "time", race::TimeOfDay::time_key(rules_.day_time)), cfg.set("online", "time_speed", std::to_string(race::TimeOfDay::speed_value(rules_.day_speed)));
         cfg.set("online", "player_limit", std::to_string(player_limit_));
         cfg.set("online", "cpu_count", std::to_string(cpu_count_));
         for (size_t i = 0; i < cpu_choices_.size(); ++i) {
@@ -2653,7 +2657,7 @@ private:
     enum class FaceList { None, Local, Rules, CarSettings };
     enum FaceHome { kHCreate, kHInternet, kHCode, kHLocal, kHAddress, kHName, kHServer, kHLeave };
     enum FaceCommand { kCCourse, kCLaps, kCRules, kCCar, kCColor, kCCarSettings };
-    enum FaceRule { kFName, kFListed, kFWatch, kFGhost, kFWear, kFBoost, kFLimit, kFCpu, kFLineup, kFCarRules, kFTires };
+    enum FaceRule { kFName, kFListed, kFWatch, kFGhost, kFWear, kFBoost, kFTime, kFTimeSpeed, kFLimit, kFCpu, kFLineup, kFCarRules, kFTires };
     enum FaceCarRow { kFCTires, kFCGearbox, kFCAsm, kFCTcs };
     static constexpr int kFaceCpu = 1000;
     static constexpr int kGhostMs[] = {0, 80, 100, 150, 200, 300}; // (the engine's steps)
@@ -3034,6 +3038,18 @@ private:
                     : !lacking.empty() ? lacking : !wait.empty() ? wait : host ? (everyone_ready() ? "Everyone is ready" : "Waiting for players") : my_ready() ? "Waiting for the host to start" : "";
     }
 
+    // Whether a course can take another time of day (race/time_of_day.h); one that is not here yet is asked again.
+    bool day_course(const std::string& course) {
+        if (const auto known = day_courses_.find(course); known != day_courses_.end()) return known->second;
+        try {
+            if (gt3r::Vfs* vfs = app_.vfs(); vfs && !course.empty())
+                if (const std::optional<Bytes> file = vfs->read("crs/" + course)) return day_courses_[course] = race::TimeOfDay::course_can(course, *file);
+        } catch (const std::exception&) {
+        }
+        return false;
+    }
+    std::map<std::string, bool> day_courses_;
+
     void face_rules(menu::LobbyView& v) {
         net::Lobby& l = net::lobby();
         const bool host = l.host();
@@ -3058,6 +3074,16 @@ private:
         if (ghost < 0) rows.back().value = "Above " + std::to_string(shown_ghost_ms()) + " ms ping";
         rows.push_back(face_choice("Tire wear", on_off(), rules.tire_wear, note("Tires wear as in Gran Turismo mode."), host));
         rows.push_back(face_choice("Boost", {"None", "Weak", "Strong"}, std::clamp(rules.boost, 0, 2), note("Help for the cars behind."), host));
+        { // (a course made for the evening or the night keeps its own light; the choice waits for the next course)
+            const bool can = day_course(host ? course_label() : shown_course());
+            std::vector<std::string> times, speeds;
+            for (int k = 0; k < race::TimeOfDay::kTimes; ++k) times.push_back(race::TimeOfDay::time_name(k));
+            for (int k = 0; k < race::TimeOfDay::kSpeeds; ++k) speeds.push_back(race::TimeOfDay::speed_name(k));
+            rows.push_back(face_choice("Time of day", std::move(times), rules.day_time, can ? note("The light the race starts in, for everyone.") : "This course keeps its own light.", host && can));
+            if (!can) rows.back().value = "The course's own";
+            rows.push_back(face_choice("Time speed", std::move(speeds), rules.day_speed, can ? note("How fast the day goes by while you race.") : "This course keeps its own light.", host && can));
+            if (!can) rows.back().value = "Off";
+        }
         std::vector<std::string> limits;
         for (int k = 2; k <= net::kMaxLobbyPlayers; ++k) limits.push_back(std::to_string(k) + " players");
         rows.push_back(face_choice("Player limit", std::move(limits), (host ? player_limit_ : l.host_member().player_limit) - 2, note("The most players, you included."), host));
@@ -3231,6 +3257,8 @@ private:
         add("Laps", std::to_string(rules.laps));
         add("Tire wear", rules.tire_wear ? "On" : "Off");
         add("Boost", kBoostNames[std::clamp(rules.boost, 0, 2)]);
+        if ((rules.day_time || rules.day_speed) && day_course(host ? course_label() : shown_course()))
+            add("Time of day", std::string(race::TimeOfDay::time_name(rules.day_time)) + (rules.day_speed ? ", " + race::TimeOfDay::speed_name(rules.day_speed) : ""));
         add("Power limit", limits.max_power ? "Up to " + power_text(limits.max_power) : "No limit");
         for (const int row : {kRMinWeight, kRMaxWeight, kRDrive, kRFront, kRRear})
             if (build_rule(row, limits)) add(build_rule_name(row), build_rule_text(row, limits));
@@ -3516,6 +3544,12 @@ private:
         }
         case kFWear: rules_.tire_wear = !rules_.tire_wear; break;
         case kFBoost: rules_.boost = face_pick(verb, arg, rules_.boost, 3, false); break;
+        case kFTime:
+        case kFTimeSpeed:
+            if (!day_course(course_label())) return;
+            if (i == kFTime) rules_.day_time = u8(face_pick(verb, arg, rules_.day_time, race::TimeOfDay::kTimes, true));
+            else rules_.day_speed = u8(face_pick(verb, arg, rules_.day_speed, race::TimeOfDay::kSpeeds, true));
+            break;
         case kFLimit: player_limit_ = 2 + face_pick(verb, arg, player_limit_ - 2, net::kMaxLobbyPlayers - 1, true); break;
         case kFCpu: cpu_count_ = face_pick(verb, arg, cpu_count_, cpu_limit() + 1, false); break;
         default: return;

@@ -40,6 +40,7 @@ struct WatchCard {
     u16 round = 0;
     std::vector<Car> cars; // in grid order
     std::string course_digest; // a mod course's (net/mod_course_id.h), after the rest: a reader that knows none stops before it
+    // (rules.day_time and day_speed after that, when the host set them)
 };
 Bytes encode_card(const WatchCard& c);
 std::optional<WatchCard> decode_card(ByteSpan data);

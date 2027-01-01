@@ -12,10 +12,12 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
 
 ### Quick race
 - **Time of day**: race at dawn, morning, midday, evening, sunset, dusk, twilight or night, and let the clock run while you race with *Time speed*. Lamps and headlight beams come on after sunset. Courses made for evening or night keep their own light
-- **Smarter drivers**: opponents that practice the course and then race on their own line, at four levels (Easy, Normal, Hard, Professional). The first race with new cars or on a new course can take a few minutes to start. Tarmac courses only
+- **Mod cars' lights** come on at dusk and go off at dawn while the clock runs, on cars that come with a night model. Thanks to [JacobF9K00](https://github.com/JacobF9K00)
+- **Smarter drivers**: opponents that practice the course and then race on their own line, at four levels (Easy, Normal, Hard, Professional). The first race with new car models or on a new course takes longer to start, cars of one model learn the course together, and what they learned is kept for next time. Tarmac courses only
 - Both are off until you choose them, and both are based on [VeganPizza40](https://github.com/VeganPizza40)'s work in [GT3 Race Edition](https://github.com/VeganPizza40/GT3-Race-Edition). Thank you!
 
 ### Online
+- **Time of day online**: the host picks the time of day and how fast it goes by under Race Rules, and everyone races under the same sky, spectators included. Players on an older version can still join, and see the course's own light
 - **The car picker only shows cars the lobby allows**: the host's power limit, tires, favorites and garage rules, and the PSP cars and LM Restoration patches. It follows along while it is open when the host changes a rule or a player comes or goes. The CPU cars' picker lists the cars everyone in the lobby has
 - **New car rules for the host**: minimum and maximum weight, drivetrain (RWD, FWD, AWD, 2WD, or by engine place: FR, FF, MR, RR) and the most front and rear downforce, under Race Rules > Car rules. Garage cars count with their parts and settings. Players on an older version do not see these rules, but the host's game still keeps a car that breaks them from starting
 
@@ -53,7 +55,8 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
 
 ### Little or not tested
 
-- **Time of day:** ray tracing, wet roads, split screen, VR and mod cars at night, and night on a real Windows or Android device
+- **Time of day online:** real internet races, and a spectator joining in the middle of a race
+- **Time of day:** ray tracing, wet roads, split screen, VR, mod cars with liveries at night, and night on a real Windows or Android device
 - **Smarter drivers:** the wait before the race on a phone, and loading a saved replay. A race with them cannot be suspended. They touch walls a little more often than the game's own drivers
 - **Both together:** built and unit tested, not raced here
 - **Windows, Android, macOS and iOS:** the new menus, lobby, spectating and online replays were only tried on Linux
