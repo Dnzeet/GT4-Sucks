@@ -788,7 +788,9 @@ struct RaceHud::Impl {
             const float x_scale = (room > 0 && w > room) ? room / w : 1.0f;
             const int align = (flags & 3) == kCentered ? 2 : (flags & 3) == kEndsAtPen ? 1 : 0;
             const SDL_FColor fc = mod_color(c, opacity);
-            eurostile_font.draw(r, eurostile_px, x, y, align, fc, s, x_scale, shadow, [](float cx, float cy) { return to_ui(cx, cy); });
+            std::string shown = s;
+            std::replace(shown.begin(), shown.end(), '\x7F', '-'); // (an empty time: the disc fonts' dash, which this one lacks)
+            eurostile_font.draw(r, eurostile_px, x, y, align, fc, shown, x_scale, shadow, [](float cx, float cy) { return to_ui(cx, cy); });
             return;
         }
         const float w = room > 0 ? text_width(f, s) : 0;
