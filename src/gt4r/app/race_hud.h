@@ -33,6 +33,7 @@ struct HudState {
     int place = 1;                    // 1 the leader
     bool gt7 = false;                 // ours: the display after Gran Turismo 7's ([video] race_display)
     bool mod = false;                 // ours: a mod's HUD (use_mod_hud) in its place
+    bool gt7_sucks = false;           // ours: built-in GT7 Sucks clean HUD with Eurostile Extended #2 Regular font
     int field_size = 0;               // (gt7, mod) the cars in the race
     struct Standing {
         int place = 0;
@@ -184,6 +185,8 @@ public:
     // The mod's HUD drawn while HudState::mod is on, its pictures read now; null: none. The one already in use (`generation`:
     // App::mods_generation, which counts the mods' changes) is kept as it is.
     void use_mod_hud(const race::ModHud* hud, u32 generation);
+    // Loads the built-in GT7 Sucks HUD (embedded layout, PNGs, and Eurostile Extended #2 Regular font).
+    void use_gt7_sucks_hud();
     // Only a license test's three target times with their trophies (over its results page).
     void draw_license_targets(Ui& ui, const HudState& s);
     // The two-player halves' layouts are the program's (HudState::split).

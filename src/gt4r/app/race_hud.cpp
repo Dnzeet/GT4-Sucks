@@ -1,5 +1,7 @@
 #include "gt4r/app/picture_shape.h"
 #include "gt4r/app/race_hud.h"
+#include "gt4r/app/race_hud_gt7sucks_assets.h"
+#include "gt4r/app/race_hud_gt7sucks_font.h"
 #include "gt4r/app/race_hybrid_monitor.h"
 #include "formats/pcsx2_textures.h"
 #include "gt4r/app/kanji_cells.h"
@@ -709,10 +711,13 @@ struct RaceHud::Impl {
     u32 mod_generation = 0;
     race::HudLayout mod_layout;
     std::map<std::string, Picture> mod_pictures; // by their paths in the HUD's folder
+    bool mod_use_eurostile = false;
+    EurostileFont eurostile_font;
     void drop_mod_hud() {
         for (auto& [name, p] : mod_pictures)
             if (p.texture) SDL_DestroyTexture(p.texture);
-        mod_pictures.clear(), mod_layout = {}, mod_id.clear();
+        mod_pictures.clear(), mod_layout = {}, mod_id.clear(), mod_use_eurostile = false;
+        eurostile_font.destroy();
     }
     static SDL_FColor mod_color(const race::HudColor& c, float opacity) {
         return {float(c.r) / 255, float(c.g) / 255, float(c.b) / 255, std::clamp(float(c.a) / 255 * opacity, 0.0f, 1.0f)};
@@ -762,8 +767,30 @@ struct RaceHud::Impl {
         if (name == "meter") return font("GT4meter", size, 1);
         return font("hm_16", size, 1);
     }
+    static float mod_font_px(const std::string& name, float size) {
+        const float base = name == "title"        ? 22.0f
+                           : name == "times"      ? 19.0f
+                           : name == "digits"     ? 24.0f
+                           : name == "big_digits" ? 44.0f
+                           : name == "meter"      ? 20.0f
+                                                  : 15.0f;
+        return base * size / 100.0f;
+    }
+    float mod_text_width(const std::string& font_name, float size, const FontSpec& f, const std::string& s) const {
+        if (mod_use_eurostile && eurostile_font.ready()) return eurostile_font.measure(mod_font_px(font_name, size), s);
+        return text_width(f, s);
+    }
     // A line no wider than `room` (0: as wide as it is).
-    void mod_line(const FontSpec& f, float x, float y, int flags, const race::HudColor& c, float opacity, const std::string& s, float room, float shadow = 0) {
+    void mod_line(const FontSpec& f, float x, float y, int flags, const race::HudColor& c, float opacity, const std::string& s, float room, float shadow = 0,
+                  float eurostile_px = 0) {
+        if (mod_use_eurostile && eurostile_font.ready() && eurostile_px > 0) {
+            const float w = room > 0 ? eurostile_font.measure(eurostile_px, s) : 0;
+            const float x_scale = (room > 0 && w > room) ? room / w : 1.0f;
+            const int align = (flags & 3) == kCentered ? 2 : (flags & 3) == kEndsAtPen ? 1 : 0;
+            const SDL_FColor fc = mod_color(c, opacity);
+            eurostile_font.draw(r, eurostile_px, x, y, align, fc, s, x_scale, shadow, [](float cx, float cy) { return to_ui(cx, cy); });
+            return;
+        }
         const float w = room > 0 ? text_width(f, s) : 0;
         draw_text(f, x, y, flags, mod_text_color(c), opacity, s, w > room ? room / w : 1, shadow);
     }
@@ -919,13 +946,15 @@ struct RaceHud::Impl {
             if (p.inset <= 0) continue; // (no numbers)
             char words[16];
             std::snprintf(words, sizeof words, "%d", int(std::lround(mark / p.divide)));
-            mod_line(f, cx + d.x * (p.radius - p.inset), p.y + d.y * (p.radius - p.inset) + 4 * p.size / 78, kCentered, color, o, words, 0);
+            mod_line(f, cx + d.x * (p.radius - p.inset), p.y + d.y * (p.radius - p.inset) + 4 * p.size / 78, kCentered, color, o, words, 0, 0,
+                     mod_use_eurostile ? mod_font_px(p.font, p.size) : 0.0f);
         }
     }
     void mod_leaderboard(const race::HudPart& p, float x, float y, const HudState& s) {
         if (s.standings.size() < 2) return;
         const float o = s.opacity, h = p.row_height, line = h * 0.75f;
         const FontSpec names = mod_font(p.font, p.size);
+        const float epx = mod_use_eurostile ? mod_font_px(p.font, p.size) : 0.0f;
         const float number = std::min(h * 1.3f, p.w * 0.25f), gap_room = p.w * 0.3f;
         int last = 0;
         for (const int place : race::hud_board(int(s.standings.size()), std::clamp(s.place, 1, int(s.standings.size())), p.rows)) {
@@ -934,15 +963,15 @@ struct RaceHud::Impl {
             last = place;
             const race::HudColor& words = st.player ? p.own_text : p.text_color;
             if (const race::HudColor& row = st.player ? p.own_color : p.color; row.a) mod_box({x, y, p.w, h - 1}, mod_color(row, o));
-            mod_line(names, x + number / 2, y + line, kCentered, words, o, std::to_string(place), number - 2);
+            mod_line(names, x + number / 2, y + line, kCentered, words, o, std::to_string(place), number - 2, 0, epx);
             float room = p.w - number - 4;
             if (st.gap_ms > 0) {
                 char b[24];
                 std::snprintf(b, sizeof b, "+%.3f", double(st.gap_ms) / 1000);
-                mod_line(names, x + p.w - 4, y + line, kEndsAtPen, words, o, b, gap_room);
-                room -= std::min(text_width(names, b), gap_room) + 6;
+                mod_line(names, x + p.w - 4, y + line, kEndsAtPen, words, o, b, gap_room, 0, epx);
+                room -= std::min(mod_text_width(p.font, p.size, names, b), gap_room) + 6;
             }
-            if (room > 0) mod_line(names, x + number, y + line, 0, words, o, st.name, room);
+            if (room > 0) mod_line(names, x + number, y + line, 0, words, o, st.name, room, 0, epx);
             y += h;
         }
     }
@@ -978,7 +1007,7 @@ struct RaceHud::Impl {
                 words = mod_words(s, v, p);
                 if (words.empty()) continue;
                 f = mod_font(p.font, p.size);
-                w = text_width(f, words);
+                w = mod_text_width(p.font, p.size, f, words);
                 if (p.w > 0) w = std::min(w, p.w);
                 left = p.align == Align::Center ? p.x - w / 2 : p.align == Align::Right ? p.x - w : p.x;
             } else if (round) {
@@ -997,7 +1026,10 @@ struct RaceHud::Impl {
             case Kind::Picture:
                 if (const Picture& pic = mod_pictures[p.picture]; pic.texture) mod_box({x, p.y, w, h}, mod_color(p.color, o), pic.texture);
                 break;
-            case Kind::Text: mod_line(f, x, p.y, p.align == Align::Center ? kCentered : p.align == Align::Right ? kEndsAtPen : 0, p.color, o, words, p.w, p.shadow); break;
+            case Kind::Text:
+                mod_line(f, x, p.y, p.align == Align::Center ? kCentered : p.align == Align::Right ? kEndsAtPen : 0, p.color, o, words, p.w, p.shadow,
+                         mod_use_eurostile ? mod_font_px(p.font, p.size) : 0.0f);
+                break;
             case Kind::Bar: mod_bar(p, {x, p.y, w, h}, v, o); break;
             case Kind::Needle: mod_needle(p, x, v, o); break;
             case Kind::Arc: {
@@ -1139,6 +1171,42 @@ void RaceHud::use_mod_hud(const race::ModHud* hud, u32 generation) {
         }
     }
     LOG_INFO("Race display: the HUD %s (%zu parts, %zu pictures)", hud->id.c_str(), m.mod_layout.parts.size(), m.mod_pictures.size());
+}
+
+void RaceHud::use_gt7_sucks_hud() {
+    static constexpr const char* kBuiltinId = "__builtin__/gt7sucks";
+    Impl& m = *impl_;
+    if (m.mod_id == kBuiltinId) return;
+    m.drop_mod_hud();
+    std::vector<std::string> warnings;
+    std::string error;
+    const std::string_view ini(hud_gt7sucks_assets::kLayoutIni, hud_gt7sucks_assets::kLayoutIniSize);
+    std::optional<race::HudLayout> layout = race::parse_hud(ini, warnings, error);
+    if (!layout) {
+        LOG_WARN("Race display: built-in GT7 Sucks HUD failed to parse: %s", error.c_str());
+        return;
+    }
+    for (const std::string& w : warnings) LOG_WARN("GT7 Sucks HUD: %s", w.c_str());
+    m.mod_id = kBuiltinId;
+    m.mod_generation = 0;
+    m.mod_layout = std::move(*layout);
+    for (const hud_gt7sucks_assets::PictureBlob& blob : hud_gt7sucks_assets::pictures()) {
+        Impl::Picture& pic = m.mod_pictures[blob.name];
+        try {
+            const gt3r::PngImage img = gt3r::decode_png(ByteSpan{blob.data, blob.size}, race::kHudPictureSide, race::kHudPicturePixels);
+            pic.texture = SDL_CreateTexture(m.r, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, int(img.width), int(img.height));
+            if (!pic.texture) throw FormatError(SDL_GetError());
+            SDL_UpdateTexture(pic.texture, nullptr, img.rgba.data(), int(img.width * 4));
+            SDL_SetTextureBlendMode(pic.texture, SDL_BLENDMODE_BLEND);
+            SDL_SetTextureScaleMode(pic.texture, SDL_SCALEMODE_LINEAR);
+            pic.w = float(img.width), pic.h = float(img.height);
+        } catch (const std::exception& e) {
+            LOG_WARN("GT7 Sucks HUD: picture %s: %s", blob.name, e.what());
+        }
+    }
+    m.mod_use_eurostile = m.eurostile_font.init(m.r, hud_gt7sucks_assets::kFontEurostile, hud_gt7sucks_assets::kFontEurostileSize);
+    LOG_INFO("Race display: built-in GT7 Sucks HUD (%zu parts, %zu pictures, eurostile=%s)", m.mod_layout.parts.size(), m.mod_pictures.size(),
+             m.mod_use_eurostile ? "on" : "fallback");
 }
 
 RaceHud::~RaceHud() {
@@ -2265,7 +2333,7 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
     // by the display's parts +0x58: the options' word when the replay's display is on, RaceDisplay::vf56 0x3A2040), without
     // the REPLAY sign (its message is set up hidden, 0x39B6D4: ✔ the original's replay in Display shows none).
     const bool gt7 = s.gt7 && !s.bspec && !s.license && !s.replay; // (ours; the halves of two players are drawn above)
-    const bool mod = s.mod && !impl_->mod_id.empty() && !s.bspec && !s.license && !s.replay; // (a mod's HUD: the whole of it here)
+    const bool mod = (s.mod || s.gt7_sucks) && !impl_->mod_id.empty() && !s.bspec && !s.license && !s.replay; // (a mod's HUD or GT7 Sucks)
     if (mod) {
         impl_->draw_mod(s);
     } else if (gt7) {

@@ -6587,9 +6587,15 @@ public:
         if (setup_.hud && !monitor_up && (!results_shown() || !is_license(sequence_) || (prologue_hud_ && license_page()) || license_fading)) {
             if (hud_ && hud_->ready()) {
                 hud_state_.gt7 = app.video().race_display == settings::RaceDisplay::Gt7;
-                const race::ModHud* mod_hud = app.chosen_mod_hud();
-                hud_->use_mod_hud(mod_hud, app.mods_generation());
-                hud_state_.mod = mod_hud != nullptr;
+                hud_state_.gt7_sucks = app.video().race_display == settings::RaceDisplay::Gt7Sucks;
+                if (hud_state_.gt7_sucks) {
+                    hud_->use_gt7_sucks_hud();
+                    hud_state_.mod = false;
+                } else {
+                    const race::ModHud* mod_hud = app.chosen_mod_hud();
+                    hud_->use_mod_hud(mod_hud, app.mods_generation());
+                    hud_state_.mod = mod_hud != nullptr;
+                }
                 race_->fill(hud_state_, *hud_);
                 clear_line_under_rows();
                 // At the player's finish the display stays full 1 s, then fades out over 0.25 s (RaceDisplay::vf41 0x3A1568,
@@ -6762,7 +6768,8 @@ public:
             else if (setup_.hud) {
                 std::vector<int> places;
                 for (size_t i = 0; i < race_->world().car_count(); ++i) places.push_back(race_->flow().place(i));
-                online_ui_.draw_race(ui, *online_, race_->labels(), places);
+                const bool show_online_list = app.video().race_display != settings::RaceDisplay::Gt7Sucks;
+                online_ui_.draw_race(ui, *online_, race_->labels(), places, show_online_list);
                 if (online_->watching()) online_ui_.draw_watching(ui, *online_, race_->focused(), race_->mount() == kTvView);
                 online_ui_.draw_waiting(ui, *online_);
             }
@@ -9705,7 +9712,10 @@ private:
             }
             if (setup_.bspec) spectator_ = true;
             hud_ = std::make_unique<RaceHud>(app, race_->course().section(course::kSlotMiniMap));
-            if (hud_->ready()) hud_->use_mod_hud(app.chosen_mod_hud(), app.mods_generation()); // (its pictures read here, not in the race)
+            if (hud_->ready()) {
+                if (app.video().race_display == settings::RaceDisplay::Gt7Sucks) hud_->use_gt7_sucks_hud();
+                else hud_->use_mod_hud(app.chosen_mod_hud(), app.mods_generation()); // (its pictures read here, not in the race)
+            }
             prologue_hud_.reset();
             if (!hud_->ready()) { // (Prologue's display)
                 auto p = std::make_unique<PrologueHud>(app, race_->course().section(course::kSlotMiniMap));

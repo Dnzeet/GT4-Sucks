@@ -98,8 +98,9 @@ using WeatherEffects = gt3r::render::WeatherEffects;
 enum class DrawDistance { Original, Unlimited };
 
 // The race display: the disc's own, or one after Gran Turismo 7's (ours; a race the player drives alone on the screen: license
-// tests, B-spec, replays and two-player halves keep the disc's), or a mod's (Video::race_display_mod names it).
-enum class RaceDisplay { Original, Gt7, Mod };
+// tests, B-spec, replays and two-player halves keep the disc's), or the built-in GT7 Sucks clean HUD (Eurostile font, no
+// overlapping online grid list), or a mod's (Video::race_display_mod names it).
+enum class RaceDisplay { Original, Gt7, Gt7Sucks, Mod };
 
 struct Video {
     bool fullscreen = false, vsync = true, show_fps = false;

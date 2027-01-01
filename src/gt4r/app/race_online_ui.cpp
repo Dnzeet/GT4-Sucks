@@ -47,26 +47,28 @@ void OnlineRaceUi::draw_names(Ui& ui, const std::vector<Label>& labels, const st
     }
 }
 
-void OnlineRaceUi::draw_race(Ui& ui, const net::NetRace& net, const std::vector<Label>& labels, const std::vector<int>& places) {
+void OnlineRaceUi::draw_race(Ui& ui, const net::NetRace& net, const std::vector<Label>& labels, const std::vector<int>& places, bool show_list) {
     const std::vector<net::NetRace::Standing> cars = net.standings();
     std::vector<Name> names;
     for (const net::NetRace::Standing& c : cars) names.push_back({c.player, !c.ours && !c.retired, c.ghost});
     draw_names(ui, labels, names);
-    // The players in race order.
-    std::vector<size_t> by_place(cars.size());
-    std::iota(by_place.begin(), by_place.end(), size_t(0));
-    std::stable_sort(by_place.begin(), by_place.end(), [&](size_t a, size_t b) { return a < places.size() && b < places.size() && places[a] < places[b]; });
-    float y = 122;
-    for (size_t k = 0; k < by_place.size(); ++k) {
-        const net::NetRace::Standing& c = cars[by_place[k]];
-        const Color color = c.retired ? Color{150, 150, 150, 160} : c.ours ? Color{255, 214, 90, 235} : Color{255, 255, 255, 220};
-        // (with the map's letter: the car's entry)
-        std::string line = std::to_string(k + 1) + "  " + Ui::elide(c.player, 92) + (by_place[k] < net.seats().size() ? std::string("  ") + char('A' + std::min<size_t>(net.seats()[by_place[k]], 25)) : std::string());
-        if (c.retired) line += "  out";
-        else if (c.finished) line += "  finished";
-        else if (const std::string why = c.ghost ? c.ghost_reason : ""; !why.empty() && why != "the start" && why != "finished" && !(net.watching() && why == "no state yet")) line += why.rfind("round trip", 0) == 0 ? "  (slow link)" : "  (" + why + ")";
-        shadowed(ui, ui.width() - 8 - Ui::text_width(line), y, line, color);
-        y += 12;
+    if (show_list) {
+        // The players in race order.
+        std::vector<size_t> by_place(cars.size());
+        std::iota(by_place.begin(), by_place.end(), size_t(0));
+        std::stable_sort(by_place.begin(), by_place.end(), [&](size_t a, size_t b) { return a < places.size() && b < places.size() && places[a] < places[b]; });
+        float y = 122;
+        for (size_t k = 0; k < by_place.size(); ++k) {
+            const net::NetRace::Standing& c = cars[by_place[k]];
+            const Color color = c.retired ? Color{150, 150, 150, 160} : c.ours ? Color{255, 214, 90, 235} : Color{255, 255, 255, 220};
+            // (with the map's letter: the car's entry)
+            std::string line = std::to_string(k + 1) + "  " + Ui::elide(c.player, 92) + (by_place[k] < net.seats().size() ? std::string("  ") + char('A' + std::min<size_t>(net.seats()[by_place[k]], 25)) : std::string());
+            if (c.retired) line += "  out";
+            else if (c.finished) line += "  finished";
+            else if (const std::string why = c.ghost ? c.ghost_reason : ""; !why.empty() && why != "the start" && why != "finished" && !(net.watching() && why == "no state yet")) line += why.rfind("round trip", 0) == 0 ? "  (slow link)" : "  (" + why + ")";
+            shadowed(ui, ui.width() - 8 - Ui::text_width(line), y, line, color);
+            y += 12;
+        }
     }
     float my = 262;
     for (const net::RaceMessages::Line& m : messages_.lines()) {

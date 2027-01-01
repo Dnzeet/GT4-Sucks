@@ -388,19 +388,22 @@ private:
 #endif
         {
             // (the disc's, ours, then the active mods' HUDs: race/mod_hud.h)
-            std::vector<std::string> names{"Original", "Gran Turismo 7 style"}, ids{"", ""};
+            std::vector<std::string> names{"Original", "Gran Turismo 7 style", "GT7 Sucks"}, ids{"", "", ""};
             for (const race::ModHud& h : app.mod_huds())
                 if (h.usable()) names.push_back(h.layout.name), ids.push_back(h.id);
-            size_t at = v.race_display == settings::RaceDisplay::Gt7 ? 1 : 0;
+            size_t at = v.race_display == settings::RaceDisplay::Gt7 ? 1 : v.race_display == settings::RaceDisplay::Gt7Sucks ? 2 : 0;
             const bool missing = v.race_display == settings::RaceDisplay::Mod && !app.chosen_mod_hud();
             if (missing) names.push_back("Original (the chosen mod is off)"), ids.push_back(v.race_display_mod);
             if (v.race_display == settings::RaceDisplay::Mod)
-                for (size_t i = 2; i < ids.size(); ++i)
+                for (size_t i = 3; i < ids.size(); ++i)
                     if (ids[i] == v.race_display_mod) at = i;
             rows_.choice("Race display", names, at, [set, ids](size_t i) {
                 set([&](auto& n) {
-                    n.race_display = i == 0 ? settings::RaceDisplay::Original : i == 1 ? settings::RaceDisplay::Gt7 : settings::RaceDisplay::Mod;
-                    n.race_display_mod = i < 2 ? std::string() : ids.at(i);
+                    n.race_display = i == 0   ? settings::RaceDisplay::Original
+                                     : i == 1 ? settings::RaceDisplay::Gt7
+                                     : i == 2 ? settings::RaceDisplay::Gt7Sucks
+                                              : settings::RaceDisplay::Mod;
+                    n.race_display_mod = i < 3 ? std::string() : ids.at(i);
                 });
             });
         }

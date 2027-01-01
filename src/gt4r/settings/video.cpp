@@ -69,6 +69,7 @@ Video Video::load(const gt3r::IniDocument& c) {
         const std::string text = c.get(kSection, "race_display").value_or("original");
         const std::string_view word = gt3r::trim(text);
         if (gt3r::to_lower(word) == "gt7") v.race_display = RaceDisplay::Gt7;
+        else if (gt3r::to_lower(word) == "gt7sucks") v.race_display = RaceDisplay::Gt7Sucks;
         else if (word.size() > 4 && gt3r::to_lower(word.substr(0, 4)) == "mod:") v.race_display = RaceDisplay::Mod, v.race_display_mod = word.substr(4);
     }
     v.fps_resolution = flag(c, "fps_resolution", v.fps_resolution);
@@ -131,7 +132,11 @@ void Video::save(gt3r::IniDocument& c) const {
     if (thermal != was.thermal) c.set(kSection, "thermal", thermal ? "auto" : "off");
     on_off("show_fps", show_fps, was.show_fps);
     if (race_display != was.race_display || race_display_mod != was.race_display_mod)
-        c.set(kSection, "race_display", race_display == RaceDisplay::Mod ? "mod:" + race_display_mod : race_display == RaceDisplay::Gt7 ? "gt7" : "original");
+        c.set(kSection, "race_display",
+              race_display == RaceDisplay::Mod        ? "mod:" + race_display_mod
+              : race_display == RaceDisplay::Gt7Sucks ? "gt7sucks"
+              : race_display == RaceDisplay::Gt7      ? "gt7"
+                                                      : "original");
     on_off("fps_resolution", fps_resolution, was.fps_resolution);
     on_off("dynamic_resolution", dynamic_resolution, was.dynamic_resolution);
     on_off("texture_packs", texture_packs, was.texture_packs);
