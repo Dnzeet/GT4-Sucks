@@ -2333,7 +2333,7 @@ void RaceHud::draw(Ui& ui, const HudState& s) {
     // by the display's parts +0x58: the options' word when the replay's display is on, RaceDisplay::vf56 0x3A2040), without
     // the REPLAY sign (its message is set up hidden, 0x39B6D4: ✔ the original's replay in Display shows none).
     const bool gt7 = s.gt7 && !s.bspec && !s.license && !s.replay; // (ours; the halves of two players are drawn above)
-    const bool mod = (s.mod || s.gt7_sucks) && !impl_->mod_id.empty() && !s.bspec && !s.license && !s.replay; // (a mod's HUD or GT7 Sucks)
+    const bool mod = ((s.mod && !s.replay) || s.gt7_sucks) && !impl_->mod_id.empty() && !s.bspec && !s.license; // (a mod's HUD; GT7 Sucks also in replays)
     if (mod) {
         impl_->draw_mod(s);
     } else if (gt7) {
