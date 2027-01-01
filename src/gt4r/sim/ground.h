@@ -35,7 +35,8 @@ constexpr int kSurfaces = 24;
 
 class RoadGround {
 public:
-    explicit RoadGround(const course::Runway& road);
+    // `boxes`: triangles away from a line straight down are passed over by their boxes (the same answers; false to check that).
+    explicit RoadGround(const course::Runway& road, bool boxes = true);
     const course::Runway& road() const { return *road_; }
 
     // 0x3E5A30 in the PlayStation 2's arithmetic: the first road triangle the line from p (x, y, z) straight down to the
@@ -86,6 +87,10 @@ private:
     bool test_cluster(int leaf, const gt3r::ee::F a[3], const gt3r::ee::F b[3], GroundHit& out) const;
 
     const course::Runway* road_;
+    struct Box {
+        float x0, x1, z0, z1;
+    };
+    std::vector<Box> boxes_; // each triangle's across the ground, half a metre wider (a sliver's: everywhere); empty: not used
     std::vector<std::array<gt3r::ee::F, 3>> vf_; // the vertices as the program reads them
     size_t first_ = 0; // the checkpoint with the least distance
     // The walls on a grid of cells for the wall search.

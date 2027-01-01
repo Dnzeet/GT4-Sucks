@@ -20,9 +20,25 @@ int surface_index(u8 material, u8 flags) {
     }
 }
 
-RoadGround::RoadGround(const course::Runway& road) : road_(&road) {
+RoadGround::RoadGround(const course::Runway& road, bool boxes) : road_(&road) {
     vf_.reserve(road.vertices.size());
     for (const course::Runway::Vertex& v : road.vertices) vf_.push_back({gt3r::ee::F(v.pos.x), gt3r::ee::F(v.pos.y), gt3r::ee::F(v.pos.z)});
+    // The triangles' boxes (test_cluster). A point half a metre out of one is on the outer side of an edge by far more than the
+    // single-precision sums there can be off, unless the triangle is thin for its length: those have no box.
+    if (boxes) {
+        constexpr float kAll = std::numeric_limits<float>::infinity();
+        boxes_.assign(road.triangles.size(), {-kAll, kAll, -kAll, kAll});
+        for (size_t i = 0; i < road.triangles.size(); ++i) {
+            const course::Runway::Triangle& t = road.triangles[i];
+            if (std::max({size_t(t.v[0]), size_t(t.v[1]), size_t(t.v[2])}) >= road.vertices.size()) continue;
+            const Vec3 &a = road.vertices[t.v[0]].pos, &b = road.vertices[t.v[1]].pos, &c = road.vertices[t.v[2]].pos;
+            const float x0 = std::min({a.x, b.x, c.x}), x1 = std::max({a.x, b.x, c.x}), z0 = std::min({a.z, b.z, c.z}), z1 = std::max({a.z, b.z, c.z});
+            const double wide = std::hypot(double(x1) - x0, double(z1) - z0);
+            const double area2 = std::fabs((double(b.x) - a.x) * (double(c.z) - a.z) - (double(b.z) - a.z) * (double(c.x) - a.x));
+            if (!(area2 >= wide * (0.03 + 2e-5 * (wide + 1) * (wide + 1)))) continue;
+            boxes_[i] = {x0 - 0.5f, x1 + 0.5f, z0 - 0.5f, z1 + 0.5f};
+        }
+    }
     // The checkpoints rise along the list from the one with the least distance (the list starts mid-lap).
     for (size_t i = 1; i < road.checkpoints.size(); ++i)
         if (road.checkpoints[i].v < road.checkpoints[first_].v) first_ = i;
@@ -55,12 +71,12 @@ const F k255 = F::raw(0x437F0000), k127 = F::raw(0x42FE0000);
 const F kFar = F::raw(0x7FFFFFFF); // 0x6A39F4: the triangle test's first bound
 
 // 0x3E5F40 / 0x3E5FA8
-void cross(F o[3], const F a[3], const F b[3]) {
+inline void cross(F o[3], const F a[3], const F b[3]) {
     o[0] = (a[1] * b[2]) - (a[2] * b[1]);
     o[1] = (a[2] * b[0]) - (a[0] * b[2]);
     o[2] = (a[0] * b[1]) - (a[1] * b[0]);
 }
-F dot(const F a[3], const F b[3]) { return ((a[0] * b[0]) + (a[1] * b[1])) + (a[2] * b[2]); }
+inline F dot(const F a[3], const F b[3]) { return ((a[0] * b[0]) + (a[1] * b[1])) + (a[2] * b[2]); }
 
 } // namespace
 
@@ -72,7 +88,16 @@ bool RoadGround::test_cluster(int leaf, const F a[3], const F b[3], GroundHit& o
     const F d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
     F best = kFar, n[3] = {}, wb = kZero, wc = kZero, w0 = kZero;
     int found = -1;
+    // (straight down but for the walk's rounding: a triangle whose box it is outside of cannot be met)
+    const float ax = a[0].host(), az = a[2].host(), bx = b[0].host(), bz = b[2].host();
+    const float x0 = std::min(ax, bx), x1 = std::max(ax, bx), z0 = std::min(az, bz), z1 = std::max(az, bz);
+    const float slant = 1e-4f * std::fabs(a[1].host() - b[1].host());
+    const bool straight = !boxes_.empty() && x1 - x0 <= slant && z1 - z0 <= slant && r.max.y - r.min.y < 1000.0f;
     for (u16 ti : r.clusters[size_t(leaf)].triangles) {
+        if (straight) {
+            const Box& box = boxes_[ti];
+            if (x1 < box.x0 || box.x1 < x0 || z1 < box.z0 || box.z1 < z0) continue;
+        }
         const course::Runway::Triangle& t = r.triangles[ti];
         const F* v0 = vf_[t.v[0]].data();
         const F* v1 = vf_[t.v[1]].data();

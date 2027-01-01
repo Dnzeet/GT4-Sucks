@@ -68,7 +68,7 @@ Finish any suspended race before you update: a suspended race only resumes in th
 ### Mod cars: sounds
 - **Every mod car can have its own sounds** without changing any other car: engine, exhaust (also a different one per muffler), turbo whistle, blow-off valve, gear whine and backfire
 - The sounds travel with the car online, so other players hear them too
-- **Sound pack tool:** `tools/soundpack.py` makes engine and exhaust sounds from WAV recordings, with a guide in [MODDING.md](https://github.com/sxdot/GT4-SpecII-Revisited/blob/main/docs/MODDING.md#sound-packs)
+- **Sound pack tool:** `tools/soundpack.py` makes engine and exhaust sounds from WAV recordings, with a guide in [MODDING.md](https://github.com/sxdot/GT4-R-Spec/blob/main/docs/MODDING.md#sound-packs)
 
 ### Mod cars: parts and tuning
 - **Mod cars choose their own parts:** which ones they come with, which ones the tune shop sells and what those cost. Before, a mod car always had its donor car's parts
@@ -106,7 +106,7 @@ More patched versions of Spec II v1.10 now start, offline and online. All are ma
 7. with PSP cars and LM Restoration
 8. with PSP cars, LM Restoration and the music patch
 
-**Every other image is still refused.** The checksums are in the [README](https://github.com/sxdot/GT4-SpecII-Revisited/blob/main/README.md). They can all meet in the same lobbies, but a car that a patch adds or changes can only race when every player's disc has the same one.
+**Every other image is still refused.** The checksums are in the [README](https://github.com/sxdot/GT4-R-Spec/blob/main/README.md). They can all meet in the same lobbies, but a car that a patch adds or changes can only race when every player's disc has the same one.
 
 ### Gran Turismo 7 style race display
 - **New option, off by default:** **Settings > Display > Race display** changes the race display to the style of Gran Turismo 7, with a leaderboard of names and live gaps. License tests, B-spec, replays and two-player races keep the original display

@@ -606,9 +606,13 @@ int cmd_ai(Disc& disc, const Args& args) {
             std::rotate(entries.begin(), entries.end() - 1, entries.end());
         }
     }
-    // [smart=<level 0 .. 3>] the smarter drivers, [smart_cars=<n>] for every nth car only (2: each second one).
+    // [smart=<level 0 .. 3>] the smarter drivers, [smart_cars=<n>] for every nth car only (2: each second one),
+    // [threads=<n>] to practice on, [store=<folder>] to keep the plans in.
     sim::ai::SmartRun smart;
     smart.level = int(option(args, "smart", -1));
+    smart.threads = unsigned(option(args, "threads", 0));
+    for (const std::string& a : args)
+        if (a.rfind("store=", 0) == 0) smart.store = a.substr(6);
     if (const int each = int(option(args, "smart_cars", 1)); each > 1)
         for (size_t i = 0; i < entries.size(); ++i) smart.cars.push_back(i % size_t(each) == 0);
     // The passes: a pair of cars changed places by 5 m or more, after the first 15 seconds.

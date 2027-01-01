@@ -21,7 +21,10 @@ Gran Turismo 4's cars, tires and roads.
 - **Practice**: before the race each different car drives the course alone, and its plan is raised where it had grip left and
   lowered where it slid, ran wide or came in too fast. Each corner's best attempts are put together into one plan, which is
   driven again beside the quickest ones, and the best is kept. About
-  20 minutes of driving a car at most, run without a picture on up to four threads. A car that completes no lap is left to
+  20 minutes of driving a car at most, run without a picture on all the machine's threads but two, eight at most (`SmartSetup::threads`).
+  Cars of one model, set up alike, share one practice, wherever they start and whatever their color. The plans are kept in the
+  data folder's `smart_drivers`, each named by the course, the car and the build that found it: a car practices a course once a
+  version of the game. The course's line is kept there too. A car that completes no lap is left to
   the game's driver.
 - **Steering**: by the share of the front tires' grip the corner needs, read back through the tire's own slip curve. Race
   Edition's angle in proportion to it does not suit these tires, which have most of their grip at a small angle.

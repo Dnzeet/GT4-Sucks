@@ -35,6 +35,7 @@ struct SmartRun {
     int level = -1;
     std::vector<bool> cars;
     unsigned threads = 0;
+    std::string store; // SmartSetup::store
 };
 
 // A car of a run: its name for the report and its entry (equipment, rolling start).

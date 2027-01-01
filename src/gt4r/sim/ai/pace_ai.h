@@ -62,6 +62,7 @@ struct PaceRoad {
     };
     // The ground under (x, y), looked for downwards from 2.5 m above height h; false where there is none.
     std::function<bool(F x, F y, F h, Ground& out)> ground;
+    unsigned threads = 1; // to ask it on (its answers the same at once from several)
     std::vector<Wall> walls;
 };
 

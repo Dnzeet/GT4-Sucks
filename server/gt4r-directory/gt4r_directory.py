@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Public lobby directory plus read-only HTTP JSON API for GT4 SpecII Revisited."""
+"""Public lobby directory plus read-only HTTP JSON API for GT4 R-Spec."""
 
 from __future__ import annotations
 
@@ -32,11 +32,11 @@ TTL = 20.0
 PAGE_SIZE = 8
 MAX_LOBBIES = 2000
 # The games whose lobbies are listed: the id a game sends (after a lobby's racing byte in PUBLISH, after the offset in BROWSE),
-# its name on the website and its join links' scheme. GT4 SpecII Revisited's builds before 1.0.1 send none: theirs.
+# its name on the website and its join links' scheme. GT4 R-Spec's builds before 1.0.1 send none: theirs.
 GAMES = {
     "gt3r": ("GT3-Revisited", "gt3r"),
     "gt4r": ("GT4-Revisited", "gt4r"),
-    "gt4r-specii": ("GT4 SpecII Revisited", "gt4specii"),
+    "gt4r-specii": ("GT4 R-Spec", "gt4specii"),
     "tt-rspec": ("Tourist Trophy R-Spec", "ttr"),
 }
 DEFAULT_GAME = "gt4r-specii"

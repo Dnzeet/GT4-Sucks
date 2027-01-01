@@ -35,7 +35,7 @@ The host's part grows with the cars the relay does not see (7 to 10 kbit/s a car
 ## Messages
 
 The numbers and layouts are at the top of the engine's `src/net/spectate.h` (added by `patches/engine/zzz-spectate.patch`).
-The card (`net::WatchCard`: disc, course, rules, each car's player and choice) and the note (`net::WatchNote`: each car's laps,
+The card (`net::WatchCard`: disc, course, rules, the host's time of day, each car's player and choice) and the note (`net::WatchNote`: each car's laps,
 lap times and finish) are the game's own; the relay passes them on unread.
 
 Limits at the relay: 32 spectators a race, 8 from one address, 400 in all, 20 Mbit/s for all of them. Over the last they miss

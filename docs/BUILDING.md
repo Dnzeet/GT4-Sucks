@@ -431,8 +431,8 @@ release's files.
 that name and makes no git tag. For the SpecII release platforms, use `main` and `platforms=all`:
 
 ```bash
-gh workflow run build.yml --repo sxdot/GT4-SpecII-Revisited --ref main -f platforms=all -f release_tag=v0.9.8
-gh release delete v0.9.8 --repo sxdot/GT4-SpecII-Revisited --yes     # only if discarding the draft
+gh workflow run build.yml --repo sxdot/GT4-R-Spec --ref main -f platforms=all -f release_tag=v0.9.8
+gh release delete v0.9.8 --repo sxdot/GT4-R-Spec --yes     # only if discarding the draft
 ```
 
 Without `release_tag`, a manual run builds the packages as workflow artifacts (Actions storage)

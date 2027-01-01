@@ -474,3 +474,47 @@ TEST(disc_road_build_prologue_gtrw) {
     }
     if (!roads) SKIP("no Prologue disc in GT4R_DISC");
 }
+
+// The ground query passes triangles over by their boxes (RoadGround): on every course the same answers, to the bit, as with
+// each triangle tested: at the triangles' centres, on their corners and edges and a little either side of those.
+TEST(disc_road_boxes) {
+    if (test::discs().empty()) SKIP("set GT4R_DISC");
+    for (const auto& disc : test::discs()) {
+        if (disc->info().game != Game::GT4) continue;
+        size_t courses = 0, points = 0, found = 0, differ = 0;
+        for (const gt3r::Volume::Entry& e : disc->volume().entries()) {
+            if (e.path.compare(0, 4, "crs/") != 0 || e.path.find('/', 4) != std::string::npos || e.path.find('.') != std::string::npos) continue;
+            const Bytes data = disc->volume().read(e);
+            if (!course::CourseFile::looks_like_course(data)) continue;
+            const course::CourseFile file = course::CourseFile::parse(data);
+            const ByteSpan road = file.section(data, course::kSlotRunway);
+            if (!course::Runway::is_runway(road)) continue;
+            ++courses;
+            const course::Runway a = course::Runway::parse(road);
+            const sim::RoadGround with(a), without(a, false);
+            const size_t each = std::max<size_t>(1, a.triangles.size() / 3000);
+            for (size_t i = 0; i < a.triangles.size(); i += each) {
+                const course::Runway::Triangle& t = a.triangles[i];
+                const course::Vec3* v[3] = {&a.vertices[t.v[0]].pos, &a.vertices[t.v[1]].pos, &a.vertices[t.v[2]].pos};
+                const float cx = (v[0]->x + v[1]->x + v[2]->x) / 3, cz = (v[0]->z + v[1]->z + v[2]->z) / 3, top = std::max({v[0]->y, v[1]->y, v[2]->y});
+                for (int k = 0; k < 13; ++k) {
+                    const course::Vec3 &p = *v[k % 3], &q = *v[(k + 1) % 3];
+                    float x = cx, z = cz;
+                    if (k < 6) x = k < 3 ? p.x : (p.x + q.x) / 2, z = k < 3 ? p.z : (p.z + q.z) / 2; // (a corner, an edge's middle)
+                    else if (k < 12) { // (0.01 m and 0.6 m further out than a corner)
+                        const float dx = p.x - cx, dz = p.z - cz, l = std::max(1e-3f, std::hypot(dx, dz)), by = k < 9 ? 0.01f : 0.6f;
+                        x = p.x + dx / l * by, z = p.z + dz / l * by;
+                    }
+                    const gt3r::ee::F from[3] = {gt3r::ee::F(x), gt3r::ee::F(top + 2.5f), gt3r::ee::F(z)};
+                    sim::GroundHit h, g;
+                    const bool fh = with.query(from, h), fg = without.query(from, g);
+                    ++points, found += fg;
+                    differ += fh != fg || (fh && (h.triangle != g.triangle || h.cluster != g.cluster || std::memcmp(&h.point, &g.point, sizeof h.point) != 0 ||
+                                                  std::memcmp(&h.normal, &g.normal, sizeof h.normal) != 0 || h.material != g.material || h.flags != g.flags));
+                }
+            }
+        }
+        std::printf("  %zu courses, %zu points, %zu on the road, %zu differ\n", courses, points, found, differ);
+        CHECK(differ == 0 && found > 0);
+    }
+}

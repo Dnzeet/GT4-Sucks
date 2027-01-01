@@ -1,6 +1,7 @@
 #include "gt4r/race/car_visual.h"
 #include "gt4r/race/car_lods.h"
 
+#include "base/file.h"
 #include "base/log.h"
 #include "formats/course/course_model.h"
 #include "formats/json.h"
@@ -1382,7 +1383,30 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
         }
         to_gpu(body_[size_t(brake)], std::move(m));
         // (The bodies whose script moves parts of them keep the one body: theirs is split into bands and parts above.)
-        if (opt.night_body && !opt.lamp_level && !own_body_ && !moving_) {
+        if (opt.night_body && !opt.lamp_level && own_body_ && mod && !moving_ && !opt.mod_night_path.empty()) {
+            // shown_body() follows the lamp switch. Keep the day body's caster, occluder and cameras.
+            // A static mod body has one slot per time of day, with brake lamps handled by the shader.
+            try {
+                auto bytes = gt3r::read_host_file(opt.mod_night_path);
+                if (!bytes) throw FormatError("Cannot read the night model.");
+                ModCarBody night = *mod;
+                night.glb_path = opt.mod_night_path;
+                night.glb = std::make_shared<const Bytes>(std::move(*bytes));
+                std::vector<SpeedPose> night_poses;
+                scene::Model lit = own_body(night, spec, name, opt.generate_mod_lods, spoiler, night_poses);
+                decltype(body_shown_) levels{};
+                for (const scene::Mesh& mesh : lit.meshes) {
+                    if (mesh.indices.size() < 3) continue;
+                    if (mesh.lod < 0 || mesh.lod >= int(levels.size())) throw FormatError("Invalid night model level.");
+                    levels[size_t(mesh.lod)] = true;
+                }
+                if (lit.meshes.empty() || levels != body_shown_ || !night_poses.empty())
+                    throw FormatError("Night model has different levels or moving parts.");
+                to_gpu(night_body_[0], std::move(lit));
+            } catch (const std::exception& e) {
+                LOG_WARN("Car %s: keeping the day body after failing to load night model %s (%s)", name.c_str(), opt.mod_night_path.c_str(), e.what());
+            }
+        } else if (opt.night_body && !opt.lamp_level && !own_body_ && !moving_) {
             scene::Model lit = body_levels(brake, -1, turned, {}, true);
             if (mod && mod->fit) gt3r::fit_body(lit, *mod->fit);
             if (!lit.meshes.empty()) to_gpu(night_body_[size_t(brake)], std::move(lit));

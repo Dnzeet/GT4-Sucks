@@ -2,7 +2,8 @@
   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
   "format": 1,
   "name": "GT4 R-Spec",
-  "repo": "sxdot/GT4-SpecII-Revisited",
+  "repo": "sxdot/GT4-R-Spec",
+  "handles_discord_presence": true,
   "inputs": [
     {
       "id": "game",
@@ -490,6 +491,7 @@
       }
     },
     "linux": {
+      "glibc": "2.35",
       "minimum": { "os": "Linux x86-64", "gpu": "Vulkan or OpenGL ES 3.0" }
     },
     "macos": {

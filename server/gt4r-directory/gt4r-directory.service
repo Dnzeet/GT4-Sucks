@@ -1,5 +1,5 @@
 [Unit]
-Description=GT4 SpecII Revisited lobby directory and website API
+Description=GT4 R-Spec lobby directory and website API
 After=network-online.target
 Wants=network-online.target
 

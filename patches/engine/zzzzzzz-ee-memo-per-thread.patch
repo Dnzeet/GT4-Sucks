@@ -1,0 +1,49 @@
+--- a/src/base/ee_float.cpp
++++ b/src/base/ee_float.cpp
+@@ -158,7 +158,9 @@
+     const u32 hi = u32(p >> 47) & 1;
+     // The lost carry is one unit of column 16: it can only move the result when the bits below the result's last place are
+     // under 2^16, so only then does the tree need working out.
+-    if ((p & ((u64(1) << (23 + hi)) - 1)) < (u64(1) << 16)) p = booth_tree_product(x, y);
++    // Nor is there one where b's low 16 bits are zero (1, 1/2, small whole numbers): its first eight rows are, and the others
++    // begin at column 16.
++    if ((p & ((u64(1) << (23 + hi)) - 1)) < (u64(1) << 16) && (y & 0xFFFF)) p = booth_tree_product(x, y);
+     const u32 top = u32(p >> 47) & 1;
+     const s32 e = s32(ea + eb) - 127 + s32(top);
+     if (e <= 0) {
+@@ -237,7 +239,15 @@
+ private:
+     alignas(64) std::atomic<u64> e_[1024] = {};
+ };
+-constinit Memo g_quotients, g_roots;
++// (each thread its own, where threads' variables are cheap: several races stepped at once kept putting each other's results out
++// of a shared one, and its cache lines went from core to core. Android's before API 29 are looked up by a call.)
++#if defined(__ANDROID__) && __ANDROID_API__ < 29
++#define GT3R_EE_MEMO constinit
++#else
++#define GT3R_EE_MEMO constinit thread_local
++#endif
++GT3R_EE_MEMO Memo g_quotients;
++GT3R_EE_MEMO Memo g_roots;
+ 
+ u32 quotient(u32 x, u32 y) { // (24-bit mantissas)
+     const u32 x23 = x & 0x7FFFFFu, y23 = y & 0x7FFFFFu, slot = (x23 ^ (y23 * 0x9E3779B1u >> 22)) & 1023;
+--- a/src/base/ee_math.cpp
++++ b/src/base/ee_math.cpp
+@@ -55,7 +55,15 @@
+     static u32 slot(u32 x) { return (x * 0x9E3779B1u) >> (32 - kBits); }
+     alignas(64) std::atomic<u64> e_[1u << kBits] = {u64(1) << 32};
+ };
+-constinit Memo g_sin, g_cos;
++// (each thread its own, where threads' variables are cheap: several races stepped at once kept putting each other's results out
++// of a shared one, and its cache lines went from core to core. Android's before API 29 are looked up by a call.)
++#if defined(__ANDROID__) && __ANDROID_API__ < 29
++#define GT3R_EE_MEMO constinit
++#else
++#define GT3R_EE_MEMO constinit thread_local
++#endif
++GT3R_EE_MEMO Memo g_sin;
++GT3R_EE_MEMO Memo g_cos;
+ 
+ } // namespace
+ 
