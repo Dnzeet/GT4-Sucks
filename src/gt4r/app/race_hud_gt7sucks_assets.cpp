@@ -79,10 +79,10 @@ option = lap
 [leaderboard standings]
 x = 18
 y = 97
-w = 180
+w = 212
 rows = 8
 row_height = 17.8
-size = 40
+size = 56
 color = #101C3096
 text_color = #FFFFFF
 own_color = #E6E8ECF0
@@ -93,9 +93,9 @@ when = cars > 1
 
 font = text
 [box gap leader]
-x = 154
+x = 178
 y = 252
-w = 44
+w = 52
 h = 15
 color = #C81420F0
 when = !leader, cars > 1
@@ -103,13 +103,13 @@ side = left
 option = position
 
 [text gap leader]
-x = 176
+x = 204
 y = 263
 text = +{gap_leader}
 font = text
-size = 46
+size = 58
 align = center
-w = 40
+w = 50
 when = !leader, cars > 1
 side = left
 option = position
@@ -117,7 +117,7 @@ option = position
 [box gap ahead]
 x = 18
 y = 269
-w = 180
+w = 212
 h = 14
 color = #080A0EB0
 when = !leader, cars > 1
@@ -129,18 +129,18 @@ x = 24
 y = 279
 text = AHEAD
 font = text
-size = 48
+size = 60
 color = #C4CAD4
 when = !leader, cars > 1
 side = left
 option = position
 
 [text ahead gap]
-x = 193
+x = 225
 y = 279
 text = + {gap_ahead}
 font = text
-size = 48
+size = 60
 align = right
 when = !leader, cars > 1
 side = left
@@ -149,7 +149,7 @@ option = position
 [box gap behind]
 x = 18
 y = 285
-w = 180
+w = 212
 h = 14
 color = #080A0EB0
 when = place < cars
@@ -161,18 +161,18 @@ x = 24
 y = 295
 text = BEHIND
 font = text
-size = 48
+size = 60
 color = #C4CAD4
 when = place < cars
 side = left
 option = position
 
 [text behind gap]
-x = 193
+x = 225
 y = 295
 text = - {gap_behind}
 font = text
-size = 48
+size = 60
 align = right
 when = place < cars
 side = left
@@ -692,17 +692,7 @@ y = 449
 w = 14
 h = 14
 picture = limit_on.png
-when = side_force > 1.2, brake > 0.8
-blink = yes
-option = meter
-
-[picture limit on left]
-x = 463
-y = 449
-w = 14
-h = 14
-picture = limit_on.png
-when = side_force < -1.2, brake > 0.8
+when = asm_active
 blink = yes
 option = meter
 
