@@ -1,0 +1,1637 @@
+diff --git a/README.md b/README.md
+index 2de23a58..cc92e9a1 100644
+--- a/README.md
++++ b/README.md
+@@ -3,7 +3,7 @@
+ </p>
+ 
+ <p align="center">
+-  <a href="https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0--rc1-1f5fbf?style=flat-square&labelColor=555" alt="release v1.2.0-rc1"></a>
++  <a href="https://github.com/sxdot/GT4-R-Spec/releases/latest"><img src="https://img.shields.io/badge/release-v1.2.0--rc1-1f5fbf?style=flat-square&labelColor=555" alt="release v1.2.0-rc1"></a>
+   <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Android%20%7C%20VR-1f5fbf?style=flat-square&labelColor=555" alt="platforms">
+   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-1f5fbf?style=flat-square&labelColor=555" alt="license MIT"></a>
+   <a href="https://www.gtmods.site"><img src="https://img.shields.io/badge/site-www.gtmods.site-1f5fbf?style=flat-square&labelColor=555" alt="gtmods.site"></a>
+@@ -18,7 +18,7 @@
+ </p>
+ <p align="center">
+   <a href="https://discord.gg/FAaYMn8AFM"><img src="https://img.shields.io/badge/Discord-GT4%20SpecII%20Revisited%20%26%20GT%20Mod%20Manager-5865F2?style=for-the-badge&logo=discord&logoColor=white" alt="Discord" height="32"></a>
+-  <a href="https://github.com/sxdot/GT4-SpecII-Revisited/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-24292f?style=for-the-badge&logo=github&logoColor=white" alt="Discussions" height="32"></a>
++  <a href="https://github.com/sxdot/GT4-R-Spec/discussions"><img src="https://img.shields.io/badge/GitHub-Discussions-24292f?style=for-the-badge&logo=github&logoColor=white" alt="Discussions" height="32"></a>
+ </p>
+ 
+ <p align="center">
+@@ -94,25 +94,25 @@ saved games. The Japanese release's own driving rules are still being added (it
+ 
+ ## Installing
+ 
+-Download the package for your computer or phone from the [GT4 R-Spec Releases](https://github.com/sxdot/GT4-SpecII-Revisited/releases) page. Each
++Download the package for your computer or phone from the [GT4 R-Spec Releases](https://github.com/sxdot/GT4-R-Spec/releases) page. Each
+ release lists `SHA256SUMS`, and every file carries a build attestation: `gh attestation verify
+ <file> --repo <owner>/<repository>` checks that it was built by this repository's workflow from the
+ tagged source. The packages are not signed with a developer certificate, so the first launch
+ needs one extra step:
+ 
+-- **Windows** (x64): [`gt4-r-spec-windows-x64.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-windows-x64.zip). Unzip it and run `gt4r.exe`. If SmartScreen says
++- **Windows** (x64): [`gt4-r-spec-windows-x64.zip`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-windows-x64.zip). Unzip it and run `gt4r.exe`. If SmartScreen says
+   "Windows protected your PC", choose **More info → Run anyway**.
+-- **Windows with a PC VR headset** (x64): [`gt4-r-spec-windows-x64-vr.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-windows-x64-vr.zip). New in 0.9.9
++- **Windows with a PC VR headset** (x64): [`gt4-r-spec-windows-x64-vr.zip`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-windows-x64-vr.zip). New in 0.9.9
+   and not yet tried on a headset ([docs/VR.md](docs/VR.md)).
+-- **macOS** (12 or later, Apple silicon): [`gt4-r-spec-macos-arm64.zip`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-macos-arm64.zip). Unzip it and open
++- **macOS** (12 or later, Apple silicon): [`gt4-r-spec-macos-arm64.zip`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-macos-arm64.zip). Unzip it and open
+   `gt4r.app`; when macOS blocks it, choose **Open Anyway** in **System Settings → Privacy & Security**. New in 0.9.9.
+-- **Linux** (x86_64): [`gt4-r-spec-linux-x86_64.tar.gz`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-linux-x86_64.tar.gz). Extract it and run `bin/gt4r`. Or
+-  [`gt4-r-spec-linux-x86_64.AppImage`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-linux-x86_64.AppImage): make it executable (`chmod +x gt4-r-spec-linux-x86_64.AppImage`) and run it. 3D needs a
++- **Linux** (x86_64): [`gt4-r-spec-linux-x86_64.tar.gz`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-linux-x86_64.tar.gz). Extract it and run `bin/gt4r`. Or
++  [`gt4-r-spec-linux-x86_64.AppImage`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-linux-x86_64.AppImage): make it executable (`chmod +x gt4-r-spec-linux-x86_64.AppImage`) and run it. 3D needs a
+   Vulkan driver (Mesa's `mesa-vulkan-drivers` on AMD and Intel, or your GPU maker's), or on
+   older GPUs OpenGL ES 3.0.
+-- **Linux** (arm64, also for Linux VR headsets): [`gt4-r-spec-linux-arm64-vr.AppImage`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-linux-arm64-vr.AppImage).
++- **Linux** (arm64, also for Linux VR headsets): [`gt4-r-spec-linux-arm64-vr.AppImage`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-linux-arm64-vr.AppImage).
+   Make it executable and run it; without a headset it plays on the screen. New in 0.9.9.
+-- **Android** (7.0 or later, arm64 or x86_64, with Vulkan): [`gt4-r-spec-android.apk`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-android.apk). Open it on the
++- **Android** (7.0 or later, arm64 or x86_64, with Vulkan): [`gt4-r-spec-android.apk`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-android.apk). Open it on the
+   phone or tablet (from the browser's downloads or the Files app) and allow installing apps from
+   that source when Android asks. Where Android requires verified developers for apps installed
+   this way, use its install flow for unverified apps (in Developer options), or install it from a
+@@ -123,7 +123,7 @@ needs one extra step:
+   that version before installing v0.9.7 or newer. A copy you built yourself is signed with another key: Android won't update it
+   with the release's APK, so uninstall it first, which deletes its storage (move the saves out
+   through the Files app, "GT4 R-Spec", before).
+-- **Meta Quest**: [`gt4-r-spec-quest.apk`](https://github.com/sxdot/GT4-SpecII-Revisited/releases/latest/download/gt4-r-spec-quest.apk). Install it with `adb install gt4-r-spec-quest.apk` or
++- **Meta Quest**: [`gt4-r-spec-quest.apk`](https://github.com/sxdot/GT4-R-Spec/releases/latest/download/gt4-r-spec-quest.apk). Install it with `adb install gt4-r-spec-quest.apk` or
+   SideQuest ([android/README.md](android/README.md)). New in 0.9.9 and not yet tried on a headset.
+ - **iPhone and iPad** (iOS 16 or later): there is no package, because an iOS app has to be signed for the device it
+   runs on. Build it on a Mac and install it with Xcode and your own Apple ID; a free account is enough
+diff --git a/docs/BUILDING.md b/docs/BUILDING.md
+index ba8b3332..5a4f3d69 100644
+--- a/docs/BUILDING.md
++++ b/docs/BUILDING.md
+@@ -431,8 +431,8 @@ release's files.
+ that name and makes no git tag. For the SpecII release platforms, use `main` and `platforms=all`:
+ 
+ ```bash
+-gh workflow run build.yml --repo sxdot/GT4-SpecII-Revisited --ref main -f platforms=all -f release_tag=v0.9.8
+-gh release delete v0.9.8 --repo sxdot/GT4-SpecII-Revisited --yes     # only if discarding the draft
++gh workflow run build.yml --repo sxdot/GT4-R-Spec --ref main -f platforms=all -f release_tag=v0.9.8
++gh release delete v0.9.8 --repo sxdot/GT4-R-Spec --yes     # only if discarding the draft
+ ```
+ 
+ Without `release_tag`, a manual run builds the packages as workflow artifacts (Actions storage)
+diff --git a/docs/NEXT_RELEASE.md b/docs/NEXT_RELEASE.md
+index ed0df2a8..e074a883 100644
+--- a/docs/NEXT_RELEASE.md
++++ b/docs/NEXT_RELEASE.md
+@@ -12,10 +12,12 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
+ 
+ ### Quick race
+ - **Time of day**: race at dawn, morning, midday, evening, sunset, dusk, twilight or night, and let the clock run while you race with *Time speed*. Lamps and headlight beams come on after sunset. Courses made for evening or night keep their own light
+-- **Smarter drivers**: opponents that practice the course and then race on their own line, at four levels (Easy, Normal, Hard, Professional). The first race with new cars or on a new course can take a few minutes to start. Tarmac courses only
++- **Mod cars' lights** come on at dusk and go off at dawn while the clock runs, on cars that come with a night model. Thanks to [JacobF9K00](https://github.com/JacobF9K00)
++- **Smarter drivers**: opponents that practice the course and then race on their own line, at four levels (Easy, Normal, Hard, Professional). The first race with new car models or on a new course takes longer to start, cars of one model learn the course together, and what they learned is kept for next time. Tarmac courses only
+ - Both are off until you choose them, and both are based on [VeganPizza40](https://github.com/VeganPizza40)'s work in [GT3 Race Edition](https://github.com/VeganPizza40/GT3-Race-Edition). Thank you!
+ 
+ ### Online
++- **Time of day online**: the host picks the time of day and how fast it goes by under Race Rules, and everyone races under the same sky, spectators included. Players on an older version can still join, and see the course's own light
+ - **The car picker only shows cars the lobby allows**: the host's power limit, tires, favorites and garage rules, and the PSP cars and LM Restoration patches. It follows along while it is open when the host changes a rule or a player comes or goes. The CPU cars' picker lists the cars everyone in the lobby has
+ - **New car rules for the host**: minimum and maximum weight, drivetrain (RWD, FWD, AWD, 2WD, or by engine place: FR, FF, MR, RR) and the most front and rear downforce, under Race Rules > Car rules. Garage cars count with their parts and settings. Players on an older version do not see these rules, but the host's game still keeps a car that breaks them from starting
+ 
+@@ -53,7 +55,8 @@ empty this file for the version after it. The [notes for us](#notes-for-us-not-f
+ 
+ ### Little or not tested
+ 
+-- **Time of day:** ray tracing, wet roads, split screen, VR and mod cars at night, and night on a real Windows or Android device
++- **Time of day online:** real internet races, and a spectator joining in the middle of a race
++- **Time of day:** ray tracing, wet roads, split screen, VR, mod cars with liveries at night, and night on a real Windows or Android device
+ - **Smarter drivers:** the wait before the race on a phone, and loading a saved replay. A race with them cannot be suspended. They touch walls a little more often than the game's own drivers
+ - **Both together:** built and unit tested, not raced here
+ - **Windows, Android, macOS and iOS:** the new menus, lobby, spectating and online replays were only tried on Linux
+diff --git a/docs/PLAYING.md b/docs/PLAYING.md
+index 4cad9a43..17c07e7e 100644
+--- a/docs/PLAYING.md
++++ b/docs/PLAYING.md
+@@ -83,12 +83,14 @@ language, and the options' Language changes it.
+    *Time of day* draws a race at another hour (Dawn, Morning, Midday, Evening, Sunset, Dusk, Twilight or Night), and *Time
+    speed* lets the clock run while you race, from ten minutes of the day to eight hours in each minute of the race. The
+    cars' lamps and headlights come on after sunset. It is there in a custom race, Arcade's single race and the events of
+-   Gran Turismo mode, and in their replays. The courses made for the evening or the night (Special Stage Route 5, Hong Kong,
+-   Seattle, Motegi and others) keep their own light, and so do the license tests, the missions and online races. The shadows
++   Gran Turismo mode, in online races (the host sets it, below), and in their replays. The courses made for the evening or the night (Special Stage Route 5, Hong Kong,
++   Seattle, Motegi and others) keep their own light, and so do the license tests and the missions. The shadows
+    on the ground are part of the course and do not turn with the sun; they darken with it.
+    *Smarter drivers* gives your opponents another driver than the game's: Easy, Normal, Hard or Professional (Off is the game's
+-   own). They learn the course before the race, so the first start with new cars or on a new course takes a while, up to a few
+-   minutes with many different cars; the next race with the same ones starts at once. It is there in a custom race, Arcade's
++   own). They learn the course before the race, so the first start with new cars or on a new course takes a while, longer with
++   more different models on the grid (cars of one model learn it once between them; a custom race's
++   *Different models, at most* keeps their number down). What they learned is kept: the next race with
++   the same ones starts at once, also after the game was closed. It is there in a custom race, Arcade's
+    single race and Gran Turismo mode's events, not on dirt and snow or in license tests, missions and online races. A race
+    with it cannot be suspended.
+ 
+@@ -699,7 +701,9 @@ Gran Turismo 4: Prologue has no such race. Leaving the lobby goes back to where
+ 2. The lobby: the grid of players with their cars, whether they are ready and their round trip; the race rules; your car;
+    and the session. The host chooses the course (every course of the disc, whatever your saved game has open, and the host's
+    mod courses), the laps,
+-   above which round trip two cars drive through each other, tire wear, the boost for the cars behind, the car rules (a
++   above which round trip two cars drive through each other, tire wear, the boost for the cars behind, the time of day and
++   how fast it goes by (Race Rules; the same light for everyone, spectators included; a course made for the evening or the
++   night keeps its own), the car rules (a
+    power limit, garage cars or not, and every car or each player's favorites alone) and the allowed tires: any of the tire
+    kinds, or one alone for everybody. Everyone else sees them.
+ 3. Your car: Cross on *Change car* opens the car picker; Left and Right step through your saved game's garage cars, which
+@@ -738,6 +742,8 @@ laps = 2
+ ghost_ms = 150           ; contact up to this round trip; 0: always
+ tire_wear = 0
+ boost = 0                ; 0 none, 1 weak, 2 strong
++time = track             ; track (the course's own), dawn, morning, midday, evening, sunset, dusk, twilight, night
++time_speed = 0           ; clock seconds a second: 0, 10, 30, 60, 120, 240, 480
+ max_power = 0            ; PS; 0: no limit
+ min_weight = 0           ; kg; 0: no limit
+ max_weight = 0           ; kg; 0: no limit
+diff --git a/docs/RELEASE_NOTES.md b/docs/RELEASE_NOTES.md
+index 348fe1dd..bb5c79f5 100644
+--- a/docs/RELEASE_NOTES.md
++++ b/docs/RELEASE_NOTES.md
+@@ -68,7 +68,7 @@ Finish any suspended race before you update: a suspended race only resumes in th
+ ### Mod cars: sounds
+ - **Every mod car can have its own sounds** without changing any other car: engine, exhaust (also a different one per muffler), turbo whistle, blow-off valve, gear whine and backfire
+ - The sounds travel with the car online, so other players hear them too
+-- **Sound pack tool:** `tools/soundpack.py` makes engine and exhaust sounds from WAV recordings, with a guide in [MODDING.md](https://github.com/sxdot/GT4-SpecII-Revisited/blob/main/docs/MODDING.md#sound-packs)
++- **Sound pack tool:** `tools/soundpack.py` makes engine and exhaust sounds from WAV recordings, with a guide in [MODDING.md](https://github.com/sxdot/GT4-R-Spec/blob/main/docs/MODDING.md#sound-packs)
+ 
+ ### Mod cars: parts and tuning
+ - **Mod cars choose their own parts:** which ones they come with, which ones the tune shop sells and what those cost. Before, a mod car always had its donor car's parts
+@@ -106,7 +106,7 @@ More patched versions of Spec II v1.10 now start, offline and online. All are ma
+ 7. with PSP cars and LM Restoration
+ 8. with PSP cars, LM Restoration and the music patch
+ 
+-**Every other image is still refused.** The checksums are in the [README](https://github.com/sxdot/GT4-SpecII-Revisited/blob/main/README.md). They can all meet in the same lobbies, but a car that a patch adds or changes can only race when every player's disc has the same one.
++**Every other image is still refused.** The checksums are in the [README](https://github.com/sxdot/GT4-R-Spec/blob/main/README.md). They can all meet in the same lobbies, but a car that a patch adds or changes can only race when every player's disc has the same one.
+ 
+ ### Gran Turismo 7 style race display
+ - **New option, off by default:** **Settings > Display > Race display** changes the race display to the style of Gran Turismo 7, with a leaderboard of names and live gaps. License tests, B-spec, replays and two-player races keep the original display
+diff --git a/docs/specs/net.md b/docs/specs/net.md
+index e13f7738..8479f7e5 100644
+--- a/docs/specs/net.md
++++ b/docs/specs/net.md
+@@ -291,6 +291,7 @@ laps apart, once one has finished, before the first state, after its player left
+ | Laps, order, finish | as any race; the times are the owners' | as any race |
+ | Tire wear | the host's setting by `lan_wear` (0x354F30's numbers from the program) | the same |
+ | Boost | by `lan_boost` (0x354EB8's numbers), the rubber band from the leader; off by default | the same |
++| Time of day (ours) | the host's (`RaceRules::day_time`, `day_speed`: `race/time_of_day.h`'s named times and speeds); the clock counts the steps since the countdown began, which the machines share; the picture alone, so a build that knows none races along under the course's own light. A spectator takes the clock up where the players' stands | none |
+ | Fuel | as the race row's (`sample_entry_1`) on the course | the same |
+ | Penalty | none | none: the host's kind is sent, but the conductor's virtual 26 (0x34CA20) takes it only in a `RaceArcadeSingle` (0x3BFD00); a LAN race keeps its row's, which has none |
+ | Handicap | none | none |
+diff --git a/docs/specs/smart_drivers.md b/docs/specs/smart_drivers.md
+index 36af81f8..61f9e9a7 100644
+--- a/docs/specs/smart_drivers.md
++++ b/docs/specs/smart_drivers.md
+@@ -21,7 +21,10 @@ Gran Turismo 4's cars, tires and roads.
+ - **Practice**: before the race each different car drives the course alone, and its plan is raised where it had grip left and
+   lowered where it slid, ran wide or came in too fast. Each corner's best attempts are put together into one plan, which is
+   driven again beside the quickest ones, and the best is kept. About
+-  20 minutes of driving a car at most, run without a picture on up to four threads. A car that completes no lap is left to
++  20 minutes of driving a car at most, run without a picture on all the machine's threads but two, eight at most (`SmartSetup::threads`).
++  Cars of one model, set up alike, share one practice, wherever they start and whatever their color. The plans are kept in the
++  data folder's `smart_drivers`, each named by the course, the car and the build that found it: a car practices a course once a
++  version of the game. The course's line is kept there too. A car that completes no lap is left to
+   the game's driver.
+ - **Steering**: by the share of the front tires' grip the corner needs, read back through the tire's own slip curve. Race
+   Edition's angle in proportion to it does not suit these tires, which have most of their grip at a small angle.
+diff --git a/docs/specs/spectate.md b/docs/specs/spectate.md
+index c75e51ce..6b3f0fe6 100644
+--- a/docs/specs/spectate.md
++++ b/docs/specs/spectate.md
+@@ -35,7 +35,7 @@ The host's part grows with the cars the relay does not see (7 to 10 kbit/s a car
+ ## Messages
+ 
+ The numbers and layouts are at the top of the engine's `src/net/spectate.h` (added by `patches/engine/zzz-spectate.patch`).
+-The card (`net::WatchCard`: disc, course, rules, each car's player and choice) and the note (`net::WatchNote`: each car's laps,
++The card (`net::WatchCard`: disc, course, rules, the host's time of day, each car's player and choice) and the note (`net::WatchNote`: each car's laps,
+ lap times and finish) are the game's own; the relay passes them on unread.
+ 
+ Limits at the relay: 32 spectators a race, 8 from one address, 400 in all, 20 Mbit/s for all of them. Over the last they miss
+diff --git a/packaging/recomplauncher.json b/packaging/recomplauncher.json
+index 99f54b09..06fcd599 100644
+--- a/packaging/recomplauncher.json
++++ b/packaging/recomplauncher.json
+@@ -2,7 +2,8 @@
+   "$schema": "https://recomplauncher.com/schema/recomplauncher.json",
+   "format": 1,
+   "name": "GT4 R-Spec",
+-  "repo": "sxdot/GT4-SpecII-Revisited",
++  "repo": "sxdot/GT4-R-Spec",
++  "handles_discord_presence": true,
+   "inputs": [
+     {
+       "id": "game",
+@@ -490,6 +491,7 @@
+       }
+     },
+     "linux": {
++      "glibc": "2.35",
+       "minimum": { "os": "Linux x86-64", "gpu": "Vulkan or OpenGL ES 3.0" }
+     },
+     "macos": {
+diff --git a/patches/engine/zzzzzzz-ee-memo-per-thread.patch b/patches/engine/zzzzzzz-ee-memo-per-thread.patch
+new file mode 100644
+index 00000000..3012e2bc
+--- /dev/null
++++ b/patches/engine/zzzzzzz-ee-memo-per-thread.patch
+@@ -0,0 +1,49 @@
++--- a/src/base/ee_float.cpp
+++++ b/src/base/ee_float.cpp
++@@ -158,7 +158,9 @@
++     const u32 hi = u32(p >> 47) & 1;
++     // The lost carry is one unit of column 16: it can only move the result when the bits below the result's last place are
++     // under 2^16, so only then does the tree need working out.
++-    if ((p & ((u64(1) << (23 + hi)) - 1)) < (u64(1) << 16)) p = booth_tree_product(x, y);
+++    // Nor is there one where b's low 16 bits are zero (1, 1/2, small whole numbers): its first eight rows are, and the others
+++    // begin at column 16.
+++    if ((p & ((u64(1) << (23 + hi)) - 1)) < (u64(1) << 16) && (y & 0xFFFF)) p = booth_tree_product(x, y);
++     const u32 top = u32(p >> 47) & 1;
++     const s32 e = s32(ea + eb) - 127 + s32(top);
++     if (e <= 0) {
++@@ -237,7 +239,15 @@
++ private:
++     alignas(64) std::atomic<u64> e_[1024] = {};
++ };
++-constinit Memo g_quotients, g_roots;
+++// (each thread its own, where threads' variables are cheap: several races stepped at once kept putting each other's results out
+++// of a shared one, and its cache lines went from core to core. Android's before API 29 are looked up by a call.)
+++#if defined(__ANDROID__) && __ANDROID_API__ < 29
+++#define GT3R_EE_MEMO constinit
+++#else
+++#define GT3R_EE_MEMO constinit thread_local
+++#endif
+++GT3R_EE_MEMO Memo g_quotients;
+++GT3R_EE_MEMO Memo g_roots;
++ 
++ u32 quotient(u32 x, u32 y) { // (24-bit mantissas)
++     const u32 x23 = x & 0x7FFFFFu, y23 = y & 0x7FFFFFu, slot = (x23 ^ (y23 * 0x9E3779B1u >> 22)) & 1023;
++--- a/src/base/ee_math.cpp
+++++ b/src/base/ee_math.cpp
++@@ -55,7 +55,15 @@
++     static u32 slot(u32 x) { return (x * 0x9E3779B1u) >> (32 - kBits); }
++     alignas(64) std::atomic<u64> e_[1u << kBits] = {u64(1) << 32};
++ };
++-constinit Memo g_sin, g_cos;
+++// (each thread its own, where threads' variables are cheap: several races stepped at once kept putting each other's results out
+++// of a shared one, and its cache lines went from core to core. Android's before API 29 are looked up by a call.)
+++#if defined(__ANDROID__) && __ANDROID_API__ < 29
+++#define GT3R_EE_MEMO constinit
+++#else
+++#define GT3R_EE_MEMO constinit thread_local
+++#endif
+++GT3R_EE_MEMO Memo g_sin;
+++GT3R_EE_MEMO Memo g_cos;
++ 
++ } // namespace
++ 
+diff --git a/server/gt4r-directory/README.md b/server/gt4r-directory/README.md
+index 2d17b10c..f892d8a4 100644
+--- a/server/gt4r-directory/README.md
++++ b/server/gt4r-directory/README.md
+@@ -1,4 +1,4 @@
+-# GT4 SpecII Revisited lobby directory
++# GT4 R-Spec lobby directory
+ 
+ This service supplies public internet-lobby discovery to the game and a read-only JSON API to a website. It uses only the
+ Python standard library. The game advertises lobbies hosted through a relay; the directory is not the game relay and never
+@@ -49,13 +49,13 @@ curl 'https://gtmods.site/specii/api/v1/lobbies?game=gt4r-specii'
+ 
+ ```json
+ {
+-  "game": "GT4 SpecII Revisited", "lobby_count": 1, "player_count": 2, "watchable_count": 1, "spectator_count": 3,
++  "game": "GT4 R-Spec", "lobby_count": 1, "player_count": 2, "watchable_count": 1, "spectator_count": 3,
+   "offset": 0, "limit": 8,
+   "lobbies": [{
+     "relay": "relay.gtmods.site", "code": "ABCD2345", "name": "Sunday racing", "disc": "gt4-specii",
+     "track": "tsukuba", "track_name": "Tsukuba Circuit", "player_limit": 8, "racing": true,
+     "players": [{"name": "One", "position": 1, "lap": 3}, {"name": "Two", "position": 2, "lap": 3}],
+-    "player_count": 2, "game": "GT4 SpecII Revisited", "game_id": "gt4r-specii",
++    "player_count": 2, "game": "GT4 R-Spec", "game_id": "gt4r-specii",
+     "join_link": "gt4specii://join/ABCD2345?server=relay.gtmods.site",
+     "spectating_allowed": true, "watchable": true, "spectators": 3,
+     "watch_link": "gt4specii://join/ABCD2345?server=relay.gtmods.site&watch=1"
+diff --git a/server/gt4r-directory/gt4r-directory.service b/server/gt4r-directory/gt4r-directory.service
+index 78310735..357af90d 100644
+--- a/server/gt4r-directory/gt4r-directory.service
++++ b/server/gt4r-directory/gt4r-directory.service
+@@ -1,5 +1,5 @@
+ [Unit]
+-Description=GT4 SpecII Revisited lobby directory and website API
++Description=GT4 R-Spec lobby directory and website API
+ After=network-online.target
+ Wants=network-online.target
+ 
+diff --git a/server/gt4r-directory/gt4r_directory.py b/server/gt4r-directory/gt4r_directory.py
+index 9ffa9714..af3b89b9 100755
+--- a/server/gt4r-directory/gt4r_directory.py
++++ b/server/gt4r-directory/gt4r_directory.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""Public lobby directory plus read-only HTTP JSON API for GT4 SpecII Revisited."""
++"""Public lobby directory plus read-only HTTP JSON API for GT4 R-Spec."""
+ 
+ from __future__ import annotations
+ 
+@@ -32,11 +32,11 @@ TTL = 20.0
+ PAGE_SIZE = 8
+ MAX_LOBBIES = 2000
+ # The games whose lobbies are listed: the id a game sends (after a lobby's racing byte in PUBLISH, after the offset in BROWSE),
+-# its name on the website and its join links' scheme. GT4 SpecII Revisited's builds before 1.0.1 send none: theirs.
++# its name on the website and its join links' scheme. GT4 R-Spec's builds before 1.0.1 send none: theirs.
+ GAMES = {
+     "gt3r": ("GT3-Revisited", "gt3r"),
+     "gt4r": ("GT4-Revisited", "gt4r"),
+-    "gt4r-specii": ("GT4 SpecII Revisited", "gt4specii"),
++    "gt4r-specii": ("GT4 R-Spec", "gt4specii"),
+     "tt-rspec": ("Tourist Trophy R-Spec", "ttr"),
+ }
+ DEFAULT_GAME = "gt4r-specii"
+diff --git a/src/gt4r/app/race_world.cpp b/src/gt4r/app/race_world.cpp
+index 2b1f1f18..460ab81e 100644
+--- a/src/gt4r/app/race_world.cpp
++++ b/src/gt4r/app/race_world.cpp
+@@ -11,6 +11,8 @@
+ #include "gt4r/sim/car_spec.h"
+ #include "gt4r/sim/program_tables_prologue.h"
+ 
++#include "base/app_identity.h"
++#include "base/build_info.h"
+ #include "base/hitch.h"
+ #include "base/log.h"
+ #include "gt4r/audio/race_sound.h"
+@@ -19,6 +21,7 @@
+ #include "audio/audio_engine.h"
+ #include "gt4r/formats/course/course_file.h"
+ #include "gt4r/formats/db/car_parts.h"
++#include "gt4r/formats/db/mod_cars.h"
+ #include "gt4r/formats/db/mod_wheels.h"
+ #include "base/file.h"
+ #include "gt4r/menu/game_bspec.h"
+@@ -437,11 +440,19 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
+         std::optional<race::ModCarBody> own_body = race::mod_car_body(*app.db(), entry->label, false, night_ ? 2 : 0, car_paint.index, &app.config());
+         race::colour_mod_body(own_body, car_paint);
+         if (own_body) mod_body = std::make_shared<const race::ModCarBody>(std::move(*own_body));
++        // Two cars can share a day body but have different night models. Resolve the path before sharing a car job.
++        std::string mod_night_path;
++        if (tod_.moving() && !lamp_level && mod_body && mod_body->glb) {
++            if (const db::ModCarDef* def = app.db()->mod_cars().def(entry->label))
++                mod_night_path = def->file_path(def->model_time[2]);
++            if (mod_night_path == mod_body->glb_path) mod_night_path.clear();
++        }
+         const bool open = !app.db()->prologue() && race::open_body(race::open_top_kind(*app.db(), entry->label), setup.entries.size(), dirt_course, setup.split_screen) &&
+                           app.vfs()->exists("car/open/" + entry->model);
+         const bool showroom = setup.showroom_cars && app.vfs()->exists("car/menu/" + entry->model);
+         const std::string folder = showroom ? "car/menu/" : open ? "car/open/" : "car/lod/";
+         const std::string key = folder + entry->model + "#" + std::to_string(e.paint) + "#" + wing + "#" + wheel + (wheels.own_rear() ? "/rear:" + wheels.rear : std::string()) + "#" + std::to_string(lamp_level) + (mod_body ? "#" + mod_body->key() : std::string()) +
++                                (mod_night_path.empty() ? std::string() : "#night:" + mod_night_path) +
+                                 (car_paint.livery || car_paint.computed ? "#" + entry->label : std::string()); // (a livery is its car's, not its model's)
+         if (const auto [at, fresh] = job_of.try_emplace(key, jobs.size()); fresh) {
+             CarJob& job = jobs.add();
+@@ -454,6 +465,7 @@ RaceWorld::RaceWorld(App& app, const WorldSetup& setup) : app_(app), setup_(setu
+             o.paint = car_paint.paint, o.livery = car_paint.livery, o.computed = car_paint.computed;
+             o.lamp_level = lamp_level;
+             o.night_body = tod_.moving();
++            o.mod_night_path = std::move(mod_night_path);
+             o.hood_profile = true; // (a custom camera on the bonnet: the car's own shape)
+             o.clamp_rim_highlights = true; // (the course's light: no rim's highlight layer wraps)
+             o.generate_mod_lods = app.video().generate_mod_lods && app.car_detail() != settings::CarDetail::Full;
+@@ -954,13 +966,19 @@ void RaceWorld::smart_field(const sim::Program& program, const std::vector<sim::
+             alone->set_class_grip(grip);
+             return alone;
+         };
++        const gt3r::SourceInfo& source = gt3r::build_info().source;
++        s.store = app_.data_dir() + "smart_drivers";
++        s.build = gt3r::app_identity().version + " " + source.revision + (source.state == gt3r::TreeState::Clean ? "" : " " + gt3r::build_info().built);
+         // (the practice takes a while: the window keeps answering the system)
+         if (SDL_IsMainThread()) s.waiting = [](size_t, size_t) { SDL_PumpEvents(); };
+         const auto from = std::chrono::steady_clock::now();
+         std::shared_ptr<const sim::ai::PaceShared> plans = sim::ai::smart_plans(s);
+         if (!plans) return LOG_INFO("Drive: no smarter drivers on %s", setup_.course.c_str());
++        std::vector<const void*> different;
++        for (const auto& p : plans->cars)
++            if (p && std::find(different.begin(), different.end(), p.get()) == different.end()) different.push_back(p.get());
+         field_->set_smart(std::move(plans));
+-        LOG_INFO("Drive: smarter drivers (%s), %zu cars, made ready in %.1f s", sim::ai::pace_level_name(level), s.cars.size(),
++        LOG_INFO("Drive: smarter drivers (%s), %zu cars of %zu kinds, made ready in %.1f s", sim::ai::pace_level_name(level), s.cars.size(), different.size(),
+                  std::chrono::duration<double>(std::chrono::steady_clock::now() - from).count());
+     } catch (const std::exception& e) {
+         LOG_WARN("Drive: no smarter drivers (%s)", e.what());
+diff --git a/src/gt4r/app/screen_online.cpp b/src/gt4r/app/screen_online.cpp
+index be80a80c..7c20ce52 100644
+--- a/src/gt4r/app/screen_online.cpp
++++ b/src/gt4r/app/screen_online.cpp
+@@ -2,18 +2,19 @@
+ //
+ // config.ini [online] (the lobby's, screen_online_lobby.cpp): `server` the relay server (online_server: the offered one
+ // until the player chooses another or none), `port` the local network's, `name`, `course`, `laps`, `ghost_ms`, and the
+-// host's rules `tire_wear`, `boost`, `max_power`, `garage_cars`, `any_car`, `allowed_tires` (a mask of the tire kinds); our
++// host's rules `tire_wear`, `boost`, `time`, `time_speed` (race/time_of_day.h), `max_power`, `garage_cars`, `any_car`, `allowed_tires` (a mask of the tire kinds); our
+ // car `car`, `paint`, `tire` (its tire kind, -1 its own), `gearbox`, `asm`, `tcs`.
+ // GT4R_NET_LOOPBACK=1: nothing but this machine is asked or told (tests).
+ //
+ // GT4R_ONLINE="host,players=2,course=tsukuba,laps=2,car=<label>" / "join=127.0.0.1,car=<label>,name=Two" with
+ // --screen online: a race between copies without the menus (`server=127.0.0.1:47751,codefile=/tmp/code.txt`: through a
+-// relay server; `paint`, `tire`, `mt=1`, `races=2` more; `port`). The race itself reads GT4R_RACE as Drive does.
++// relay server; `paint`, `tire`, `mt=1`, `races=2`, `time=night`, `time_speed=60` more; `port`). The race itself reads GT4R_RACE as Drive does.
+ 
+ #include "gt4r/app/online.h"
+ #include "gt4r/net/mod_course_id.h"
+ #include "gt4r/net/mod_course_package.h"
+ #include "gt4r/net/version_check.h"
++#include "gt4r/race/time_of_day.h"
+ 
+ #include "base/config.h"
+ #include "base/file.h"
+@@ -203,6 +204,8 @@ public:
+             else if (k == "laps") rules_.laps = std::clamp(std::atoi(v.c_str()), 1, 99);
+             else if (k == "wear") rules_.tire_wear = v != "0";
+             else if (k == "boost") rules_.boost = std::atoi(v.c_str());
++            else if (k == "time") rules_.day_time = u8(race::TimeOfDay::time_index(v));
++            else if (k == "time_speed") rules_.day_speed = u8(race::TimeOfDay::speed_index(std::atoi(v.c_str())));
+             else if (k == "car") c.label = v;
+             else if (k == "paint") c.paint = u8(std::atoi(v.c_str()));
+             else if (k == "tire") c.tire = std::atoi(v.c_str());
+diff --git a/src/gt4r/app/screen_online_lobby.cpp b/src/gt4r/app/screen_online_lobby.cpp
+index 5d540a69..117729e6 100644
+--- a/src/gt4r/app/screen_online_lobby.cpp
++++ b/src/gt4r/app/screen_online_lobby.cpp
+@@ -32,6 +32,7 @@
+ #include "gt4r/app/presence.h"
+ #include "gt4r/net/presence_text.h"
+ #include "gt4r/race/replay_file.h"
++#include "gt4r/race/time_of_day.h"
+ #include "gt4r/net/mod_server.h"
+ #include "gt4r/net/spectate.h"
+ #include "net/join_link.h"
+@@ -86,6 +87,8 @@ public:
+         limits_.cpu_tire = std::clamp(number("cpu_tire", -1), -1, net::kTireKinds - 1);
+         rules_.tire_wear = number("tire_wear", 0) != 0;
+         rules_.boost = std::clamp(number("boost", 0), 0, 2);
++        rules_.day_time = u8(race::TimeOfDay::time_index(cfg.get("online", "time").value_or("")));
++        rules_.day_speed = u8(race::TimeOfDay::speed_index(number("time_speed", 0)));
+         lobby_name_ = cfg.get("online", "lobby_name").value_or("");
+         lobby_private_ = number("lobby_private", 0) != 0;
+         spectators_ = number("spectators", 1) != 0;
+@@ -2205,6 +2208,7 @@ private:
+         cfg.set("online", "cpu_tire", std::to_string(limits_.cpu_tire));
+         cfg.set("online", "tire_wear", rules_.tire_wear ? "1" : "0");
+         cfg.set("online", "boost", std::to_string(rules_.boost));
++        cfg.set("online", "time", race::TimeOfDay::time_key(rules_.day_time)), cfg.set("online", "time_speed", std::to_string(race::TimeOfDay::speed_value(rules_.day_speed)));
+         cfg.set("online", "player_limit", std::to_string(player_limit_));
+         cfg.set("online", "cpu_count", std::to_string(cpu_count_));
+         for (size_t i = 0; i < cpu_choices_.size(); ++i) {
+@@ -2653,7 +2657,7 @@ private:
+     enum class FaceList { None, Local, Rules, CarSettings };
+     enum FaceHome { kHCreate, kHInternet, kHCode, kHLocal, kHAddress, kHName, kHServer, kHLeave };
+     enum FaceCommand { kCCourse, kCLaps, kCRules, kCCar, kCColor, kCCarSettings };
+-    enum FaceRule { kFName, kFListed, kFWatch, kFGhost, kFWear, kFBoost, kFLimit, kFCpu, kFLineup, kFCarRules, kFTires };
++    enum FaceRule { kFName, kFListed, kFWatch, kFGhost, kFWear, kFBoost, kFTime, kFTimeSpeed, kFLimit, kFCpu, kFLineup, kFCarRules, kFTires };
+     enum FaceCarRow { kFCTires, kFCGearbox, kFCAsm, kFCTcs };
+     static constexpr int kFaceCpu = 1000;
+     static constexpr int kGhostMs[] = {0, 80, 100, 150, 200, 300}; // (the engine's steps)
+@@ -3034,6 +3038,18 @@ private:
+                     : !lacking.empty() ? lacking : !wait.empty() ? wait : host ? (everyone_ready() ? "Everyone is ready" : "Waiting for players") : my_ready() ? "Waiting for the host to start" : "";
+     }
+ 
++    // Whether a course can take another time of day (race/time_of_day.h); one that is not here yet is asked again.
++    bool day_course(const std::string& course) {
++        if (const auto known = day_courses_.find(course); known != day_courses_.end()) return known->second;
++        try {
++            if (gt3r::Vfs* vfs = app_.vfs(); vfs && !course.empty())
++                if (const std::optional<Bytes> file = vfs->read("crs/" + course)) return day_courses_[course] = race::TimeOfDay::course_can(course, *file);
++        } catch (const std::exception&) {
++        }
++        return false;
++    }
++    std::map<std::string, bool> day_courses_;
++
+     void face_rules(menu::LobbyView& v) {
+         net::Lobby& l = net::lobby();
+         const bool host = l.host();
+@@ -3058,6 +3074,16 @@ private:
+         if (ghost < 0) rows.back().value = "Above " + std::to_string(shown_ghost_ms()) + " ms ping";
+         rows.push_back(face_choice("Tire wear", on_off(), rules.tire_wear, note("Tires wear as in Gran Turismo mode."), host));
+         rows.push_back(face_choice("Boost", {"None", "Weak", "Strong"}, std::clamp(rules.boost, 0, 2), note("Help for the cars behind."), host));
++        { // (a course made for the evening or the night keeps its own light; the choice waits for the next course)
++            const bool can = day_course(host ? course_label() : shown_course());
++            std::vector<std::string> times, speeds;
++            for (int k = 0; k < race::TimeOfDay::kTimes; ++k) times.push_back(race::TimeOfDay::time_name(k));
++            for (int k = 0; k < race::TimeOfDay::kSpeeds; ++k) speeds.push_back(race::TimeOfDay::speed_name(k));
++            rows.push_back(face_choice("Time of day", std::move(times), rules.day_time, can ? note("The light the race starts in, for everyone.") : "This course keeps its own light.", host && can));
++            if (!can) rows.back().value = "The course's own";
++            rows.push_back(face_choice("Time speed", std::move(speeds), rules.day_speed, can ? note("How fast the day goes by while you race.") : "This course keeps its own light.", host && can));
++            if (!can) rows.back().value = "Off";
++        }
+         std::vector<std::string> limits;
+         for (int k = 2; k <= net::kMaxLobbyPlayers; ++k) limits.push_back(std::to_string(k) + " players");
+         rows.push_back(face_choice("Player limit", std::move(limits), (host ? player_limit_ : l.host_member().player_limit) - 2, note("The most players, you included."), host));
+@@ -3231,6 +3257,8 @@ private:
+         add("Laps", std::to_string(rules.laps));
+         add("Tire wear", rules.tire_wear ? "On" : "Off");
+         add("Boost", kBoostNames[std::clamp(rules.boost, 0, 2)]);
++        if ((rules.day_time || rules.day_speed) && day_course(host ? course_label() : shown_course()))
++            add("Time of day", std::string(race::TimeOfDay::time_name(rules.day_time)) + (rules.day_speed ? ", " + race::TimeOfDay::speed_name(rules.day_speed) : ""));
+         add("Power limit", limits.max_power ? "Up to " + power_text(limits.max_power) : "No limit");
+         for (const int row : {kRMinWeight, kRMaxWeight, kRDrive, kRFront, kRRear})
+             if (build_rule(row, limits)) add(build_rule_name(row), build_rule_text(row, limits));
+@@ -3516,6 +3544,12 @@ private:
+         }
+         case kFWear: rules_.tire_wear = !rules_.tire_wear; break;
+         case kFBoost: rules_.boost = face_pick(verb, arg, rules_.boost, 3, false); break;
++        case kFTime:
++        case kFTimeSpeed:
++            if (!day_course(course_label())) return;
++            if (i == kFTime) rules_.day_time = u8(face_pick(verb, arg, rules_.day_time, race::TimeOfDay::kTimes, true));
++            else rules_.day_speed = u8(face_pick(verb, arg, rules_.day_speed, race::TimeOfDay::kSpeeds, true));
++            break;
+         case kFLimit: player_limit_ = 2 + face_pick(verb, arg, player_limit_ - 2, net::kMaxLobbyPlayers - 1, true); break;
+         case kFCpu: cpu_count_ = face_pick(verb, arg, cpu_count_, cpu_limit() + 1, false); break;
+         default: return;
+diff --git a/src/gt4r/app/screen_quick_race.cpp b/src/gt4r/app/screen_quick_race.cpp
+index 6b03d0d8..19d34947 100644
+--- a/src/gt4r/app/screen_quick_race.cpp
++++ b/src/gt4r/app/screen_quick_race.cpp
+@@ -137,11 +137,7 @@ struct DayChoice {
+     std::string time_text() const { return race::TimeOfDay::time_key(time); }
+     std::string speed_text() const { return std::to_string(race::TimeOfDay::speed_value(speed)); }
+     // Into the race's options (they go with it into its replays): nothing for the course's own.
+-    template <class Options> void put(Options& options) const {
+-        if (time == 0 && speed == 0) return;
+-        options[race::TimeOfDay::kHourOption] = race::TimeOfDay::time_hour(time);
+-        options[race::TimeOfDay::kSpeedOption] = float(race::TimeOfDay::speed_value(speed));
+-    }
++    template <class Options> void put(Options& options) const { race::TimeOfDay::put(options, time, speed); }
+ };
+ 
+ // The smarter drivers for the computer's cars (sim/ai/pace_ai.h): 0 off (the game's own drivers), else their level + 1.
+@@ -165,6 +161,7 @@ struct SmartChoice {
+ };
+ 
+ struct CustomRace {
++    static constexpr int kMostModels = 12; // (the limit's largest choice)
+     std::string name; // a saved race's ("" : not saved)
+     std::string course;
+     int laps = 2, place = -1; // the player's start place (0 the front; -1 the back)
+@@ -172,6 +169,7 @@ struct CustomRace {
+     SmartChoice smart;
+     PickedCar car;
+     std::vector<PickedCar> opponents;
++    int models = 0; // the most different models a filled grid has (0: no limit): fewer practice faster (the smarter drivers)
+     bool chosen = false; // its opponents were chosen (none too); a race never chosen is filled like Arcade when it opens
+ 
+     static PickedCar parse(const std::string& t) {
+@@ -188,6 +186,7 @@ struct CustomRace {
+         if (const std::string v = get("place"); !v.empty()) place = std::atoi(v.c_str());
+         day = DayChoice::parse(get("time"), get("time_speed"));
+         smart = SmartChoice::parse(get("smart"));
++        models = std::clamp(std::atoi(get("models").c_str()), 0, kMostModels);
+         car = parse(get("car"));
+         opponents.clear();
+         chosen = cfg.get(section, "opponents").has_value();
+@@ -197,7 +196,7 @@ struct CustomRace {
+     void write(gt3r::IniDocument& cfg, const std::string& section) const {
+         cfg.set(section, "name", name), cfg.set(section, "course", course), cfg.set(section, "laps", std::to_string(laps));
+         cfg.set(section, "time", day.time_text()), cfg.set(section, "time_speed", day.speed_text());
+-        cfg.set(section, "smart", SmartChoice::key(smart.choice));
++        cfg.set(section, "smart", SmartChoice::key(smart.choice)), cfg.set(section, "models", std::to_string(models));
+         cfg.set(section, "place", std::to_string(place)), cfg.set(section, "car", car.label + ":" + std::to_string(car.paint));
+         cfg.set(section, "opponents", std::to_string(opponents.size()));
+         for (size_t k = 0; k < opponents.size(); ++k) cfg.set(section, "opponent" + std::to_string(k + 1), opponents[k].label + ":" + std::to_string(opponents[k].paint));
+@@ -681,6 +680,28 @@ private:
+         if (int(custom_.opponents.size()) == count) std::copy(kept.begin(), kept.end(), custom_.opponents.begin());
+         else
+             while (!kept.empty() && int(custom_.opponents.size()) < count) custom_.opponents.push_back(kept[custom_.opponents.size() % kept.size()]); // (Arcade draws none)
++        limit_models();
++    }
++    // The grid's opponents within the race's limit of different models: the first ones stay, the others become cars of those
++    // models in turn, in other colors.
++    static bool same_cars(const std::vector<PickedCar>& a, const std::vector<PickedCar>& b) {
++        return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const PickedCar& x, const PickedCar& y) { return x.label == y.label && x.paint == y.paint; });
++    }
++    void limit_models() {
++        if (custom_.models <= 0) return;
++        std::vector<PickedCar> models;
++        size_t turn = 0;
++        for (PickedCar& o : custom_.opponents) {
++            if (std::any_of(models.begin(), models.end(), [&](const PickedCar& m) { return m.label == o.label; })) continue;
++            if (int(models.size()) < custom_.models) {
++                models.push_back(o);
++                continue;
++            }
++            const PickedCar& m = models[turn % models.size()];
++            const int paints = std::max(1, int(cars_->paints(m.label).size()));
++            o = {m.label, (std::max(0, m.paint) + 1 + int(turn / models.size())) % paints};
++            ++turn;
++        }
+     }
+     // `count` opponents as Arcade draws them for the player's car on the course at Arcade's level (GameRoot.set_enemy_cars in
+     // Arcade's own script: MCarData.PickUpEnemyCars around the car's evaluation); places past what it drew keep their cars.
+@@ -762,8 +783,17 @@ private:
+             std::vector<std::string> levels;
+             for (int v = -10; v <= 10; ++v) levels.push_back(v > 0 ? "+" + std::to_string(v) : std::to_string(v));
+             PageRow& fill = r.choice("Fill the grid like Arcade", levels, size_t(std::clamp(fill_level_, -10, 10) + 10), [this](size_t i) { fill_level_ = int(i) - 10, keep(); });
+-            fill.press = [this] { go_ = [this] { fill_like_arcade(int(custom_.opponents.size())), keep_custom(); }; };
++            fill.press = [this] { go_ = [this] { fill_like_arcade(int(custom_.opponents.size())), limit_models(), keep_custom(); }; };
+             fill.press_hint = "draw the opponents at this level";
++            std::vector<std::string> models{"No limit"};
++            for (int v = 1; v <= CustomRace::kMostModels; ++v) models.push_back(std::to_string(v));
++            r.choice("Different models, at most", models, size_t(custom_.models), [this](size_t i) {
++                // (from the grid as it was before a limit, while nothing else changed it: going past 1 to 4 keeps four models)
++                if (!limited_.empty() && same_cars(custom_.opponents, limited_)) custom_.opponents = unlimited_;
++                unlimited_ = custom_.opponents, custom_.models = int(i);
++                limit_models();
++                limited_ = custom_.opponents, keep_custom();
++            });
+             for (size_t k = 0; k < custom_.opponents.size(); ++k) {
+                 const PickedCar& o = custom_.opponents[k];
+                 r.action("Opponent " + std::to_string(k + 1), cars_->name(o.label) + ", " + paint_name(o), "choose another", [this, k] { go_ = [this, k] { pick(int(k)); }; });
+@@ -1132,7 +1162,7 @@ private:
+     SmartChoice smart_;
+     std::function<void()> after_notice_; // a race to start once its notice is drawn
+     int notice_frames_ = 0;
+-    static constexpr const char* kPracticing = "Your opponents are practicing on the course. This can take a minute or two the first time.";
++    static constexpr const char* kPracticing = "Your opponents are practicing on the course. This can take a while the first time with these cars here.";
+     std::map<std::string, bool> has_races_;
+     std::unique_ptr<menu::Runtime> probe_;      // menus for the natives' answers on the setup page
+     std::unique_ptr<menu::Runtime> race_menus_; // the last race's
+@@ -1142,6 +1172,7 @@ private:
+     std::vector<std::string> course_list_;
+     std::map<std::string, int> fields_;
+     int fill_level_ = 0;
++    std::vector<PickedCar> unlimited_, limited_; // the custom grid before and after its limit of models was last chosen
+     // Prologue's arcade: the cars' own races, the dirt courses.
+     bool prologue_ = false;
+     std::map<std::string, std::string> prologue_races_;
+diff --git a/src/gt4r/app/screen_race.cpp b/src/gt4r/app/screen_race.cpp
+index 318d1918..9d20ec9f 100644
+--- a/src/gt4r/app/screen_race.cpp
++++ b/src/gt4r/app/screen_race.cpp
+@@ -293,6 +293,13 @@ void online_set_up(Setup& setup, const std::shared_ptr<const net::OnlineRace>& o
+     }
+ }
+ 
++// The options the race's world runs with, and keeps in its replays: an online race's with the host's time of day.
++WorldSetup::Options world_options(const Setup& setup) {
++    WorldSetup::Options options = setup.options;
++    if (setup.online) race::TimeOfDay::put(options, setup.online->rules.day_time, setup.online->rules.day_speed);
++    return options;
++}
++
+ Setup setup_from_env() {
+     Setup s;
+     const char* env = SDL_getenv("GT4R_RACE");
+@@ -915,7 +922,7 @@ public:
+             else if (free_run(setup.sequence)) ws.pit_rule = {false, 0};
+         }
+         ws.laps = setup.laps;
+-        ws.options = setup.options;
++        ws.options = world_options(setup);
+         ws.playlist = setup.playlist;
+         ws.remember_song = !setup.demo_run; // (a demonstration's songs are not the next race's)
+         // The grid: the player at the back, the others ahead of him in entry order.
+@@ -1061,7 +1068,7 @@ public:
+         setup_.laps = laps;
+         setup_.penalty_option = next.penalty_option, setup_.tire_damage = next.tire_damage;
+         setup_.event_row = next.event_row;
+-        stale_ = world_->set_run_options(laps, next.event_row, next.options) || stale_;
++        stale_ = world_->set_run_options(laps, next.event_row, world_options(next)) || stale_;
+     }
+     // What the player chose for his car (the next run's).
+     void set_player(const RaceWorld::PlayerChoice& c) {
+@@ -2241,6 +2248,10 @@ public:
+     // Its picture begins at the race's moment `clock`: no opening shots, the clock and the hold as they are.
+     void enter_race(s64 clock) {
+         flow_.enter(clock);
++        // The course's clock (the time of day, a mod course's lightning) where the players' stands: the start's hold and the race.
++        RaceWorld::Animations a = world_->animations();
++        a.weather_steps = u32(std::max<s64>(0, clock < 0 ? s64(flow_.hold_total()) - flow_.hold_left() : s64(flow_.hold_total()) + clock / net::kClockPerStep));
++        world_->set_animations(a);
+         start_camera_.begin(nullptr, false, 0, {}, world_->cars()[0]);
+         prev_cars_.clear(), view_cut_ = true;
+         entered_steps_ = 0;
+diff --git a/src/gt4r/net/lobby.cpp b/src/gt4r/net/lobby.cpp
+index 1b17f2f6..26edfc46 100644
+--- a/src/gt4r/net/lobby.cpp
++++ b/src/gt4r/net/lobby.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "gt4r/net/identity.h"
+ #include "gt4r/net/spectate.h"
++#include "gt4r/race/time_of_day.h"
+ 
+ #include "base/log.h"
+ 
+@@ -14,6 +15,7 @@ namespace gt4r::net {
+ namespace {
+ 
+ constexpr u8 kRecordVersion = 1;
++constexpr size_t kDayRules = 2;   // the bytes of the time of day ('D')
+ constexpr size_t kBuildRules = 9; // the bytes of the rules on a car's build ('R')
+ constexpr size_t kMaxRecord = 1024; // (Session::set_car_info's limit)
+ constexpr size_t kLobbyNameMax = 32; // (the lobby list's, relay_directory.cpp)
+@@ -147,7 +149,9 @@ Bytes encode_member(const Member& m, bool host) {
+     // The host's rules on a car's build after everything, so that a reader that knows none has read the rest: u8 'R', u8 the size
+     // of what follows, u16 the least and u16 the most weight, u8 the drivetrains, u16 and u16 the most downforce + 1.
+     const bool more_rules = host && m.limits.more();
+-    const size_t rules_size = more_rules ? 2 + kBuildRules : 0;
++    // The host's time of day after them, the same way: u8 'D', u8 the size of what follows, u8 the time, u8 the clock's speed.
++    const bool day_rules = host && (m.rules.day_time || m.rules.day_speed);
++    const size_t rules_size = (more_rules ? 2 + kBuildRules : 0) + (day_rules ? 2 + kDayRules : 0);
+     const size_t name_size = (lobby_name.empty() ? 0 : 2 + lobby_name.size()) + course_size + rules_size;
+     if (!m.chat.empty()) {
+         size_t first = m.chat.size() > kChatTail ? m.chat.size() - kChatTail : 0;
+@@ -183,6 +187,7 @@ Bytes encode_member(const Member& m, bool host) {
+         w.u16_(m.limits.min_weight), w.u16_(m.limits.max_weight), w.u8_(u8(m.limits.drives & (kAllDrives | kDriveByEngine)));
+         for (const s16 v : m.limits.max_downforce) w.u16_(u16(std::clamp<int>(v, -1, 255) + 1));
+     }
++    if (day_rules) w.u8_('D'), w.u8_(u8(kDayRules)), w.u8_(m.rules.day_time), w.u8_(m.rules.day_speed);
+     return w.data;
+ }
+ 
+@@ -263,6 +268,12 @@ std::optional<Member> decode_member(ByteSpan data) {
+             m.limits.drives = u8(r.u8_() & (kAllDrives | kDriveByEngine));
+             for (s16& v : m.limits.max_downforce) v = s16(std::min<int>(r.u16_(), 256) - 1);
+             (void)r.bytes(size - kBuildRules); // (a later build's)
++        } else if (next == 'D' && (flags & 1)) {
++            const size_t size = r.u8_();
++            if (size < kDayRules) break;
++            const u8 time = r.u8_(), speed = r.u8_(); // (one this build has no name for: the course's own, no clock)
++            m.rules.day_time = time < race::TimeOfDay::kTimes ? time : 0, m.rules.day_speed = speed < race::TimeOfDay::kSpeeds ? speed : 0;
++            (void)r.bytes(size - kDayRules); // (a later build's)
+         } else break;
+         next = r.ok() && r.remaining() ? r.u8_() : 0;
+     }
+diff --git a/src/gt4r/net/online_race.h b/src/gt4r/net/online_race.h
+index fc7a7431..432e01a1 100644
+--- a/src/gt4r/net/online_race.h
++++ b/src/gt4r/net/online_race.h
+@@ -42,6 +42,9 @@ struct RaceRules {
+     int penalty = 0;        // penalty_type: 0 none, 1 a speed limit, 2 the pit lane
+     int heavy = 0;          // LAN_heavy: the network's load
+     int ghost_ping_ms = 150; // a pair whose round trip is above this does not collide (0: always collide)
++    // Ours: the time of day the race is drawn at and its clock's speed (race/time_of_day.h's indices; 0 and 0: the course's own).
++    // The picture alone: a build that knows none races along under the course's own light.
++    u8 day_time = 0, day_speed = 0;
+ };
+ 
+ struct OnlineRace {
+diff --git a/src/gt4r/net/spectate.cpp b/src/gt4r/net/spectate.cpp
+index 02ebb7c0..c43d5156 100644
+--- a/src/gt4r/net/spectate.cpp
++++ b/src/gt4r/net/spectate.cpp
+@@ -2,6 +2,7 @@
+ 
+ #include "gt4r/net/identity.h"
+ #include "gt4r/net/version_check.h"
++#include "gt4r/race/time_of_day.h"
+ 
+ #include "base/log.h"
+ 
+@@ -49,7 +50,9 @@ Bytes encode_card(const WatchCard& c) {
+         w.u16_(u16(choice.data.size())); // (its reader takes what follows as sections of its own)
+         w.bytes(choice.data);
+     }
+-    if (!c.course_digest.empty()) w.str(c.course_digest);
++    const bool day = c.rules.day_time || c.rules.day_speed;
++    if (!c.course_digest.empty() || day) w.str(c.course_digest); // ("" : a course of the disc)
++    if (day) w.u8_(c.rules.day_time), w.u8_(c.rules.day_speed);
+     return std::move(w.data);
+ }
+ 
+@@ -79,6 +82,10 @@ std::optional<WatchCard> decode_card(ByteSpan data) {
+         c.cars.push_back(std::move(car));
+     }
+     if (r.remaining()) c.course_digest = r.str();
++    if (r.remaining()) {
++        const u8 time = r.u8_(), speed = r.u8_();
++        c.rules.day_time = time < race::TimeOfDay::kTimes ? time : 0, c.rules.day_speed = speed < race::TimeOfDay::kSpeeds ? speed : 0;
++    }
+     if (!r.ok()) return std::nullopt;
+     return c;
+ }
+diff --git a/src/gt4r/net/spectate.h b/src/gt4r/net/spectate.h
+index 8d285988..dffcf9ad 100644
+--- a/src/gt4r/net/spectate.h
++++ b/src/gt4r/net/spectate.h
+@@ -40,6 +40,7 @@ struct WatchCard {
+     u16 round = 0;
+     std::vector<Car> cars; // in grid order
+     std::string course_digest; // a mod course's (net/mod_course_id.h), after the rest: a reader that knows none stops before it
++    // (rules.day_time and day_speed after that, when the host set them)
+ };
+ Bytes encode_card(const WatchCard& c);
+ std::optional<WatchCard> decode_card(ByteSpan data);
+diff --git a/src/gt4r/race/car_visual.cpp b/src/gt4r/race/car_visual.cpp
+index 36dd24b0..7ff00a68 100644
+--- a/src/gt4r/race/car_visual.cpp
++++ b/src/gt4r/race/car_visual.cpp
+@@ -1,6 +1,7 @@
+ #include "gt4r/race/car_visual.h"
+ #include "gt4r/race/car_lods.h"
+ 
++#include "base/file.h"
+ #include "base/log.h"
+ #include "formats/course/course_model.h"
+ #include "formats/json.h"
+@@ -1382,7 +1383,30 @@ CarVisual::CarVisual(render::GpuContext& ctx, ByteSpan file, ByteSpan pat, const
+         }
+         to_gpu(body_[size_t(brake)], std::move(m));
+         // (The bodies whose script moves parts of them keep the one body: theirs is split into bands and parts above.)
+-        if (opt.night_body && !opt.lamp_level && !own_body_ && !moving_) {
++        if (opt.night_body && !opt.lamp_level && own_body_ && mod && !moving_ && !opt.mod_night_path.empty()) {
++            // shown_body() follows the lamp switch. Keep the day body's caster, occluder and cameras.
++            // A static mod body has one slot per time of day, with brake lamps handled by the shader.
++            try {
++                auto bytes = gt3r::read_host_file(opt.mod_night_path);
++                if (!bytes) throw FormatError("Cannot read the night model.");
++                ModCarBody night = *mod;
++                night.glb_path = opt.mod_night_path;
++                night.glb = std::make_shared<const Bytes>(std::move(*bytes));
++                std::vector<SpeedPose> night_poses;
++                scene::Model lit = own_body(night, spec, name, opt.generate_mod_lods, spoiler, night_poses);
++                decltype(body_shown_) levels{};
++                for (const scene::Mesh& mesh : lit.meshes) {
++                    if (mesh.indices.size() < 3) continue;
++                    if (mesh.lod < 0 || mesh.lod >= int(levels.size())) throw FormatError("Invalid night model level.");
++                    levels[size_t(mesh.lod)] = true;
++                }
++                if (lit.meshes.empty() || levels != body_shown_ || !night_poses.empty())
++                    throw FormatError("Night model has different levels or moving parts.");
++                to_gpu(night_body_[0], std::move(lit));
++            } catch (const std::exception& e) {
++                LOG_WARN("Car %s: keeping the day body after failing to load night model %s (%s)", name.c_str(), opt.mod_night_path.c_str(), e.what());
++            }
++        } else if (opt.night_body && !opt.lamp_level && !own_body_ && !moving_) {
+             scene::Model lit = body_levels(brake, -1, turned, {}, true);
+             if (mod && mod->fit) gt3r::fit_body(lit, *mod->fit);
+             if (!lit.meshes.empty()) to_gpu(night_body_[size_t(brake)], std::move(lit));
+diff --git a/src/gt4r/race/car_visual.h b/src/gt4r/race/car_visual.h
+index d7fed377..59d3a271 100644
+--- a/src/gt4r/race/car_visual.h
++++ b/src/gt4r/race/car_visual.h
+@@ -179,6 +179,7 @@ public:
+         std::shared_ptr<const ComputedColour> computed;
+         // A mod car's body (mod_car_body.h): the model's stretched, or one of its own in its place. Null: the file's.
+         std::shared_ptr<const ModCarBody> mod_body;
++        std::string mod_night_path; // optional static night GLB for a moving race clock
+         // Generate automatic LOD 1/2 for single-LOD high-poly glTF mod bodies ([video] generate_mod_lods).
+         bool generate_mod_lods = false;
+         // Work out the bonnet camera's seats from the body (hood_profile): a race's cars, which a custom camera may ride.
+diff --git a/src/gt4r/race/time_of_day.h b/src/gt4r/race/time_of_day.h
+index 7f8a1711..60422e9a 100644
+--- a/src/gt4r/race/time_of_day.h
++++ b/src/gt4r/race/time_of_day.h
+@@ -60,6 +60,12 @@ public:
+     // How a race keeps its time in its options (app/race_world.h WorldSetup::options), and so in its replays.
+     static constexpr const char* kHourOption = "gt4r_day_hour";   // the hour it starts at (none: the course's own)
+     static constexpr const char* kSpeedOption = "gt4r_day_speed"; // the clock's speed
++    // A named time and a time speed (time_name's and speed_name's indices) into those options; nothing for the course's own.
++    template <class Options> static void put(Options& options, int time, int speed) {
++        if (time == 0 && speed == 0) return;
++        options[kHourOption] = time_hour(time);
++        options[kSpeedOption] = float(speed_value(speed));
++    }
+ 
+ private:
+     bool active_ = false;
+diff --git a/src/gt4r/sim/ai/drivers.cpp b/src/gt4r/sim/ai/drivers.cpp
+index 0e1faf40..5d8bf20c 100644
+--- a/src/gt4r/sim/ai/drivers.cpp
++++ b/src/gt4r/sim/ai/drivers.cpp
+@@ -2045,7 +2045,7 @@ void Field::set_smart(std::shared_ptr<const PaceShared> plan) {
+     smart_cars_.assign(smart_ ? drivers_.size() : 0, {});
+ }
+ 
+-PacePath Field::smart_path() const {
++PacePath Field::smart_path(unsigned threads) const {
+     const int line = lines_.resolve(CourseLines::kMain);
+     if (prologue_ || line < 0 || line == CourseLines::kPitLane || line == CourseLines::kPitStop) return {};
+     const std::vector<LinePoint>& pts = lines_.line(line);
+@@ -2070,6 +2070,7 @@ PacePath Field::smart_path() const {
+     }
+     const RoadGround& ground = session_->ground();
+     PaceRoad road;
++    road.threads = threads;
+     road.ground = [&ground](F px, F py, F ph, PaceRoad::Ground& out) {
+         const F from[3] = {px, ph + F(2.5f), -py};
+         GroundHit hit;
+diff --git a/src/gt4r/sim/ai/drivers.h b/src/gt4r/sim/ai/drivers.h
+index c07fc810..41ce46a8 100644
+--- a/src/gt4r/sim/ai/drivers.h
++++ b/src/gt4r/sim/ai/drivers.h
+@@ -336,7 +336,7 @@ public:
+     // What a car can do by its tires, brakes and downforce, before practice corrects it.
+     PaceModel smart_guess(size_t car) const;
+     // The racing line for this course (empty: none can be made).
+-    PacePath smart_path() const;
++    PacePath smart_path(unsigned threads = 1) const;
+ 
+     const CourseLines& lines() const { return lines_; }
+     const Tables& tables() const { return tables_; }
+diff --git a/src/gt4r/sim/ai/pace_ai.cpp b/src/gt4r/sim/ai/pace_ai.cpp
+index 1590e767..051e34f2 100644
+--- a/src/gt4r/sim/ai/pace_ai.cpp
++++ b/src/gt4r/sim/ai/pace_ai.cpp
+@@ -5,7 +5,9 @@
+ #include "base/ee_math.h"
+ 
+ #include <algorithm>
++#include <exception>
+ #include <map>
++#include <thread>
+ 
+ namespace gt4r::sim::ai {
+ 
+@@ -51,6 +53,25 @@ void resample(std::vector<F>& xs, std::vector<F>& ys) {
+     xs = std::move(ox), ys = std::move(oy);
+ }
+ 
++// f(i) for each i under n, on `threads` threads (each i's work its own).
++template <class Work> void in_parts(size_t n, unsigned threads, const Work& f) {
++    const size_t parts = std::clamp<size_t>(threads, 1, std::max<size_t>(1, n / 64));
++    std::vector<std::exception_ptr> failed(parts);
++    const auto part = [&](size_t k) {
++        try {
++            for (size_t i = n * k / parts; i < n * (k + 1) / parts; ++i) f(i);
++        } catch (...) {
++            failed[k] = std::current_exception();
++        }
++    };
++    std::vector<std::thread> pool;
++    for (size_t k = 1; k < parts; ++k) pool.emplace_back(part, k);
++    part(0);
++    for (std::thread& t : pool) t.join();
++    for (const std::exception_ptr& e : failed)
++        if (e) std::rethrow_exception(e);
++}
++
+ // The corridor either side of the line (xs, ys): each point's left normal (nx, ny) and the offsets lo .. hi along it the
+ // car's center may take (see racing_line; a point narrower than the car: -reach .. reach, `free` set).
+ template <class Gaps>
+@@ -59,16 +80,22 @@ void corridor(const std::vector<F>& xs, const std::vector<F>& ys, const PaceRoad
+     const size_t m = xs.size();
+     nx.assign(m, kZero), ny.assign(m, kZero), lo.assign(m, kZero), hi.assign(m, kZero), free.assign(m, 0);
+     const F step = F(0.25f), reach = F(24.0f);
+-    F h = h0;
++    // the line's own points first (their heights the reference for the probes either side, and each for the next)
++    std::vector<F> height(m);
++    std::vector<u8> is_on(m, 0);
++    F at_h = h0;
+     for (size_t i = 0; i < m; ++i) {
++        if (PaceRoad::Ground g; road.ground(xs[i], ys[i], at_h, g)) at_h = g.height, is_on[i] = g.road;
++        height[i] = at_h;
++    }
++    in_parts(m, road.threads, [&](size_t i) {
+         const size_t j = (i + 1) % m, b = (i + m - 1) % m;
+         F tx = xs[j] - xs[b], ty = ys[j] - ys[b];
+         const F tl = ee::sqrt(tx * tx + ty * ty);
+         tx = tx / tl, ty = ty / tl;
+         nx[i] = -ty, ny[i] = tx; // (left normal)
+-        // the line's own point (its height the reference for the probes either side)
+-        bool on = false;
+-        if (PaceRoad::Ground g; road.ground(xs[i], ys[i], h, g)) h = g.height, on = g.road;
++        const F h = height[i];
++        const bool on = is_on[i] != 0;
+         F ext[2];
+         for (int side = 0; side < 2; ++side) {
+             const F dir = side == 0 ? kOne : -kOne;
+@@ -90,7 +117,7 @@ void corridor(const std::vector<F>& xs, const std::vector<F>& ys, const PaceRoad
+         hi[i] = ee::min(ext[0], wl - clear);
+         lo[i] = -ee::min(ext[1], wr - clear);
+         if (hi[i] < lo[i]) lo[i] = -reach, hi[i] = reach, free[i] = 1; // (narrower than the car: a pit lane's split, a gap)
+-    }
++    });
+     // smooth the bounds a little (a probe that slips through a gap between triangles reads as a notch)
+     for (int it = 0; it < 2; ++it) {
+         std::vector<F> a = lo, c = hi;
+@@ -148,17 +175,19 @@ void racing_line(std::vector<F>& xs, std::vector<F>& ys, const PaceRoad& road, F
+         const F h = kStep * ee::int_to_f(s32(stride));
+         std::vector<F> shorter(q);
+         for (size_t k = 0; k < q; ++k) shorter[k] = ee::min(F(1.5f) * bend[k * stride] * h * h, F(3.0f));
++        const F by = rate * kStep * ee::int_to_f(s32(stride));
++        const F over_h = kOne / h; // (h is a power of two: times this is over it, to the bit)
++        std::vector<F> two_less(q);
++        for (size_t k = 0; k < q; ++k) two_less[k] = kTwo - t[k] * t[k];
+         for (int it = 0; it < iters; ++it) {
+             for (size_t k = 0; k < q; ++k) {
+-                const size_t a = (k + q - 1) % q, c = (k + 1) % q;
+-                e[k] = t[k] + yy[a] / (kStep * ee::int_to_f(s32(stride))) + yy[c] / (kStep * ee::int_to_f(s32(stride))) -
+-                       (kTwo - t[k] * t[k]) * yy[k] / (kStep * ee::int_to_f(s32(stride)));
++                const size_t a = k ? k - 1 : q - 1, c = k + 1 < q ? k + 1 : 0;
++                e[k] = t[k] + yy[a] * over_h + yy[c] * over_h - two_less[k] * yy[k] * over_h;
+             }
+             const F carry = ee::int_to_f(it) / ee::int_to_f(it + 3);
+-            const F by = rate * kStep * ee::int_to_f(s32(stride));
+             for (size_t k = 0; k < q; ++k) {
+-                const size_t a = (k + q - 1) % q, c = (k + 1) % q, i = k * stride;
+-                const F g = e[a] + e[c] - (kTwo - t[k] * t[k]) * e[k] - shorter[k] * e[k];
++                const size_t a = k ? k - 1 : q - 1, c = k + 1 < q ? k + 1 : 0, i = k * stride;
++                const F g = e[a] + e[c] - two_less[k] * e[k] - shorter[k] * e[k];
+                 const F next = clampf(yy[k] - g * by, lo[i], hi[i]);
+                 yy[k] = clampf(next + (next - dd[k]) * carry, lo[i], hi[i]);
+                 dd[k] = next;
+@@ -444,6 +473,7 @@ bool laps_car(const PaceOther& a, const PaceOther& b, F ds, F lap) {
+ // keeps it a car's width and a little away, so a car being passed leaves room too.
+ void racecraft(const PaceSelf& c, PaceCar& st, const PaceShared& sh, std::span<const PaceOther> cars, std::span<PaceCar> all, size_t i0,
+                F e, F av) {
++    if (!st.seen.empty() && cars.size() == 1 && st.off == kZero && st.rejoin == 0) return; // (alone at practice: on its line throughout)
+     const PacePath& path = sh.path;
+     const size_t me = c.car;
+     const F speed = cars[me].speed;
+diff --git a/src/gt4r/sim/ai/pace_ai.h b/src/gt4r/sim/ai/pace_ai.h
+index 596f1f79..560bcfb4 100644
+--- a/src/gt4r/sim/ai/pace_ai.h
++++ b/src/gt4r/sim/ai/pace_ai.h
+@@ -62,6 +62,7 @@ struct PaceRoad {
+     };
+     // The ground under (x, y), looked for downwards from 2.5 m above height h; false where there is none.
+     std::function<bool(F x, F y, F h, Ground& out)> ground;
++    unsigned threads = 1; // to ask it on (its answers the same at once from several)
+     std::vector<Wall> walls;
+ };
+ 
+diff --git a/src/gt4r/sim/ai/pace_practice.cpp b/src/gt4r/sim/ai/pace_practice.cpp
+index 04cdae76..cf0579c1 100644
+--- a/src/gt4r/sim/ai/pace_practice.cpp
++++ b/src/gt4r/sim/ai/pace_practice.cpp
+@@ -1,5 +1,7 @@
+ #include "gt4r/sim/ai/pace_practice.h"
+ 
++#include "base/file.h"
++
+ #include <algorithm>
+ #include <atomic>
+ #include <chrono>
+@@ -41,20 +43,66 @@ std::string course_key(const Session& s, const course::AiData& data) {
+         for (const auto& p : line) append(k, p.x), append(k, p.y), append(k, p.radius);
+     return k;
+ }
+-// What of a car as raced makes its plan: its spec and equipment, and its driver's parameters.
++// What of a car as raced makes its plan: its spec and equipment, and its driver's parameters that the practice takes over. (Not
++// those the game varies by the place on the grid, as the yaw gain: the practice has none of them, and with them in here cars of
++// one model practiced up to three times.)
+ std::string car_key(const Session& s, const Field& f, size_t car) {
+     std::string k;
+     const auto& spec = s.spec(car).bytes;
+     k.append(reinterpret_cast<const char*>(spec.data()), spec.size());
+     Equipment e = s.equipment(car);
+-    std::fill_n(e.bytes.begin() + Equipment::Variation, 8, u8(0)); // (its paint does not matter)
++    std::fill_n(e.bytes.begin() + Equipment::Variation, 9, u8(0)); // (its paint does not matter: the paint table's row, and its number in the byte after it)
+     k.append(reinterpret_cast<const char*>(e.bytes.data()), e.bytes.size());
+     const Params& p = f.params(car);
+-    append(k, p.yaw_gain.bits), append(k, p.steer_rate.bits), append(k, p.front_weight.bits), append(k, p.downforce.bits);
++    append(k, p.front_weight.bits), append(k, p.downforce.bits);
+     for (F g : p.grip) append(k, g.bits);
++    append(k, p.aids);
+     return k;
+ }
+ 
++u64 fnv(const std::string& s, u64 h) {
++    for (char c : s) h = (h ^ u8(c)) * 0x100000001B3ull;
++    return h;
++}
++std::string hex(u64 v) {
++    std::string s(16, '0');
++    for (int i = 15; i >= 0; --i, v >>= 4) s[size_t(i)] = "0123456789abcdef"[v & 15];
++    return s;
++}
++// A plan's file: named by what it was found for.
++std::string plan_file(const SmartSetup& s, const std::string& course, const std::string& car) {
++    const std::string k = s.build + '\n' + std::to_string(SmartOption::kRules) + '\n' + std::to_string(course.size()) + '\n' + course + car;
++    return s.store + "/" + hex(fnv(k, 0xCBF29CE484222325ull)) + hex(fnv(k, 0x9E3779B97F4A7C15ull)) + ".plan";
++}
++// The store kept small: its oldest files go when it holds more than 2,000 (some 40 MB).
++void trim_store(const std::string& folder) {
++    std::vector<std::pair<s64, std::string>> files;
++    for (const gt3r::HostDirEntry& f : gt3r::host_dir_entries(folder))
++        if (!f.dir && f.name.ends_with(".plan")) files.push_back({f.mtime, f.name});
++    if (files.size() <= 2000) return;
++    std::sort(files.begin(), files.end());
++    for (size_t i = 0; i + 1500 < files.size(); ++i) gt3r::host_remove(folder + "/" + files[i].second);
++}
++constexpr char kPlanMark[8] = {'G', 'T', '4', 'P', 'L', 'A', 'N', '1'};
++// A kept file: the mark, its words and their sum. One cut short or changed is known by the sum (read: empty) and found again.
++bool write_words(const std::string& file, const std::vector<u32>& words) {
++    std::string d(kPlanMark, sizeof kPlanMark);
++    for (u32 w : words) append(d, w);
++    append(d, fnv(d, 0xCBF29CE484222325ull));
++    return gt3r::write_host_file(file, gt3r::ByteSpan(reinterpret_cast<const u8*>(d.data()), d.size()));
++}
++std::vector<u32> read_words(const std::string& file) {
++    const std::optional<gt3r::Bytes> in = gt3r::read_host_file(file);
++    if (!in || in->size() < sizeof kPlanMark + 8 || in->size() % 4 != 0 || std::memcmp(in->data(), kPlanMark, sizeof kPlanMark) != 0) return {};
++    const std::string d(in->begin(), in->end() - 8);
++    u64 sum;
++    std::memcpy(&sum, in->data() + d.size(), 8);
++    if (sum != fnv(d, 0xCBF29CE484222325ull)) return {};
++    std::vector<u32> w((d.size() - sizeof kPlanMark) / 4);
++    if (!w.empty()) std::memcpy(w.data(), d.data() + sizeof kPlanMark, w.size() * 4);
++    return w;
++}
++
+ } // namespace
+ 
+ int SmartOption::level(const std::map<std::string, std::variant<s32, float, std::string>>& options) {
+@@ -71,6 +119,41 @@ void clear_practice() {
+     c.course.clear(), c.path = {}, c.plans.clear();
+ }
+ 
++bool save_plan(const std::string& file, const PaceProfile& plan) {
++    std::vector<u32> w{u32(plan.scale.size()), u32(plan.aim.size()), u32(plan.wide_exit), plan.m.lat.bits, plan.m.lat_k.bits, plan.m.brake.bits, plan.brake_scale.bits};
++    for (F v : plan.scale) w.push_back(v.bits);
++    for (F v : plan.aim) w.push_back(v.bits);
++    return write_words(file, w);
++}
++
++std::shared_ptr<PaceProfile> load_plan(const std::string& file, size_t points) {
++    const std::vector<u32> w = read_words(file);
++    if (w.size() < 7 || w[0] != points || (w[1] != 0 && w[1] != w[0]) || w[2] > 1 || w.size() != 7 + size_t(w[0]) + w[1]) return nullptr;
++    auto p = std::make_shared<PaceProfile>();
++    p->wide_exit = w[2] != 0;
++    p->m.lat = F::raw(w[3]), p->m.lat_k = F::raw(w[4]), p->m.brake = F::raw(w[5]), p->brake_scale = F::raw(w[6]);
++    for (size_t i = 7; i < w.size(); ++i) (i < 7 + points ? p->scale : p->aim).push_back(F::raw(w[i]));
++    return p;
++}
++
++bool save_line(const std::string& file, const PacePath& path) {
++    std::vector<u32> w{u32(path.p.size()), path.lap.bits};
++    for (const PacePoint& p : path.p)
++        for (F v : {p.x, p.y, p.tx, p.ty, p.len, p.kappa, p.room_l, p.room_r}) w.push_back(v.bits);
++    return write_words(file, w);
++}
++
++PacePath load_line(const std::string& file) {
++    const std::vector<u32> w = read_words(file);
++    PacePath out;
++    if (w.size() < 2 || w.size() != 2 + size_t(w[0]) * 8) return out;
++    out.lap = F::raw(w[1]), out.p.resize(w[0]);
++    size_t at = 2;
++    for (PacePoint& p : out.p)
++        for (F* v : {&p.x, &p.y, &p.tx, &p.ty, &p.len, &p.kappa, &p.room_l, &p.room_r}) *v = F::raw(w[at++]);
++    return out;
++}
++
+ std::shared_ptr<const PaceProfile> practice(Session& session, Field& field, const PacePath& path, PracticeReport* report) {
+     const size_t n = path.p.size();
+     auto shared = std::make_shared<PaceShared>();
+@@ -227,9 +310,17 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
+         const std::lock_guard<std::mutex> lock(c.m);
+         if (c.course == course) known = true, out->path = c.path, plans = c.plans;
+     }
+-    if (!known) out->path = s.field->smart_path();
++    const unsigned most = s.threads ? s.threads : unsigned(std::clamp(int(std::thread::hardware_concurrency()) - 2, 1, 8));
++    if (!known) {
++        const std::string file = s.store.empty() ? std::string() : plan_file(s, course, "the line");
++        if (!file.empty()) out->path = load_line(file);
++        if (!out->path.ok()) {
++            out->path = s.field->smart_path(most);
++            if (!file.empty() && out->path.ok()) gt3r::host_make_dir(s.store), save_line(file, out->path);
++        }
++    }
+     if (!out->path.ok()) return nullptr;
+-    // Each different car once, set up here, then driven on up to four threads.
++    // Each different car once, set up here, then driven, several at once.
+     struct Job {
+         std::string key;
+         std::unique_ptr<Session> session;
+@@ -238,9 +329,19 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
+     };
+     std::vector<Job> jobs;
+     std::vector<std::string> keys;
++    // (what the race's cars have in common: its rules, its steps a second and the game whose tables they drive by)
++    std::string common = s.rules;
++    append(common, s.race->step_rate().hz), append(common, s.program->release());
++    for (bool b : {s.program->ours(), s.program->specii(), s.program->prologue_values()}) append(common, b);
+     for (size_t car : s.cars) {
+-        keys.push_back(s.rules + car_key(*s.race, *s.field, car));
++        keys.push_back(common + car_key(*s.race, *s.field, car));
+         if (plans.count(keys.back())) continue;
++        if (!s.store.empty())
++            if (std::shared_ptr<PaceProfile> p = load_plan(plan_file(s, course, keys.back()), out->path.p.size())) {
++                pace_speeds(out->path, *p, s.race->record(car).p.top_speed);
++                plans[keys.back()] = std::move(p);
++                continue;
++            }
+         plans[keys.back()] = nullptr;
+         Job j;
+         j.key = keys.back(), j.session = s.alone(car);
+@@ -254,7 +355,6 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
+     }
+     if (!jobs.empty()) {
+         const StepRate rate = s.race->step_rate();
+-        const unsigned most = s.threads ? s.threads : std::clamp(std::thread::hardware_concurrency() / 2, 1u, 4u);
+         std::atomic<size_t> next{0}, finished{0};
+         std::mutex m;
+         std::condition_variable cv;
+@@ -289,6 +389,12 @@ std::shared_ptr<const PaceShared> smart_plans(const SmartSetup& s) {
+         for (std::thread& th : pool) th.join();
+         if (failed) std::rethrow_exception(failed);
+         for (Job& j : jobs) plans[j.key] = j.plan;
++        if (!s.store.empty()) {
++            gt3r::host_make_dir(s.store);
++            for (const Job& j : jobs)
++                if (j.plan) save_plan(plan_file(s, course, j.key), *j.plan);
++            trim_store(s.store);
++        }
+     }
+     {
+         const std::lock_guard<std::mutex> lock(c.m);
+diff --git a/src/gt4r/sim/ai/pace_practice.h b/src/gt4r/sim/ai/pace_practice.h
+index a13e44b9..8063a3ca 100644
+--- a/src/gt4r/sim/ai/pace_practice.h
++++ b/src/gt4r/sim/ai/pace_practice.h
+@@ -5,7 +5,7 @@
+ //
+ // The same cars on the same course always find the same plans, on any machine and in any number of threads: a replay needs only
+ // to know that the drivers were on and at which level. Plans found are kept for the run of the game (a restart, the replay
+-// after the race and the next race with the same cars take them at once).
++// after the race and the next race with the same cars take them at once), and in files for the next (SmartSetup::store).
+ 
+ #include "gt4r/sim/ai/drivers.h"
+ 
+@@ -41,7 +41,10 @@ struct SmartSetup {
+     std::function<std::unique_ptr<Session>(size_t car)> alone;
+     // Called on the caller's thread every few hundredths of a second while the cars practice.
+     std::function<void(size_t done, size_t total)> waiting;
+-    unsigned threads = 0; // 0: up to 4
++    unsigned threads = 0; // 0: as many as the machine has less two, at most 8
++    // The folder the plans are kept in between runs of the game (empty: none), and the build that finds them: another build's
++    // are not taken, as its cars may drive differently.
++    std::string store, build;
+ };
+ 
+ // The plans, null where the course has no racing line for them.
+@@ -55,4 +58,11 @@ struct PracticeReport {
+ std::shared_ptr<const PaceProfile> practice(Session& session, Field& field, const PacePath& path, PracticeReport* report = nullptr);
+ void clear_practice();
+ 
++// A kept plan's file: its learned part, for a path of `points` points. Load: null when it is not one, or not whole.
++bool save_plan(const std::string& file, const PaceProfile& plan);
++std::shared_ptr<PaceProfile> load_plan(const std::string& file, size_t points);
++// The same of a course's line (load: not ok() then).
++bool save_line(const std::string& file, const PacePath& path);
++PacePath load_line(const std::string& file);
++
+ } // namespace gt4r::sim::ai
+diff --git a/src/gt4r/sim/ai/run.cpp b/src/gt4r/sim/ai/run.cpp
+index 58eaef1e..7e7184ab 100644
+--- a/src/gt4r/sim/ai/run.cpp
++++ b/src/gt4r/sim/ai/run.cpp
+@@ -81,7 +81,7 @@ FieldRun run_field_with(Disc& disc, db::SpecDb& db, const Field::Reader* read, c
+     if (smart.level >= 0) {
+         const std::optional<course::AiData> ai = read ? Field::read(*read, course) : Field::read(disc, course);
+         SmartSetup s;
+-        s.race = session.get(), s.field = field.get(), s.data = ai ? &*ai : nullptr, s.program = &program, s.level = smart.level, s.threads = smart.threads;
++        s.race = session.get(), s.field = field.get(), s.data = ai ? &*ai : nullptr, s.program = &program, s.level = smart.level, s.threads = smart.threads, s.store = smart.store;
+         for (size_t i = 0; i < cars.size(); ++i)
+             if (i >= smart.cars.size() || smart.cars[i]) s.cars.push_back(i);
+         s.alone = [&](size_t car) {
+diff --git a/src/gt4r/sim/ai/run.h b/src/gt4r/sim/ai/run.h
+index 31e605c1..ebe6fad1 100644
+--- a/src/gt4r/sim/ai/run.h
++++ b/src/gt4r/sim/ai/run.h
+@@ -35,6 +35,7 @@ struct SmartRun {
+     int level = -1;
+     std::vector<bool> cars;
+     unsigned threads = 0;
++    std::string store; // SmartSetup::store
+ };
+ 
+ // A car of a run: its name for the report and its entry (equipment, rolling start).
+diff --git a/src/gt4r/sim/ground.cpp b/src/gt4r/sim/ground.cpp
+index a25a9f8b..9dc1ed35 100644
+--- a/src/gt4r/sim/ground.cpp
++++ b/src/gt4r/sim/ground.cpp
+@@ -20,9 +20,25 @@ int surface_index(u8 material, u8 flags) {
+     }
+ }
+ 
+-RoadGround::RoadGround(const course::Runway& road) : road_(&road) {
++RoadGround::RoadGround(const course::Runway& road, bool boxes) : road_(&road) {
+     vf_.reserve(road.vertices.size());
+     for (const course::Runway::Vertex& v : road.vertices) vf_.push_back({gt3r::ee::F(v.pos.x), gt3r::ee::F(v.pos.y), gt3r::ee::F(v.pos.z)});
++    // The triangles' boxes (test_cluster). A point half a metre out of one is on the outer side of an edge by far more than the
++    // single-precision sums there can be off, unless the triangle is thin for its length: those have no box.
++    if (boxes) {
++        constexpr float kAll = std::numeric_limits<float>::infinity();
++        boxes_.assign(road.triangles.size(), {-kAll, kAll, -kAll, kAll});
++        for (size_t i = 0; i < road.triangles.size(); ++i) {
++            const course::Runway::Triangle& t = road.triangles[i];
++            if (std::max({size_t(t.v[0]), size_t(t.v[1]), size_t(t.v[2])}) >= road.vertices.size()) continue;
++            const Vec3 &a = road.vertices[t.v[0]].pos, &b = road.vertices[t.v[1]].pos, &c = road.vertices[t.v[2]].pos;
++            const float x0 = std::min({a.x, b.x, c.x}), x1 = std::max({a.x, b.x, c.x}), z0 = std::min({a.z, b.z, c.z}), z1 = std::max({a.z, b.z, c.z});
++            const double wide = std::hypot(double(x1) - x0, double(z1) - z0);
++            const double area2 = std::fabs((double(b.x) - a.x) * (double(c.z) - a.z) - (double(b.z) - a.z) * (double(c.x) - a.x));
++            if (!(area2 >= wide * (0.03 + 2e-5 * (wide + 1) * (wide + 1)))) continue;
++            boxes_[i] = {x0 - 0.5f, x1 + 0.5f, z0 - 0.5f, z1 + 0.5f};
++        }
++    }
+     // The checkpoints rise along the list from the one with the least distance (the list starts mid-lap).
+     for (size_t i = 1; i < road.checkpoints.size(); ++i)
+         if (road.checkpoints[i].v < road.checkpoints[first_].v) first_ = i;
+@@ -55,12 +71,12 @@ const F k255 = F::raw(0x437F0000), k127 = F::raw(0x42FE0000);
+ const F kFar = F::raw(0x7FFFFFFF); // 0x6A39F4: the triangle test's first bound
+ 
+ // 0x3E5F40 / 0x3E5FA8
+-void cross(F o[3], const F a[3], const F b[3]) {
++inline void cross(F o[3], const F a[3], const F b[3]) {
+     o[0] = (a[1] * b[2]) - (a[2] * b[1]);
+     o[1] = (a[2] * b[0]) - (a[0] * b[2]);
+     o[2] = (a[0] * b[1]) - (a[1] * b[0]);
+ }
+-F dot(const F a[3], const F b[3]) { return ((a[0] * b[0]) + (a[1] * b[1])) + (a[2] * b[2]); }
++inline F dot(const F a[3], const F b[3]) { return ((a[0] * b[0]) + (a[1] * b[1])) + (a[2] * b[2]); }
+ 
+ } // namespace
+ 
+@@ -72,7 +88,16 @@ bool RoadGround::test_cluster(int leaf, const F a[3], const F b[3], GroundHit& o
+     const F d[3] = {b[0] - a[0], b[1] - a[1], b[2] - a[2]};
+     F best = kFar, n[3] = {}, wb = kZero, wc = kZero, w0 = kZero;
+     int found = -1;
++    // (straight down but for the walk's rounding: a triangle whose box it is outside of cannot be met)
++    const float ax = a[0].host(), az = a[2].host(), bx = b[0].host(), bz = b[2].host();
++    const float x0 = std::min(ax, bx), x1 = std::max(ax, bx), z0 = std::min(az, bz), z1 = std::max(az, bz);
++    const float slant = 1e-4f * std::fabs(a[1].host() - b[1].host());
++    const bool straight = !boxes_.empty() && x1 - x0 <= slant && z1 - z0 <= slant && r.max.y - r.min.y < 1000.0f;
+     for (u16 ti : r.clusters[size_t(leaf)].triangles) {
++        if (straight) {
++            const Box& box = boxes_[ti];
++            if (x1 < box.x0 || box.x1 < x0 || z1 < box.z0 || box.z1 < z0) continue;
++        }
+         const course::Runway::Triangle& t = r.triangles[ti];
+         const F* v0 = vf_[t.v[0]].data();
+         const F* v1 = vf_[t.v[1]].data();
+diff --git a/src/gt4r/sim/ground.h b/src/gt4r/sim/ground.h
+index 42721f8e..9983126c 100644
+--- a/src/gt4r/sim/ground.h
++++ b/src/gt4r/sim/ground.h
+@@ -35,7 +35,8 @@ constexpr int kSurfaces = 24;
+ 
+ class RoadGround {
+ public:
+-    explicit RoadGround(const course::Runway& road);
++    // `boxes`: triangles away from a line straight down are passed over by their boxes (the same answers; false to check that).
++    explicit RoadGround(const course::Runway& road, bool boxes = true);
+     const course::Runway& road() const { return *road_; }
+ 
+     // 0x3E5A30 in the PlayStation 2's arithmetic: the first road triangle the line from p (x, y, z) straight down to the
+@@ -86,6 +87,10 @@ private:
+     bool test_cluster(int leaf, const gt3r::ee::F a[3], const gt3r::ee::F b[3], GroundHit& out) const;
+ 
+     const course::Runway* road_;
++    struct Box {
++        float x0, x1, z0, z1;
++    };
++    std::vector<Box> boxes_; // each triangle's across the ground, half a metre wider (a sliver's: everywhere); empty: not used
+     std::vector<std::array<gt3r::ee::F, 3>> vf_; // the vertices as the program reads them
+     size_t first_ = 0; // the checkpoint with the least distance
+     // The walls on a grid of cells for the wall search.
+diff --git a/tests/test_net_lobby.cpp b/tests/test_net_lobby.cpp
+index c7ebc6d0..cbcd9142 100644
+--- a/tests/test_net_lobby.cpp
++++ b/tests/test_net_lobby.cpp
+@@ -109,6 +109,24 @@ TEST(net_lobby_records_cpu_tire_rule) {
+             r.limits = m.limits;
+             const Bytes without = net::encode_member(r, true);
+             CHECK(with.size() == without.size() + 11 && std::equal(without.begin(), without.end(), with.begin()));
++            // The time of day after them (or alone), the same way; a time this build has no name for is the course's own.
++            net::Member d = r;
++            d.rules.day_time = 5, d.rules.day_speed = 3;
++            const Bytes alone = net::encode_member(d, true);
++            CHECK(alone.size() == without.size() + 4 && std::equal(without.begin(), without.end(), alone.begin()));
++            std::optional<net::Member> sky = net::decode_member(alone);
++            CHECK(sky && *sky == d && sky->rules.day_time == 5 && sky->rules.day_speed == 3 && sky->lobby_name == "A cup");
++            d.limits = back->limits;
++            const Bytes both = net::encode_member(d, true);
++            CHECK(both.size() == with.size() + 4 && std::equal(with.begin(), with.end(), both.begin()));
++            sky = net::decode_member(both);
++            CHECK(sky && *sky == d && sky->limits == d.limits && sky->rules.day_time == 5);
++            Bytes unknown = both;
++            unknown[unknown.size() - 2] = 200;
++            sky = net::decode_member(unknown);
++            CHECK(sky && sky->rules.day_time == 0 && sky->rules.day_speed == 3 && sky->limits == d.limits);
++            const std::optional<net::Member> guest = net::decode_member(net::encode_member(d, false));
++            CHECK(guest && guest->rules.day_time == 0 && guest->rules.day_speed == 0); // (the host's alone)
+             // Each rule on its own.
+             net::LobbyLimits l;
+             const net::CarBuilder::Build mr{3, {10, 40}};
+diff --git a/tests/test_net_spectate.cpp b/tests/test_net_spectate.cpp
+index 8574476a..f6100dd8 100644
+--- a/tests/test_net_spectate.cpp
++++ b/tests/test_net_spectate.cpp
+@@ -215,6 +215,17 @@ TEST(net_spectate_card) {
+     modded.course_digest = std::string(64, 'c');
+     const std::optional<net::WatchCard> on_mod = net::decode_card(net::encode_card(modded));
+     CHECK(d->course_digest.empty() && on_mod && on_mod->course_digest == modded.course_digest && on_mod->cars.size() == 3);
++    // The host's time of day last, on the disc's course or a mod's; without one the card is as it was.
++    for (net::WatchCard dusk : {c, modded}) {
++        const size_t plain = net::encode_card(dusk).size();
++        dusk.rules.day_time = 6, dusk.rules.day_speed = 2;
++        const Bytes with = net::encode_card(dusk);
++        const std::optional<net::WatchCard> seen = net::decode_card(with);
++        CHECK(with.size() > plain && seen && seen->rules.day_time == 6 && seen->rules.day_speed == 2 && seen->course_digest == dusk.course_digest);
++        CHECK(net::race_of(*seen, {}).rules.day_time == 6);
++        CHECK(!net::decode_card(ByteSpan(with.data(), with.size() - 1)));
++    }
++    CHECK(d->rules.day_time == 0 && d->rules.day_speed == 0);
+     // Cut anywhere: nothing, and no crash. A course that would leave its folder: nothing.
+     for (size_t n = 0; n < b.size(); ++n) CHECK(!net::decode_card(ByteSpan(b.data(), n)));
+     c.course = "../secret";
+diff --git a/tests/test_road_build.cpp b/tests/test_road_build.cpp
+index 69ed65bb..46a07449 100644
+--- a/tests/test_road_build.cpp
++++ b/tests/test_road_build.cpp
+@@ -474,3 +474,47 @@ TEST(disc_road_build_prologue_gtrw) {
+     }
+     if (!roads) SKIP("no Prologue disc in GT4R_DISC");
+ }
++
++// The ground query passes triangles over by their boxes (RoadGround): on every course the same answers, to the bit, as with
++// each triangle tested: at the triangles' centres, on their corners and edges and a little either side of those.
++TEST(disc_road_boxes) {
++    if (test::discs().empty()) SKIP("set GT4R_DISC");
++    for (const auto& disc : test::discs()) {
++        if (disc->info().game != Game::GT4) continue;
++        size_t courses = 0, points = 0, found = 0, differ = 0;
++        for (const gt3r::Volume::Entry& e : disc->volume().entries()) {
++            if (e.path.compare(0, 4, "crs/") != 0 || e.path.find('/', 4) != std::string::npos || e.path.find('.') != std::string::npos) continue;
++            const Bytes data = disc->volume().read(e);
++            if (!course::CourseFile::looks_like_course(data)) continue;
++            const course::CourseFile file = course::CourseFile::parse(data);
++            const ByteSpan road = file.section(data, course::kSlotRunway);
++            if (!course::Runway::is_runway(road)) continue;
++            ++courses;
++            const course::Runway a = course::Runway::parse(road);
++            const sim::RoadGround with(a), without(a, false);
++            const size_t each = std::max<size_t>(1, a.triangles.size() / 3000);
++            for (size_t i = 0; i < a.triangles.size(); i += each) {
++                const course::Runway::Triangle& t = a.triangles[i];
++                const course::Vec3* v[3] = {&a.vertices[t.v[0]].pos, &a.vertices[t.v[1]].pos, &a.vertices[t.v[2]].pos};
++                const float cx = (v[0]->x + v[1]->x + v[2]->x) / 3, cz = (v[0]->z + v[1]->z + v[2]->z) / 3, top = std::max({v[0]->y, v[1]->y, v[2]->y});
++                for (int k = 0; k < 13; ++k) {
++                    const course::Vec3 &p = *v[k % 3], &q = *v[(k + 1) % 3];
++                    float x = cx, z = cz;
++                    if (k < 6) x = k < 3 ? p.x : (p.x + q.x) / 2, z = k < 3 ? p.z : (p.z + q.z) / 2; // (a corner, an edge's middle)
++                    else if (k < 12) { // (0.01 m and 0.6 m further out than a corner)
++                        const float dx = p.x - cx, dz = p.z - cz, l = std::max(1e-3f, std::hypot(dx, dz)), by = k < 9 ? 0.01f : 0.6f;
++                        x = p.x + dx / l * by, z = p.z + dz / l * by;
++                    }
++                    const gt3r::ee::F from[3] = {gt3r::ee::F(x), gt3r::ee::F(top + 2.5f), gt3r::ee::F(z)};
++                    sim::GroundHit h, g;
++                    const bool fh = with.query(from, h), fg = without.query(from, g);
++                    ++points, found += fg;
++                    differ += fh != fg || (fh && (h.triangle != g.triangle || h.cluster != g.cluster || std::memcmp(&h.point, &g.point, sizeof h.point) != 0 ||
++                                                  std::memcmp(&h.normal, &g.normal, sizeof h.normal) != 0 || h.material != g.material || h.flags != g.flags));
++                }
++            }
++        }
++        std::printf("  %zu courses, %zu points, %zu on the road, %zu differ\n", courses, points, found, differ);
++        CHECK(differ == 0 && found > 0);
++    }
++}
+diff --git a/tests/test_smart_drivers.cpp b/tests/test_smart_drivers.cpp
+index c9a9e977..539acaca 100644
+--- a/tests/test_smart_drivers.cpp
++++ b/tests/test_smart_drivers.cpp
+@@ -3,11 +3,16 @@
+ 
+ #include "test_framework.h"
+ 
++#include "base/file.h"
++
+ #include "gt4r/sim/ai/pace_practice.h"
+ #include "gt4r/sim/ai/run.h"
+ 
++#include <algorithm>
+ #include <cmath>
++#include <cstdio>
+ #include <cstring>
++#include <optional>
+ 
+ using namespace gt4r;
+ using gt3r::ee::F;
+@@ -26,7 +31,7 @@ double off_center(double x, double y) { // (from the oval's middle line)
+     const double cx = x < 0 ? 0 : x > kStraight ? kStraight : x;
+     return std::hypot(x - cx, y) - kRadius;
+ }
+-sim::ai::PacePath oval() {
++sim::ai::PacePath oval(unsigned threads = 1) {
+     std::vector<F> xs, ys;
+     for (int i = 0; i < 300; ++i) xs.push_back(F(float(i))), ys.push_back(F(float(-kRadius)));
+     const int arc = int(kPi * kRadius);
+@@ -40,6 +45,7 @@ sim::ai::PacePath oval() {
+         xs.push_back(F(float(kRadius * std::cos(a)))), ys.push_back(F(float(kRadius * std::sin(a))));
+     }
+     sim::ai::PaceRoad road;
++    road.threads = threads;
+     road.ground = [](F x, F y, F, sim::ai::PaceRoad::Ground& g) {
+         g.height = F(0.0f), g.road = std::fabs(off_center(x.host(), y.host())) < kHalfWidth, g.kerb = false;
+         return true;
+@@ -136,6 +142,53 @@ TEST(smart_drivers_option) {
+     CHECK(sim::ai::SmartOption::level(options) == -1);
+ }
+ 
++TEST(smart_drivers_kept_plan) {
++    const sim::ai::PacePath path = oval();
++    sim::ai::PaceProfile plan;
++    plan.m = {F(10.0f), F(0.001f), F(9.0f)}, plan.wide_exit = true, plan.brake_scale = F(0.9f);
++    sim::ai::pace_speeds(path, plan, F(50.0f));
++    for (size_t i = 0; i < plan.scale.size(); ++i) plan.scale[i] = F(1.0f + float(i % 7) * 0.01f);
++    plan.aim.assign(plan.scale.size(), F(-0.25f));
++    const std::string file = "smart_drivers_test.plan";
++    CHECK(sim::ai::save_plan(file, plan));
++    const std::shared_ptr<sim::ai::PaceProfile> back = sim::ai::load_plan(file, path.p.size());
++    CHECK(back != nullptr);
++    if (back) {
++        bool same = back->scale.size() == plan.scale.size() && back->aim.size() == plan.aim.size() && back->wide_exit && back->brake_scale.bits == plan.brake_scale.bits &&
++                    back->m.lat.bits == plan.m.lat.bits && back->m.lat_k.bits == plan.m.lat_k.bits && back->m.brake.bits == plan.m.brake.bits;
++        for (size_t i = 0; same && i < plan.scale.size(); ++i) same = back->scale[i].bits == plan.scale[i].bits && back->aim[i].bits == plan.aim[i].bits;
++        CHECK(same);
++    }
++    CHECK(sim::ai::load_plan(file, path.p.size() + 1) == nullptr); // (another line's)
++    std::optional<gt3r::Bytes> bytes = gt3r::read_host_file(file);
++    CHECK(bytes.has_value());
++    if (bytes) {
++        (*bytes)[60] ^= 1;
++        CHECK(gt3r::write_host_file(file, *bytes));
++        CHECK(sim::ai::load_plan(file, path.p.size()) == nullptr); // (a changed byte)
++        bytes->resize(bytes->size() / 2);
++        CHECK(gt3r::write_host_file(file, *bytes));
++        CHECK(sim::ai::load_plan(file, path.p.size()) == nullptr); // (cut short)
++    }
++    std::remove(file.c_str());
++    CHECK(sim::ai::load_plan(file, path.p.size()) == nullptr);
++}
++
++TEST(smart_drivers_kept_line) {
++    const sim::ai::PacePath path = oval();
++    const auto same = [](const sim::ai::PacePath& a, const sim::ai::PacePath& b) {
++        if (a.p.size() != b.p.size() || a.lap.bits != b.lap.bits) return false;
++        return std::equal(a.p.begin(), a.p.end(), b.p.begin(), [](const sim::ai::PacePoint& p, const sim::ai::PacePoint& q) { return std::memcmp(&p, &q, sizeof p) == 0; });
++    };
++    CHECK(same(path, oval(3))); // (the road asked on three threads: the same line)
++    const std::string file = "smart_drivers_test_line.plan";
++    CHECK(sim::ai::save_line(file, path));
++    CHECK(same(sim::ai::load_line(file), path));
++    CHECK(sim::ai::load_plan(file, path.p.size()) == nullptr);
++    std::remove(file.c_str());
++    CHECK(!sim::ai::load_line(file).ok());
++}
++
+ TEST(smart_drivers_disc_race) {
+     Disc* disc = gt4_disc();
+     if (!disc) SKIP("needs the Gran Turismo 4 disc (GT4R_DISC)");
+diff --git a/tests/test_time_of_day.cpp b/tests/test_time_of_day.cpp
+index 0b696acf..9b94b22b 100644
+--- a/tests/test_time_of_day.cpp
++++ b/tests/test_time_of_day.cpp
+@@ -5,7 +5,9 @@
+ #include "gt4r/race/time_of_day.h"
+ 
+ #include <cmath>
++#include <map>
+ #include <string>
++#include <variant>
+ 
+ using namespace gt4r;
+ using namespace gt4r::race;
+@@ -90,6 +92,15 @@ TEST(time_of_day_menu_names) {
+     CHECK(TimeOfDay::speed_name(TimeOfDay::speed_index(10)) == "1 min = 10 min");
+ }
+ 
++TEST(time_of_day_options) {
++    std::map<std::string, std::variant<gt3r::s32, float, std::string>> o;
++    TimeOfDay::put(o, 0, 0);
++    CHECK(o.empty()); // (the course's own: a race as it always was)
++    TimeOfDay::put(o, TimeOfDay::time_index("night"), TimeOfDay::speed_index(60));
++    CHECK(o.size() == 2 && near(std::get<float>(o[TimeOfDay::kSpeedOption]), 60.0f));
++    CHECK(near(std::get<float>(o[TimeOfDay::kHourOption]), TimeOfDay::time_hour(TimeOfDay::time_index("night"))));
++}
++
+ // The courses the clock leaves alone: with lamps, or made for the evening; La Sarthe, marked for lit cars, is lit by day.
+ TEST(disc_time_of_day_courses) {
+     Disc* disc = gt4_disc();
+diff --git a/tools/gt4tool/cmd_ai.cpp b/tools/gt4tool/cmd_ai.cpp
+index 4e95acb4..c7d08cce 100644
+--- a/tools/gt4tool/cmd_ai.cpp
++++ b/tools/gt4tool/cmd_ai.cpp
+@@ -606,9 +606,13 @@ int cmd_ai(Disc& disc, const Args& args) {
+             std::rotate(entries.begin(), entries.end() - 1, entries.end());
+         }
+     }
+-    // [smart=<level 0 .. 3>] the smarter drivers, [smart_cars=<n>] for every nth car only (2: each second one).
++    // [smart=<level 0 .. 3>] the smarter drivers, [smart_cars=<n>] for every nth car only (2: each second one),
++    // [threads=<n>] to practice on, [store=<folder>] to keep the plans in.
+     sim::ai::SmartRun smart;
+     smart.level = int(option(args, "smart", -1));
++    smart.threads = unsigned(option(args, "threads", 0));
++    for (const std::string& a : args)
++        if (a.rfind("store=", 0) == 0) smart.store = a.substr(6);
+     if (const int each = int(option(args, "smart_cars", 1)); each > 1)
+         for (size_t i = 0; i < entries.size(); ++i) smart.cars.push_back(i % size_t(each) == 0);
+     // The passes: a pair of cars changed places by 5 m or more, after the first 15 seconds.
