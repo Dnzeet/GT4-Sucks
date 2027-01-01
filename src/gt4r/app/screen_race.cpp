@@ -3664,7 +3664,7 @@ public:
         const race::RaceFlow& flow = shown_flow();
         h.place = flow.place(target);
         h.standings.clear();
-        if ((h.gt7 || h.mod) && !h.replay) fill_standings(h, flow, cars, target);
+        if (((h.gt7 || h.mod) && !h.replay) || h.gt7_sucks) fill_standings(h, flow, cars, target);
         // The best lap's ghost while its lap runs: counted in Position, and its mark on the map (✔ 25-sound-cars: Position 2 and
         // the ghost's mark beside the player's).
         if (target == 0 && !replaying_ && ghost_car()) h.place = place_with_ghost(h.place), h.cars.push_back({ghost_car()->position.x, ghost_car()->position.z});
