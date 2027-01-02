@@ -1209,13 +1209,13 @@ struct RaceHud::Impl {
             case Kind::Tires: break;
             }
         }
-        // Anti-aliased SDF borderless 360-degree proximity radar replacing the old G-meter slot (r=33, right of TURBO).
+        // Anti-aliased SDF borderless 360-degree proximity radar replacing the old G-meter slot (r=36, right of TURBO).
         if (mod_use_eurostile && s.show_meter && !s.cars.empty()) {
             const EdgeScope bottom(1);
-            const float rad = 33.0f, range_m = 32.0f;
-            const DisplayPlace radar_place{0, 544, 414, 66, 66, 0, 0};
-            const float dx_shift = race::place_rect(radar_place, 66, 66, true).x - 544.0f;
-            const float cx = 577.0f + dx_shift, cy = 447.0f;
+            const float rad = 36.0f, range_m = 32.0f;
+            const DisplayPlace radar_place{0, 544, 406, 72, 72, 0, 0};
+            const float dx_shift = race::place_rect(radar_place, 72, 72, true).x - 544.0f;
+            const float cx = 580.0f + dx_shift, cy = 442.0f;
             const float asc = rad / 20.0f;
             const auto beacon_pulse = [](double now, double period, float rise, float hold, float fall) {
                 const float t = float(std::fmod(std::max(0.0, now), period));
