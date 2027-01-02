@@ -1201,6 +1201,21 @@ struct RaceHud::Impl {
                 };
                 triangles(fv);
             };
+            // Subtle dark translucent backing disc (~32%) so rings & arrows stay crisp over bright grass/asphalt.
+            {
+                const SDL_FColor back{10.0f / 255.0f, 16.0f / 255.0f, 28.0f / 255.0f, 0.32f * o};
+                std::vector<SDL_Vertex> bv;
+                const int bs = 36;
+                bv.reserve(size_t(bs) * 3);
+                for (int i = 0; i < bs; ++i) {
+                    const float a0 = float(i) * (2.0f * kPi / float(bs));
+                    const float a1 = float(i + 1) * (2.0f * kPi / float(bs));
+                    bv.push_back({to_ui(cx, cy), back, {0, 0}});
+                    bv.push_back({to_ui(cx + std::cos(a0) * rad, cy + std::sin(a0) * rad), back, {0, 0}});
+                    bv.push_back({to_ui(cx + std::cos(a1) * rad, cy + std::sin(a1) * rad), back, {0, 0}});
+                }
+                triangles(bv);
+            }
             // Transparent thin white concentric range rings + subtle crosshair.
             draw_ring(rad * 0.34f, 0.55f, {1.0f, 1.0f, 1.0f, 0.58f * o});
             draw_ring(rad * 0.67f, 0.55f, {1.0f, 1.0f, 1.0f, 0.50f * o});
@@ -1978,13 +1993,13 @@ void RaceHud::Impl::draw_words(const HudState& s) {
                 ot_delta = gained;
                 ot_new_place = s.place;
                 ot_rival = std::move(rival);
-                ot_banner_end = s.time + 1.7;
+                ot_banner_end = s.time + 2.2;
             }
             ot_last_place = s.place;
             if (ot_banner_end > s.time && ot_delta != 0) {
                 const float left = float(ot_banner_end - s.time);
-                const float elapsed = 1.7f - left;
-                const float fade = std::min(std::clamp(elapsed / 0.15f, 0.0f, 1.0f), std::clamp(left / 0.35f, 0.0f, 1.0f));
+                const float elapsed = 2.2f - left;
+                const float fade = std::min(std::clamp(elapsed / 0.15f, 0.0f, 1.0f), std::clamp(left / 0.40f, 0.0f, 1.0f));
                 const float a = o * fade;
                 if (a > 0.01f) {
                     const bool up = ot_delta > 0;
