@@ -1164,15 +1164,16 @@ struct RaceHud::Impl {
             case Kind::Tires: break;
             }
         }
-        // Transparent 360-degree proximity radar replacing the old G-meter slot at (565, 447).
+        // Borderless transparent 360-degree proximity radar replacing the old G-meter slot (aligned with TURBO height).
         if (mod_use_eurostile && s.show_meter && !s.cars.empty()) {
             const EdgeScope bottom(1);
-            const DisplayPlace radar_place{0, 545, 427, 40, 40, 0, 0};
-            const float dx_shift = race::place_rect(radar_place, 40, 40, true).x - 545.0f;
-            const float cx = 565.0f + dx_shift, cy = 447.0f;
-            const float rad = 20.0f, range_m = 32.0f;
+            const DisplayPlace radar_place{0, 544, 420, 56, 56, 0, 0};
+            const float dx_shift = race::place_rect(radar_place, 56, 56, true).x - 544.0f;
+            const float cx = 572.0f + dx_shift, cy = 448.0f;
+            const float rad = 28.0f, range_m = 32.0f;
+            const float asc = rad / 20.0f;
             const auto draw_ring = [&](float rr, float thick, const SDL_FColor& col) {
-                const int segs = 36;
+                const int segs = 40;
                 const float r0 = std::max(0.0f, rr - thick * 0.5f), r1 = rr + thick * 0.5f;
                 std::vector<SDL_Vertex> verts;
                 verts.reserve(size_t(segs) * 6);
@@ -1219,7 +1220,8 @@ struct RaceHud::Impl {
                 }
                 triangles(gv);
             };
-            const auto draw_faceted_arrow = [&](float ax, float ay, float sz, float ang_rad, const SDL_FColor& left_c, const SDL_FColor& right_c) {
+            const auto draw_faceted_arrow = [&](float ax, float ay, float sz, float ang_rad, const SDL_FColor& left_c, const SDL_FColor& right_c,
+                                                float fade) {
                 const float ca = std::cos(ang_rad), sa = std::sin(ang_rad);
                 const auto rot = [&](float px, float py) { return SDL_FPoint{ax + px * ca - py * sa, ay + px * sa + py * ca}; };
                 const SDL_FPoint tip = rot(0.0f, -sz);
@@ -1227,41 +1229,35 @@ struct RaceHud::Impl {
                 const SDL_FPoint br = rot(sz * 0.56f, sz * 0.72f);
                 const SDL_FPoint mid = rot(0.0f, sz * 0.42f);
                 // Soft dark drop shadow (no outer white border).
-                const SDL_FColor sh{0.0f, 0.0f, 0.0f, 0.48f * o};
-                const auto sh_pt = [](const SDL_FPoint& p) { return to_ui(p.x + 0.6f, p.y + 0.7f); };
+                const SDL_FColor sh{0.0f, 0.0f, 0.0f, 0.48f * o * fade};
+                const auto sh_pt = [](const SDL_FPoint& p) { return to_ui(p.x + 0.7f, p.y + 0.8f); };
                 std::vector<SDL_Vertex> sv = {
                     {sh_pt(tip), sh, {0, 0}}, {sh_pt(br), sh, {0, 0}}, {sh_pt(mid), sh, {0, 0}},
                     {sh_pt(tip), sh, {0, 0}}, {sh_pt(mid), sh, {0, 0}}, {sh_pt(bl), sh, {0, 0}},
                 };
                 triangles(sv);
                 // Two-tone 3D faceted triangles.
+                const SDL_FColor lc{left_c.r, left_c.g, left_c.b, left_c.a * fade};
+                const SDL_FColor rc{right_c.r, right_c.g, right_c.b, right_c.a * fade};
                 std::vector<SDL_Vertex> fv = {
-                    {to_ui(tip.x, tip.y), left_c, {0, 0}}, {to_ui(mid.x, mid.y), left_c, {0, 0}}, {to_ui(bl.x, bl.y), left_c, {0, 0}},
-                    {to_ui(tip.x, tip.y), right_c, {0, 0}}, {to_ui(br.x, br.y), right_c, {0, 0}}, {to_ui(mid.x, mid.y), right_c, {0, 0}},
+                    {to_ui(tip.x, tip.y), lc, {0, 0}}, {to_ui(mid.x, mid.y), lc, {0, 0}}, {to_ui(bl.x, bl.y), lc, {0, 0}},
+                    {to_ui(tip.x, tip.y), rc, {0, 0}}, {to_ui(br.x, br.y), rc, {0, 0}}, {to_ui(mid.x, mid.y), rc, {0, 0}},
                 };
                 triangles(fv);
             };
-            // Subtle dark translucent backing disc (~32%) so rings & arrows stay crisp over bright grass/asphalt.
+            // Pure transparent borderless design: 2 subtle inner rings + 4-edge gradient crosshair fading to alpha 0.
+            draw_ring(rad * 0.34f, 0.55f, {1.0f, 1.0f, 1.0f, 0.56f * o});
+            draw_ring(rad * 0.67f, 0.55f, {1.0f, 1.0f, 1.0f, 0.42f * o});
             {
-                const SDL_FColor back{10.0f / 255.0f, 16.0f / 255.0f, 28.0f / 255.0f, 0.32f * o};
-                std::vector<SDL_Vertex> bv;
-                const int bs = 36;
-                bv.reserve(size_t(bs) * 3);
-                for (int i = 0; i < bs; ++i) {
-                    const float a0 = float(i) * (2.0f * kPi / float(bs));
-                    const float a1 = float(i + 1) * (2.0f * kPi / float(bs));
-                    bv.push_back({to_ui(cx, cy), back, {0, 0}});
-                    bv.push_back({to_ui(cx + std::cos(a0) * rad, cy + std::sin(a0) * rad), back, {0, 0}});
-                    bv.push_back({to_ui(cx + std::cos(a1) * rad, cy + std::sin(a1) * rad), back, {0, 0}});
-                }
-                triangles(bv);
+                const float ht = 0.28f;
+                const SDL_FColor c_in{1.0f, 1.0f, 1.0f, 0.58f * o};
+                const SDL_FColor c_out{1.0f, 1.0f, 1.0f, 0.0f};
+                // Right, Left, Down, Up arms smoothly fading out to the borderless edge.
+                mod_quad({{cx, cy - ht}, {cx + rad, cy - ht}, {cx + rad, cy + ht}, {cx, cy + ht}}, {c_in, c_out, c_out, c_in});
+                mod_quad({{cx - rad, cy - ht}, {cx, cy - ht}, {cx, cy + ht}, {cx - rad, cy + ht}}, {c_out, c_in, c_in, c_out});
+                mod_quad({{cx - ht, cy}, {cx + ht, cy}, {cx + ht, cy + rad}, {cx - ht, cy + rad}}, {c_in, c_in, c_out, c_out});
+                mod_quad({{cx - ht, cy - rad}, {cx + ht, cy - rad}, {cx + ht, cy}, {cx - ht, cy}}, {c_out, c_out, c_in, c_in});
             }
-            // Transparent thin white concentric range rings + subtle crosshair.
-            draw_ring(rad * 0.34f, 0.55f, {1.0f, 1.0f, 1.0f, 0.58f * o});
-            draw_ring(rad * 0.67f, 0.55f, {1.0f, 1.0f, 1.0f, 0.50f * o});
-            draw_ring(rad, 0.6f, {1.0f, 1.0f, 1.0f, 0.44f * o});
-            mod_box({cx - rad, cy - 0.25f, rad * 2.0f, 0.5f}, {1.0f, 1.0f, 1.0f, 0.42f * o});
-            mod_box({cx - 0.25f, cy - rad, 0.5f, rad * 2.0f}, {1.0f, 1.0f, 1.0f, 0.48f * o});
             // Opponent arrows rotated into player's local frame (forward = up, right = right).
             const HudState::Dot& me = s.cars[0];
             float f_len = std::hypot(me.fx, me.fz);
@@ -1275,6 +1271,7 @@ struct RaceHud::Impl {
                 const float rgt = wx * mrx + wz * mrz;
                 const float dist = std::hypot(fwd, rgt);
                 if (dist > range_m) continue;
+                const float edge_fade = dist > 25.0f ? std::clamp((range_m - dist) / (range_m - 25.0f), 0.0f, 1.0f) : 1.0f;
                 const float px = cx + (rgt / range_m) * (rad * 0.88f);
                 const float py = cy - (fwd / range_m) * (rad * 0.88f);
                 const float cfwd = c.fx * mfx + c.fz * mfz;
@@ -1283,23 +1280,27 @@ struct RaceHud::Impl {
                 if (dist < 4.5f) {
                     // Urgent blind-spot proximity: fast map-style attack/decay red embossed arrow glow.
                     const float pulse = beacon_pulse(s.time, 0.42, 0.08f, 0.10f, 0.22f);
-                    draw_arrow_glow(px, py, 3.7f, ang, 1.0f, 52.0f / 255.0f, 64.0f / 255.0f, 0.22f + 0.78f * pulse);
-                    draw_faceted_arrow(px, py, 3.7f, ang, {1.0f, 108.0f / 255.0f, 114.0f / 255.0f, o}, {210.0f / 255.0f, 36.0f / 255.0f, 44.0f / 255.0f, o});
+                    draw_arrow_glow(px, py, 3.7f * asc, ang, 1.0f, 52.0f / 255.0f, 64.0f / 255.0f, (0.22f + 0.78f * pulse) * edge_fade);
+                    draw_faceted_arrow(px, py, 3.7f * asc, ang, {1.0f, 108.0f / 255.0f, 114.0f / 255.0f, o},
+                                       {210.0f / 255.0f, 36.0f / 255.0f, 44.0f / 255.0f, o}, edge_fade);
                 } else if (dist < 9.0f) {
                     // Close proximity: medium map-style attack/decay amber embossed arrow glow.
                     const float pulse = beacon_pulse(s.time, 0.65, 0.10f, 0.14f, 0.30f);
-                    draw_arrow_glow(px, py, 3.6f, ang, 244.0f / 255.0f, 186.0f / 255.0f, 78.0f / 255.0f, 0.18f + 0.68f * pulse);
-                    draw_faceted_arrow(px, py, 3.6f, ang, {1.0f, 214.0f / 255.0f, 110.0f / 255.0f, o}, {218.0f / 255.0f, 146.0f / 255.0f, 32.0f / 255.0f, o});
+                    draw_arrow_glow(px, py, 3.6f * asc, ang, 244.0f / 255.0f, 186.0f / 255.0f, 78.0f / 255.0f, (0.18f + 0.68f * pulse) * edge_fade);
+                    draw_faceted_arrow(px, py, 3.6f * asc, ang, {1.0f, 214.0f / 255.0f, 110.0f / 255.0f, o},
+                                       {218.0f / 255.0f, 146.0f / 255.0f, 32.0f / 255.0f, o}, edge_fade);
                 } else {
-                    draw_faceted_arrow(px, py, 3.3f, ang, {118.0f / 255.0f, 198.0f / 255.0f, 1.0f, o}, {42.0f / 255.0f, 122.0f / 255.0f, 210.0f / 255.0f, o});
+                    draw_faceted_arrow(px, py, 3.3f * asc, ang, {118.0f / 255.0f, 198.0f / 255.0f, 1.0f, o},
+                                       {42.0f / 255.0f, 122.0f / 255.0f, 210.0f / 255.0f, o}, edge_fade);
                 }
             }
             // Player arrow (bright 3D crimson red pointing UP at center) with slow map-style embossed glow blink.
             {
                 const float me_pulse = beacon_pulse(s.time, 1.0, 0.14f, 0.16f, 0.45f);
-                draw_arrow_glow(cx, cy, 3.9f, 0.0f, 1.0f, 72.0f / 255.0f, 78.0f / 255.0f, 0.18f + 0.72f * me_pulse);
+                draw_arrow_glow(cx, cy, 3.9f * asc, 0.0f, 1.0f, 72.0f / 255.0f, 78.0f / 255.0f, 0.18f + 0.72f * me_pulse);
             }
-            draw_faceted_arrow(cx, cy, 3.9f, 0.0f, {242.0f / 255.0f, 72.0f / 255.0f, 76.0f / 255.0f, o}, {178.0f / 255.0f, 22.0f / 255.0f, 28.0f / 255.0f, o});
+            draw_faceted_arrow(cx, cy, 3.9f * asc, 0.0f, {242.0f / 255.0f, 72.0f / 255.0f, 76.0f / 255.0f, o},
+                               {178.0f / 255.0f, 22.0f / 255.0f, 28.0f / 255.0f, o}, 1.0f);
         }
         // The race's own words (the count, FINISH, section times, penalties, the wrong way, refuelling) are the game's in every HUD.
         {
