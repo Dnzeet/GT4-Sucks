@@ -3618,6 +3618,7 @@ public:
         // (RaceDisplay::vf2 through 0x3446B0: F +0x508).
         h.turbo = false, h.boost = 0;
         if (!replaying_) world_->boost(shown_car, h.turbo, h.boost);
+        h.lamps_on = world_->car_lamps_on(shown_car);
         h.tires_on = !replaying_ && !demo && world_->wears_tires() && own;
         for (int w = 0; w < 4; ++w) h.tire_rgb[w] = h.tires_on ? race::tire_color(world_->tire_level(shown_car, w)) : 0;
         h.pit_command = watched_ && !replaying_ && world_->pit_requested(shown_car);

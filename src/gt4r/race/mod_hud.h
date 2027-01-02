@@ -25,7 +25,7 @@ enum class HudValue : u8 {
     Speed, SpeedMax, Rpm, RedLine, RpmMax, Revs, Gear, SuggestedGear, Throttle, Brake, Clutch, Steering, SideForce, Boost, Fuel, Nitrous,
     Place, Cars, Lap, Laps,
     // yes or no
-    Turbo, HasNitrous, HasFuel, HasTires, HasClutch, ShiftLamp, Asm, AsmActive, BrakeSign, OilSign, Driver, Chase, Touch, Mph, Online, LongRace, Leader,
+    Turbo, HasNitrous, HasFuel, HasTires, HasClutch, ShiftLamp, Asm, AsmActive, BrakeSign, OilSign, Headlamp, Driver, Chase, Touch, Mph, Online, LongRace, Leader,
     Count
 };
 using HudValues = std::array<float, size_t(HudValue::Count)>;

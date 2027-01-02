@@ -97,6 +97,7 @@ struct HudState {
     // pressure (F +0x508: 1 at full throttle without boost, 1 + the boost under it).
     bool turbo = false;
     float boost = 0;
+    bool lamps_on = false;            // the car's headlamps are lit (night course or day-to-night dusk/night)
     // A hybrid's panel (RacePriusPanel, panel layout 4) in place of the meters: a car with the hybrid one-speed box (gearbox kind 3)
     // outside replays. Its box's flags (sim::rules::HybridState) and store 0 .. 1, the mileage (km per liter), the fuel burnt
     // (liters), the stability lamp (0 off, 1 at half, 3 blinking) and the handbrake past 0.25.

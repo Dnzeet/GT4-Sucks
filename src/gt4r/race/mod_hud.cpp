@@ -34,7 +34,7 @@ constexpr ValueName kValues[] = {
     {"has_nitrous", HudValue::HasNitrous, Option::Meter}, {"has_fuel", HudValue::HasFuel, Option::Meter}, {"has_tires", HudValue::HasTires, Option::Meter},
     {"has_clutch", HudValue::HasClutch, Option::Meter}, {"shift_lamp", HudValue::ShiftLamp, Option::Meter}, {"asm", HudValue::Asm, Option::Meter},
     {"asm_active", HudValue::AsmActive, Option::Meter},
-    {"brake_sign", HudValue::BrakeSign, Option::Meter}, {"oil_sign", HudValue::OilSign, Option::Meter}, {"driver", HudValue::Driver, Option::None},
+    {"brake_sign", HudValue::BrakeSign, Option::Meter}, {"oil_sign", HudValue::OilSign, Option::Meter}, {"headlamp", HudValue::Headlamp, Option::Meter}, {"driver", HudValue::Driver, Option::None},
     {"chase", HudValue::Chase, Option::None}, {"touch", HudValue::Touch, Option::None}, {"mph", HudValue::Mph, Option::None},
     {"online", HudValue::Online, Option::None}, {"long_race", HudValue::LongRace, Option::None}, {"leader", HudValue::Leader, Option::None},
 };

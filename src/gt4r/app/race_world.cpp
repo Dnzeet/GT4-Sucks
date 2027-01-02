@@ -1718,6 +1718,10 @@ gt3r::ee::F RaceWorld::car_max_speed(size_t i) const {
     return c.max_speed < c.speed_abs ? c.speed_abs : c.max_speed; // (vf23 0x3F6C30: with the speed now)
 }
 
+bool RaceWorld::car_lamps_on(size_t i) const {
+    return i < car_visuals_.size() && car_visuals_[i] && car_visuals_[i]->lamp_level() > 0;
+}
+
 void RaceWorld::arm_bspec(const sim::Program& program) {
     // The driver's record of the book for the car's class (0x468710) and its skill from it (0x468C50).
     const int k = sim::ai::bspec_class(gt3r::ee::F(session_->rating(0)));

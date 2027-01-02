@@ -812,7 +812,7 @@ struct RaceHud::Impl {
         set(V::Place, float(s.place)), set(V::Cars, float(s.field_size)), set(V::Lap, float(s.lap)), set(V::Laps, float(s.laps));
         set(V::Turbo, s.turbo), set(V::HasNitrous, s.nitrous.has_value()), set(V::HasFuel, s.fuel_on), set(V::HasTires, s.tires_on);
         set(V::HasClutch, s.clutch_shown), set(V::ShiftLamp, s.shift_lamp);
-        set(V::Asm, s.signs[0] > 0), set(V::AsmActive, s.signs[0] == 3), set(V::BrakeSign, s.signs[1] > 0), set(V::OilSign, s.signs[2] > 0);
+        set(V::Asm, s.signs[0] > 0), set(V::AsmActive, s.signs[0] == 3), set(V::BrakeSign, s.signs[1] > 0), set(V::OilSign, s.signs[2] > 0), set(V::Headlamp, s.lamps_on);
         set(V::Driver, s.driver_view), set(V::Chase, !s.driver_view), set(V::Touch, !s.touch_controls.empty()), set(V::Mph, mph);
         set(V::Online, !s.letters.empty()), set(V::LongRace, s.total_display), set(V::Leader, s.place == 1);
         return v;
