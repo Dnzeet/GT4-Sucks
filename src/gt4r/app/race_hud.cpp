@@ -895,10 +895,14 @@ struct RaceHud::Impl {
         using Toward = race::HudPart::Toward;
         const float lo = p.min.of(v), hi = p.max.of(v);
         float lit = race::hud_share(p.value.of(v), lo, hi);
-        if (mod_use_eurostile && p.name == "bar revs" && hi > 0) {
-            // GT7-style progressive rev curve: empty at idle, gradual in low/mid revs, fills into redline.
-            const float t = race::hud_share(p.value.of(v), hi * 0.15f, hi * 1.02f);
-            lit = std::pow(t, 1.35f);
+        const bool gt7_sucks_revs = mod_use_eurostile && p.name == "bar revs" && hi > 0;
+        if (gt7_sucks_revs) {
+            // Adaptive GT7-style high-RPM bar:
+            //   stock/low-redline (<= 6500 RPM): starts at 35% red_line
+            //   sport (6500..8000 RPM): smoothly blends 35% -> 50%
+            //   race/GT (>= 8000 RPM): starts at 50% red_line (matches GT7 chase-cam focus)
+            const float start_frac = std::clamp(0.35f + 0.15f * (hi - 6500.0f) / 1500.0f, 0.35f, 0.50f);
+            lit = race::hud_share(p.value.of(v), hi * start_frac, hi * 1.02f);
         }
         const float red = p.red_from ? race::hud_share(p.red_from->of(v), lo, hi) : 2.0f;
         const bool across = p.toward == Toward::Right || p.toward == Toward::Left, turned = p.toward == Toward::Left || p.toward == Toward::Up;
@@ -912,7 +916,14 @@ struct RaceHud::Impl {
             if (p.back.a) mod_box(b, mod_color(p.back, o), pic.texture);
             if (!pic.texture || lit <= 0) return;
             const DisplayRect at = piece(0, lit);
-            return mod_box(at, mod_color(p.color, o), pic.texture, {(at.x - b.x) / b.w, (at.y - b.y) / b.h, at.w / b.w, at.h / b.h});
+            SDL_FColor fill_c = mod_color(p.color, o);
+            if (gt7_sucks_revs && lit > 0.85f) {
+                // Smooth pink (#E39BE0) -> red (#FF2030) transition approaching redline.
+                const float blend = std::clamp((lit - 0.85f) / 0.15f, 0.0f, 1.0f);
+                const SDL_FColor red_c{1.0f, 32.0f / 255.0f, 48.0f / 255.0f, fill_c.a};
+                fill_c = mix(fill_c, red_c, blend);
+            }
+            return mod_box(at, fill_c, pic.texture, {(at.x - b.x) / b.w, (at.y - b.y) / b.h, at.w / b.w, at.h / b.h});
         }
         const SDL_FColor start = mod_color(p.color, o), end = mod_color(p.color_to.value_or(p.color), o), past = mod_color(p.red, o), back = mod_color(p.back, o);
         if (p.segments > 0) {
