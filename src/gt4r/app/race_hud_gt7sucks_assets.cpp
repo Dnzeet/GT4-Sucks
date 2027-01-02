@@ -302,11 +302,11 @@ option = meter
 
 [text unit]
 x = 292
-y = 461
+y = 462
 text = {speed_unit}
-font = text
-size = 42
-color = #E0E5EC
+font = ui
+size = 56
+color = #E8EDF4
 align = center
 option = meter
 
