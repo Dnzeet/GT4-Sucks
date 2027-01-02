@@ -1179,6 +1179,20 @@ struct RaceHud::Impl {
                 }
                 triangles(verts);
             };
+            const auto draw_arrow_glow = [&](float ax, float ay, float sz, float ang_rad, const SDL_FColor& glow_c) {
+                const float ca = std::cos(ang_rad), sa = std::sin(ang_rad);
+                const auto rot = [&](float px, float py) { return SDL_FPoint{ax + px * ca - py * sa, ay + px * sa + py * ca}; };
+                const float gsz = sz * 1.48f;
+                const SDL_FPoint tip = rot(0.0f, -gsz);
+                const SDL_FPoint bl = rot(-gsz * 0.60f, gsz * 0.72f);
+                const SDL_FPoint br = rot(gsz * 0.60f, gsz * 0.72f);
+                const SDL_FPoint mid = rot(0.0f, gsz * 0.42f);
+                std::vector<SDL_Vertex> gv = {
+                    {to_ui(tip.x, tip.y), glow_c, {0, 0}}, {to_ui(mid.x, mid.y), glow_c, {0, 0}}, {to_ui(bl.x, bl.y), glow_c, {0, 0}},
+                    {to_ui(tip.x, tip.y), glow_c, {0, 0}}, {to_ui(br.x, br.y), glow_c, {0, 0}}, {to_ui(mid.x, mid.y), glow_c, {0, 0}},
+                };
+                triangles(gv);
+            };
             const auto draw_faceted_arrow = [&](float ax, float ay, float sz, float ang_rad, const SDL_FColor& left_c, const SDL_FColor& right_c) {
                 const float ca = std::cos(ang_rad), sa = std::sin(ang_rad);
                 const auto rot = [&](float px, float py) { return SDL_FPoint{ax + px * ca - py * sa, ay + px * sa + py * ca}; };
@@ -1240,26 +1254,25 @@ struct RaceHud::Impl {
                 const float cfwd = c.fx * mfx + c.fz * mfz;
                 const float crgt = c.fx * mrx + c.fz * mrz;
                 const float ang = std::atan2(crgt, cfwd);
-                if (dist < 9.0f) {
-                    // Close proximity amber arrow with soft halo.
-                    const SDL_FColor halo{244.0f / 255.0f, 186.0f / 255.0f, 78.0f / 255.0f, 0.25f * o};
-                    std::vector<SDL_Vertex> hv;
-                    const int hs = 14;
-                    const float hr = 4.2f;
-                    for (int j = 0; j < hs; ++j) {
-                        const float a0 = float(j) * (2.0f * kPi / float(hs));
-                        const float a1 = float(j + 1) * (2.0f * kPi / float(hs));
-                        hv.push_back({to_ui(px, py), halo, {0, 0}});
-                        hv.push_back({to_ui(px + std::cos(a0) * hr, py + std::sin(a0) * hr), halo, {0, 0}});
-                        hv.push_back({to_ui(px + std::cos(a1) * hr, py + std::sin(a1) * hr), halo, {0, 0}});
-                    }
-                    triangles(hv);
+                if (dist < 4.5f) {
+                    // Urgent blind-spot proximity: fast pulsing red edge glow hugging the arrow shape.
+                    const float pulse = 0.5f + 0.5f * float(std::sin(s.time * 12.0));
+                    draw_arrow_glow(px, py, 3.7f, ang, {1.0f, 52.0f / 255.0f, 64.0f / 255.0f, (0.18f + 0.50f * pulse) * o});
+                    draw_faceted_arrow(px, py, 3.7f, ang, {1.0f, 108.0f / 255.0f, 114.0f / 255.0f, o}, {210.0f / 255.0f, 36.0f / 255.0f, 44.0f / 255.0f, o});
+                } else if (dist < 9.0f) {
+                    // Close proximity: smooth pulsing amber edge glow hugging the arrow shape.
+                    const float pulse = 0.5f + 0.5f * float(std::sin(s.time * 7.5));
+                    draw_arrow_glow(px, py, 3.6f, ang, {244.0f / 255.0f, 186.0f / 255.0f, 78.0f / 255.0f, (0.14f + 0.38f * pulse) * o});
                     draw_faceted_arrow(px, py, 3.6f, ang, {1.0f, 214.0f / 255.0f, 110.0f / 255.0f, o}, {218.0f / 255.0f, 146.0f / 255.0f, 32.0f / 255.0f, o});
                 } else {
                     draw_faceted_arrow(px, py, 3.3f, ang, {118.0f / 255.0f, 198.0f / 255.0f, 1.0f, o}, {42.0f / 255.0f, 122.0f / 255.0f, 210.0f / 255.0f, o});
                 }
             }
-            // Player arrow (bright 3D crimson red pointing UP at center).
+            // Player arrow (bright 3D crimson red pointing UP at center) with subtle pulsing edge halo.
+            {
+                const float me_pulse = 0.5f + 0.5f * float(std::sin(s.time * 3.5));
+                draw_arrow_glow(cx, cy, 3.9f, 0.0f, {1.0f, 110.0f / 255.0f, 116.0f / 255.0f, (0.10f + 0.18f * me_pulse) * o});
+            }
             draw_faceted_arrow(cx, cy, 3.9f, 0.0f, {242.0f / 255.0f, 72.0f / 255.0f, 76.0f / 255.0f, o}, {178.0f / 255.0f, 22.0f / 255.0f, 28.0f / 255.0f, o});
         }
         // The race's own words (the count, FINISH, section times, penalties, the wrong way, refuelling) are the game's in every HUD.
