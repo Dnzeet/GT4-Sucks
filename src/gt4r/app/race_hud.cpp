@@ -1153,6 +1153,100 @@ struct RaceHud::Impl {
             case Kind::Tires: break;
             }
         }
+        // Transparent 360-degree proximity radar replacing the old G-meter slot at (565, 447).
+        if (mod_use_eurostile && s.show_meter && s.show_g_meter && !s.cars.empty()) {
+            const EdgeScope bottom(1);
+            const DisplayPlace radar_place{0, 545, 427, 40, 40, 0, 0};
+            const float dx_shift = race::place_rect(radar_place, 40, 40, true).x - 545.0f;
+            const float cx = 565.0f + dx_shift, cy = 447.0f;
+            const float rad = 20.0f, range_m = 32.0f;
+            const auto draw_ring = [&](float rr, float thick, const SDL_FColor& col) {
+                const int segs = 36;
+                const float r0 = std::max(0.0f, rr - thick * 0.5f), r1 = rr + thick * 0.5f;
+                std::vector<SDL_Vertex> verts;
+                verts.reserve(size_t(segs) * 6);
+                for (int i = 0; i < segs; ++i) {
+                    const float a0 = float(i) * (2.0f * kPi / float(segs));
+                    const float a1 = float(i + 1) * (2.0f * kPi / float(segs));
+                    const float c0 = std::cos(a0), s0 = std::sin(a0), c1 = std::cos(a1), s1 = std::sin(a1);
+                    const SDL_Vertex q[4] = {
+                        {to_ui(cx + c0 * r0, cy + s0 * r0), col, {0, 0}},
+                        {to_ui(cx + c0 * r1, cy + s0 * r1), col, {0, 0}},
+                        {to_ui(cx + c1 * r1, cy + s1 * r1), col, {0, 0}},
+                        {to_ui(cx + c1 * r0, cy + s1 * r0), col, {0, 0}},
+                    };
+                    verts.insert(verts.end(), {q[0], q[1], q[2], q[0], q[2], q[3]});
+                }
+                triangles(verts);
+            };
+            const auto draw_faceted_arrow = [&](float ax, float ay, float sz, float ang_rad, const SDL_FColor& left_c, const SDL_FColor& right_c) {
+                const float ca = std::cos(ang_rad), sa = std::sin(ang_rad);
+                const auto rot = [&](float px, float py) { return SDL_FPoint{ax + px * ca - py * sa, ay + px * sa + py * ca}; };
+                const SDL_FPoint tip = rot(0.0f, -sz);
+                const SDL_FPoint bl = rot(-sz * 0.56f, sz * 0.72f);
+                const SDL_FPoint br = rot(sz * 0.56f, sz * 0.72f);
+                const SDL_FPoint mid = rot(0.0f, sz * 0.42f);
+                // Soft dark drop shadow (no outer white border).
+                const SDL_FColor sh{0.0f, 0.0f, 0.0f, 0.48f * o};
+                const auto sh_pt = [](const SDL_FPoint& p) { return to_ui(p.x + 0.6f, p.y + 0.7f); };
+                std::vector<SDL_Vertex> sv = {
+                    {sh_pt(tip), sh, {0, 0}}, {sh_pt(br), sh, {0, 0}}, {sh_pt(mid), sh, {0, 0}},
+                    {sh_pt(tip), sh, {0, 0}}, {sh_pt(mid), sh, {0, 0}}, {sh_pt(bl), sh, {0, 0}},
+                };
+                triangles(sv);
+                // Two-tone 3D faceted triangles.
+                std::vector<SDL_Vertex> fv = {
+                    {to_ui(tip.x, tip.y), left_c, {0, 0}}, {to_ui(mid.x, mid.y), left_c, {0, 0}}, {to_ui(bl.x, bl.y), left_c, {0, 0}},
+                    {to_ui(tip.x, tip.y), right_c, {0, 0}}, {to_ui(br.x, br.y), right_c, {0, 0}}, {to_ui(mid.x, mid.y), right_c, {0, 0}},
+                };
+                triangles(fv);
+            };
+            // Transparent thin white concentric range rings + subtle crosshair.
+            draw_ring(rad * 0.34f, 0.55f, {1.0f, 1.0f, 1.0f, 0.58f * o});
+            draw_ring(rad * 0.67f, 0.55f, {1.0f, 1.0f, 1.0f, 0.50f * o});
+            draw_ring(rad, 0.6f, {1.0f, 1.0f, 1.0f, 0.44f * o});
+            mod_box({cx - rad, cy - 0.25f, rad * 2.0f, 0.5f}, {1.0f, 1.0f, 1.0f, 0.42f * o});
+            mod_box({cx - 0.25f, cy - rad, 0.5f, rad * 2.0f}, {1.0f, 1.0f, 1.0f, 0.48f * o});
+            // Opponent arrows rotated into player's local frame (forward = up, right = right).
+            const HudState::Dot& me = s.cars[0];
+            float f_len = std::hypot(me.fx, me.fz);
+            const float mfx = f_len > 1e-4f ? me.fx / f_len : 0.0f, mfz = f_len > 1e-4f ? me.fz / f_len : 1.0f;
+            float r_len = std::hypot(me.rx, me.rz);
+            const float mrx = r_len > 1e-4f ? me.rx / r_len : -mfz, mrz = r_len > 1e-4f ? me.rz / r_len : mfx;
+            for (size_t i = 1; i < s.cars.size(); ++i) {
+                const HudState::Dot& c = s.cars[i];
+                const float wx = c.x - me.x, wz = c.z - me.z;
+                const float fwd = wx * mfx + wz * mfz;
+                const float rgt = wx * mrx + wz * mrz;
+                const float dist = std::hypot(fwd, rgt);
+                if (dist > range_m) continue;
+                const float px = cx + (rgt / range_m) * (rad * 0.88f);
+                const float py = cy - (fwd / range_m) * (rad * 0.88f);
+                const float cfwd = c.fx * mfx + c.fz * mfz;
+                const float crgt = c.fx * mrx + c.fz * mrz;
+                const float ang = std::atan2(crgt, cfwd);
+                if (dist < 9.0f) {
+                    // Close proximity amber arrow with soft halo.
+                    const SDL_FColor halo{244.0f / 255.0f, 186.0f / 255.0f, 78.0f / 255.0f, 0.25f * o};
+                    std::vector<SDL_Vertex> hv;
+                    const int hs = 14;
+                    const float hr = 4.2f;
+                    for (int j = 0; j < hs; ++j) {
+                        const float a0 = float(j) * (2.0f * kPi / float(hs));
+                        const float a1 = float(j + 1) * (2.0f * kPi / float(hs));
+                        hv.push_back({to_ui(px, py), halo, {0, 0}});
+                        hv.push_back({to_ui(px + std::cos(a0) * hr, py + std::sin(a0) * hr), halo, {0, 0}});
+                        hv.push_back({to_ui(px + std::cos(a1) * hr, py + std::sin(a1) * hr), halo, {0, 0}});
+                    }
+                    triangles(hv);
+                    draw_faceted_arrow(px, py, 3.6f, ang, {1.0f, 214.0f / 255.0f, 110.0f / 255.0f, o}, {218.0f / 255.0f, 146.0f / 255.0f, 32.0f / 255.0f, o});
+                } else {
+                    draw_faceted_arrow(px, py, 3.3f, ang, {118.0f / 255.0f, 198.0f / 255.0f, 1.0f, o}, {42.0f / 255.0f, 122.0f / 255.0f, 210.0f / 255.0f, o});
+                }
+            }
+            // Player arrow (bright 3D crimson red pointing UP at center).
+            draw_faceted_arrow(cx, cy, 3.9f, 0.0f, {242.0f / 255.0f, 72.0f / 255.0f, 76.0f / 255.0f, o}, {178.0f / 255.0f, 22.0f / 255.0f, 28.0f / 255.0f, o});
+        }
         // The race's own words (the count, FINISH, section times, penalties, the wrong way, refuelling) are the game's in every HUD.
         {
             const EdgeScope middle(0);

@@ -3651,7 +3651,7 @@ public:
             h.mode_text = hud.word(mode_word_);
         }
         h.cars.clear();
-        for (const race::CarState& c : cars) h.cars.push_back({c.position.x, c.position.z});
+        for (const race::CarState& c : cars) h.cars.push_back({c.position.x, c.position.z, c.forward.x, c.forward.z, c.right.x, c.right.z});
         h.letters.clear();
         if (net_) // (each car's entry: its place on the grid)
             for (size_t i = 0; i < cars.size() && i < net_->seats().size(); ++i) h.letters.push_back(int(net_->seats()[i]));

@@ -682,39 +682,7 @@ color = #FFFFFF
 when = boost > 0.25, throttle > 0.05
 option = meter
 
-[arc g right]
-x = 565
-y = 447
-radius = 15
-thickness = 3
-value = side_force
-min = 0
-max = 2
-from = 0
-to = 135
-color = #FFFFFF
-option = meter
-
-[arc g left]
-x = 565
-y = 447
-radius = 15
-thickness = 3
-value = side_force
-min = 0
-max = -2
-from = 0
-to = -135
-color = #FFFFFF
-option = meter
-
-[picture g face]
-x = 546.0
-y = 428.0
-w = 38
-h = 38
-picture = g face.png
-option = meter
+// (G-meter slot at x=565, y=447 is now rendered procedurally as a transparent 360-degree proximity radar.)
 )GT7SUCKS";
 const std::size_t kLayoutIniSize = sizeof(kLayoutIni) - 1;
 

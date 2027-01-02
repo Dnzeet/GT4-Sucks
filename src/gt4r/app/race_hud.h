@@ -47,6 +47,8 @@ struct HudState {
     s64 lap_ms = -1, best_ms = -1, last_ms = -1;
     struct Dot {
         float x = 0, z = 0;
+        float fx = 0, fz = 1; // forward heading on XZ plane (for proximity radar)
+        float rx = -1, rz = 0; // right axis on XZ plane (for proximity radar)
     };
     std::vector<Dot> cars;            // every car's place on the course; the first is the player's
     std::vector<int> letters;         // a network race: each car's letter (0 "A" .. 5 "F", its entry), in place of the dots
