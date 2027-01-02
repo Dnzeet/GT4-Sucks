@@ -1154,7 +1154,7 @@ struct RaceHud::Impl {
             }
         }
         // Transparent 360-degree proximity radar replacing the old G-meter slot at (565, 447).
-        if (mod_use_eurostile && s.show_meter && s.show_g_meter && !s.cars.empty()) {
+        if (mod_use_eurostile && s.show_meter && !s.cars.empty()) {
             const EdgeScope bottom(1);
             const DisplayPlace radar_place{0, 545, 427, 40, 40, 0, 0};
             const float dx_shift = race::place_rect(radar_place, 40, 40, true).x - 545.0f;
