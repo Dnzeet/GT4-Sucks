@@ -19,8 +19,8 @@ side = left
 option = position
 
 [text place]
-x = 34
-y = 63
+x = 34.5
+y = 61.5
 text = {place}
 font = ui
 size = 132
@@ -35,6 +35,7 @@ y = 49
 text = POSITION
 font = ui
 size = 66
+shadow = 0.8
 side = left
 option = position
 
@@ -44,6 +45,7 @@ y = 66
 text = / {cars}
 font = ui
 size = 86
+shadow = 0.8
 side = left
 option = position
 
@@ -53,6 +55,7 @@ y = 49
 text = LAP
 font = ui
 size = 66
+shadow = 0.8
 side = left
 option = lap
 
@@ -62,6 +65,7 @@ y = 66
 text = {lap}/{laps}
 font = ui
 size = 86
+shadow = 0.8
 when = laps > 0
 side = left
 option = lap
@@ -72,6 +76,7 @@ y = 66
 text = {lap}
 font = ui
 size = 86
+shadow = 0.8
 when = laps = 0
 side = left
 option = lap
