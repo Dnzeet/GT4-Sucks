@@ -2059,7 +2059,7 @@ void RaceHud::Impl::draw_words(const HudState& s) {
                 const float a = o * fade;
                 if (a > 0.01f) {
                     const bool up = ot_delta > 0;
-                    const float bw = 196.0f, bh = 30.0f;
+                    const float bw = 196.0f, bh = 32.0f;
                     const float bx = 320.0f - bw * 0.5f;
                     const float by = has_gap ? 169.0f : has_event ? 152.0f : 131.0f;
                     const SDL_FColor bg{10.0f / 255.0f, 16.0f / 255.0f, 28.0f / 255.0f, 152.0f / 255.0f * a};
@@ -2083,18 +2083,18 @@ void RaceHud::Impl::draw_words(const HudState& s) {
                     // Right delta badge (+1 / -1) and new position (P4 / P5).
                     const std::string delta_str = (up ? "+" : "") + std::to_string(ot_delta);
                     const std::string pos_str = "P" + std::to_string(ot_new_place);
-                    const float pill_w = 30.0f, pill_h = 15.0f;
+                    const float pill_w = 31.0f, pill_h = 16.0f;
                     const float px = bx + bw - pill_w - 6.0f, py = by + (bh - pill_h) * 0.5f;
                     mod_box({px, py, pill_w, pill_h}, badge);
-                    eurostile_font.draw(r, 9.5f, px + pill_w * 0.5f, py + 11.0f, 2, {1.0f, 1.0f, 1.0f, a}, delta_str, 1.0f, 0.0f, ui_pt);
-                    const float pos_w = eurostile_font.measure(8.8f, pos_str);
+                    eurostile_font.draw(r, 10.5f, px + pill_w * 0.5f, py + 11.8f, 2, {1.0f, 1.0f, 1.0f, a}, delta_str, 1.0f, 0.0f, ui_pt);
+                    const float pos_w = eurostile_font.measure(10.0f, pos_str);
                     const float pos_right = px - 5.5f;
-                    eurostile_font.draw(r, 8.8f, pos_right, by + 18.5f, 1, {1.0f, 1.0f, 1.0f, a}, pos_str, 1.0f, 0.0f, ui_pt);
+                    eurostile_font.draw(r, 10.0f, pos_right, by + 19.8f, 1, {1.0f, 1.0f, 1.0f, a}, pos_str, 1.0f, 0.0f, ui_pt);
                     // Title + elided rival name in UI font, strictly bounded so it never touches P# or +1/-1.
                     const EurostileFont& uif = active_ui_font();
                     const float text_x = bx + 22.5f;
                     const float max_name_w = std::max(0.0f, (pos_right - pos_w - 6.0f) - text_x);
-                    uif.draw(r, 8.6f, text_x, by + 12.0f, 0, accent, up ? "OVERTAKE" : "OVERTAKEN", 1.0f, 0.0f, ui_pt);
+                    uif.draw(r, 10.8f, text_x, by + 13.0f, 0, accent, up ? "OVERTAKE" : "OVERTAKEN", 1.0f, 0.0f, ui_pt);
                     if (!ot_rival.empty() && max_name_w > 12.0f) {
                         std::string shown = ot_rival;
                         if (uif.measure(8.4f, shown) > max_name_w) {
@@ -2102,7 +2102,7 @@ void RaceHud::Impl::draw_words(const HudState& s) {
                             if (!shown.empty()) shown += "...";
                         }
                         if (!shown.empty())
-                            uif.draw(r, 8.4f, text_x, by + 23.0f, 0, {235.0f / 255.0f, 240.0f / 255.0f, 246.0f / 255.0f, a}, shown, 1.0f, 0.0f, ui_pt);
+                            uif.draw(r, 8.4f, text_x, by + 25.0f, 0, {235.0f / 255.0f, 240.0f / 255.0f, 246.0f / 255.0f, a}, shown, 1.0f, 0.0f, ui_pt);
                     }
                 }
             }
