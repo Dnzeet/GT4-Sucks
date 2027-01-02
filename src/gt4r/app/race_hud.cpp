@@ -1791,13 +1791,13 @@ void RaceHud::Impl::draw_words(const HudState& s) {
                 ot_delta = gained;
                 ot_new_place = s.place;
                 ot_rival = std::move(rival);
-                ot_banner_end = s.time + 2.8;
+                ot_banner_end = s.time + 1.7;
             }
             ot_last_place = s.place;
             if (ot_banner_end > s.time && ot_delta != 0) {
                 const float left = float(ot_banner_end - s.time);
-                const float elapsed = 2.8f - left;
-                const float fade = std::min(std::clamp(elapsed / 0.2f, 0.0f, 1.0f), std::clamp(left / 0.5f, 0.0f, 1.0f));
+                const float elapsed = 1.7f - left;
+                const float fade = std::min(std::clamp(elapsed / 0.15f, 0.0f, 1.0f), std::clamp(left / 0.35f, 0.0f, 1.0f));
                 const float a = o * fade;
                 if (a > 0.01f) {
                     const bool up = ot_delta > 0;
