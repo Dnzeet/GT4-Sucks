@@ -6647,7 +6647,7 @@ public:
                 // and its middle 22 below it, for 2.85 s with fades of
                 // 0.15 s (here with the gap's own fades). Like the line's words, not under the display's fade (✔ the original's
                 // chase race: the leader's picture by the gap over FINISH, the map gone).
-                if (float ex = 0, ey = 0; hud_state_.event_gap_car >= 0 && hud_state_.event_gap_opacity > 0 && hud_->event_line_at(hud_state_, ex, ey)) {
+                if (float ex = 0, ey = 0; !hud_state_.gt7_sucks && hud_state_.event_gap_car >= 0 && hud_state_.event_gap_opacity > 0 && hud_->event_line_at(hud_state_, ex, ey)) {
                     RaceWorld::Icon icon{size_t(hud_state_.event_gap_car), ex - 89 + 32, ey + 22, hud_state_.event_gap_opacity};
                     icon.gap = true;
                     race_->draw_icons(ui, RaceHud::canvas(), std::span<const RaceWorld::Icon>(&icon, 1));

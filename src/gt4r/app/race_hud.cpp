@@ -1688,9 +1688,14 @@ void RaceHud::Impl::draw_status(const HudState& s, float sx, float sy) {
     if (show_wrong && wb.count == 0) wb.phase = 0;
     wb.set(show_wrong ? -1 : 0, false);
     wb.step(dt);
-    if (!s.status.empty() && s.status_opacity > 0)
-        draw_text(font("hn_20R"), sx, sy, kCentered, s.status_red ? 0x800000C8u : kTextGray, o * s.status_opacity, s.status);
-    else if (wb.level > 0) {
+    if (!s.status.empty() && s.status_opacity > 0) {
+        if (mod_use_eurostile && eurostile_font.ready()) {
+            const SDL_FColor fc = s.status_red ? SDL_FColor{1.0f, 0.36f, 0.40f, o * s.status_opacity} : SDL_FColor{0.98f, 0.99f, 1.0f, o * s.status_opacity};
+            eurostile_font.draw(r, 13.0f, sx, sy, 2, fc, s.status, 1.0f, 1.0f, [](float cx, float cy) { return to_ui(cx, cy); });
+        } else {
+            draw_text(font("hn_20R"), sx, sy, kCentered, s.status_red ? 0x800000C8u : kTextGray, o * s.status_opacity, s.status);
+        }
+    } else if (wb.level > 0) {
         // Wrong-way no-entry sign (RaceDisplay::vf28 0x39D868, status message 0x228C): centered on (sx, sy).
         const Picture& pic = picture("GT4_meter_texture_wrongway");
         draw_picture(pic, {sx - pic.w * 0.5f, sy - pic.h * 0.5f, pic.w, pic.h}, 0x80FFFFFFu, o * wb.level);
@@ -1702,6 +1707,75 @@ void RaceHud::Impl::draw_status(const HudState& s, float sx, float sy) {
 // gone 1.25 s after the line, FINISH, the lap's line and the points on). A two-player half's lap line and points fade with it.
 void RaceHud::Impl::draw_words(const HudState& s) {
     const float o = s.split ? s.opacity : 1.0f;
+    if (mod_use_eurostile && eurostile_font.ready()) {
+        const auto ui_pt = [](float cx, float cy) { return to_ui(cx, cy); };
+        const bool has_event = !s.event.empty() && s.event_opacity > 0;
+        const bool has_gap = !s.event_gap.empty() && s.event_gap_opacity > 0;
+        if (has_event || has_gap) {
+            const float a = o * (has_event ? s.event_opacity : s.event_gap_opacity);
+            const float w = 136.0f, row_h = 17.0f, h = has_gap ? row_h * 2.0f : row_h;
+            const float x0 = 320.0f - w * 0.5f, y0 = 131.0f;
+            // Exact same navy header background as BEST/LAST (#0A101CB4).
+            const SDL_FColor bg{10.0f / 255.0f, 16.0f / 255.0f, 28.0f / 255.0f, 180.0f / 255.0f * a};
+            const SDL_FColor border{1.0f, 1.0f, 1.0f, 0.13f * a};
+            mod_box({x0, y0, w, h}, bg);
+            // Hairline border
+            mod_box({x0, y0, w, 0.6f}, border);
+            mod_box({x0, y0 + h - 0.6f, w, 0.6f}, border);
+            mod_box({x0 + w - 0.6f, y0, 0.6f, h}, border);
+            if (has_gap) {
+                const SDL_FColor accent = s.event_gap_lead ? SDL_FColor{48.0f / 255.0f, 152.0f / 255.0f, 1.0f, a}
+                                                           : SDL_FColor{220.0f / 255.0f, 32.0f / 255.0f, 48.0f / 255.0f, a};
+                mod_box({x0, y0, 2.2f, h}, accent);
+                mod_box({x0 + 4.0f, y0 + row_h - 0.3f, w - 8.0f, 0.6f}, {1.0f, 1.0f, 1.0f, 0.15f * a});
+            } else {
+                mod_box({x0, y0, 0.6f, h}, border);
+            }
+            const SDL_FColor label_c{196.0f / 255.0f, 202.0f / 255.0f, 212.0f / 255.0f, a};
+            const SDL_FColor white_c{1.0f, 1.0f, 1.0f, a};
+            if (has_event) {
+                const size_t sp = s.event.find(' ');
+                if (sp != std::string::npos) {
+                    const size_t val_pos = s.event.find_first_not_of(' ', sp);
+                    const std::string_view label(s.event.data(), sp);
+                    const std::string_view val = val_pos != std::string::npos ? std::string_view(s.event.data() + val_pos) : std::string_view{};
+                    eurostile_font.draw(r, 9.5f, x0 + 8.0f, y0 + 12.0f, 0, label_c, label, 1.0f, 0.0f, ui_pt);
+                    const float vw = eurostile_font.measure(11.0f, val);
+                    const float xs = vw > w - 42.0f ? (w - 42.0f) / vw : 1.0f;
+                    eurostile_font.draw(r, 11.0f, x0 + w - 7.0f, y0 + 12.0f, 1, white_c, val, xs, 0.0f, ui_pt);
+                } else {
+                    const float ew = eurostile_font.measure(10.5f, s.event);
+                    const float xs = ew > w - 14.0f ? (w - 14.0f) / ew : 1.0f;
+                    eurostile_font.draw(r, 10.5f, 320.0f, y0 + 12.0f, 2, white_c, s.event, xs, 0.0f, ui_pt);
+                }
+            }
+            if (has_gap) {
+                const float ga = o * s.event_gap_opacity;
+                const float ry = y0 + row_h + 12.0f;
+                const SDL_FColor glc{196.0f / 255.0f, 202.0f / 255.0f, 212.0f / 255.0f, ga};
+                const SDL_FColor gc = s.event_gap_lead ? SDL_FColor{96.0f / 255.0f, 188.0f / 255.0f, 1.0f, ga}
+                                                       : SDL_FColor{1.0f, 92.0f / 255.0f, 102.0f / 255.0f, ga};
+                eurostile_font.draw(r, 9.5f, x0 + 8.0f, ry, 0, glc, "GAP", 1.0f, 0.0f, ui_pt);
+                const float gw = eurostile_font.measure(11.0f, s.event_gap);
+                const float xs = gw > w - 46.0f ? (w - 46.0f) / gw : 1.0f;
+                eurostile_font.draw(r, 11.0f, x0 + w - 7.0f, ry, 1, gc, s.event_gap, xs, 0.0f, ui_pt);
+            }
+        }
+        if (!s.message.empty() && s.message_opacity > 0) {
+            if (const DisplayPlace* p = cur->find(element::kMessage))
+                eurostile_font.draw(r, s.split ? 32.0f : 42.0f, race::place_x(*p, true), float(p->y), 2,
+                                    {250.0f / 255.0f, 252.0f / 255.0f, 1.0f, s.message_opacity}, s.message, 1.0f, 1.6f, ui_pt);
+        }
+        if (s.points_opacity > 0) {
+            const DisplayPlace* title = cur->find(element::kPointsTitle);
+            const DisplayPlace* line = cur->find(element::kPointsLine);
+            eurostile_font.draw(r, 18.0f, title ? race::place_x(*title, true) : 320.0f, title ? float(title->y) : 264.0f, 2,
+                                {250.0f / 255.0f, 252.0f / 255.0f, 1.0f, o * s.points_opacity}, s.points_title, 1.0f, 1.2f, ui_pt);
+            eurostile_font.draw(r, 24.0f, line ? race::place_x(*line, true) : 320.0f, line ? float(line->y) : 304.0f, 2,
+                                {96.0f / 255.0f, 188.0f / 255.0f, 1.0f, o * s.points_opacity}, s.points_line, 1.0f, 1.2f, ui_pt);
+        }
+        return;
+    }
     const FontSpec times = font("hn_20R");
     if (const DisplayPlace* p = cur->find(element::kEventLine)) {
         draw_text(times, race::place_x(*p, true), float(p->y), kCentered, kTextGray, o * s.event_opacity, s.event);
