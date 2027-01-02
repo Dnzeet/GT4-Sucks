@@ -176,6 +176,10 @@ struct RaceHud::Impl {
     float gear_fade[2] = {};
     int gear_shown[2] = {};
     double gear_time[2] = {}, lamp_time[2] = {}, wrong_way_time[2] = {};
+    // GT7 Sucks overtake / overtaken indicator state.
+    int ot_last_place = 0, ot_last_field = 0, ot_delta = 0, ot_new_place = 1;
+    double ot_last_time = -1.0, ot_banner_end = -1.0;
+    std::string ot_rival;
     // Seconds since a part's last frame (none when the race's clock went back or stood still, at most 0.1).
     static float since(double now, double& last) { return float(std::clamp(now - std::exchange(last, now), 0.0, 0.1)); }
     // Touch screens: the chase panel's groups tied to the right and to the left side, drawn smaller where the controls leave them
@@ -1759,6 +1763,90 @@ void RaceHud::Impl::draw_words(const HudState& s) {
                 const float gw = eurostile_font.measure(11.0f, s.event_gap);
                 const float xs = gw > w - 46.0f ? (w - 46.0f) / gw : 1.0f;
                 eurostile_font.draw(r, 11.0f, x0 + w - 7.0f, ry, 1, gc, s.event_gap, xs, 0.0f, ui_pt);
+            }
+        }
+        // Overtake / overtaken indicator (dynamically placed below the event/gap card so they never overlap).
+        if (!s.license && s.field_size >= 2 && s.standings.size() >= 2) {
+            if (s.time < ot_last_time - 0.5 || ot_last_field != s.field_size) {
+                ot_last_place = 0;
+                ot_banner_end = -1.0;
+                ot_delta = 0;
+                ot_rival.clear();
+            }
+            ot_last_field = s.field_size;
+            ot_last_time = s.time;
+            if (s.time >= 2.0 && ot_last_place > 0 && s.place != ot_last_place) {
+                const int gained = ot_last_place - s.place;
+                size_t me_idx = s.standings.size();
+                for (size_t i = 0; i < s.standings.size(); ++i)
+                    if (s.standings[i].player) {
+                        me_idx = i;
+                        break;
+                    }
+                std::string rival;
+                if (me_idx < s.standings.size()) {
+                    if (gained > 0 && me_idx + 1 < s.standings.size()) rival = s.standings[me_idx + 1].name;
+                    else if (gained < 0 && me_idx > 0) rival = s.standings[me_idx - 1].name;
+                }
+                ot_delta = gained;
+                ot_new_place = s.place;
+                ot_rival = std::move(rival);
+                ot_banner_end = s.time + 2.8;
+            }
+            ot_last_place = s.place;
+            if (ot_banner_end > s.time && ot_delta != 0) {
+                const float left = float(ot_banner_end - s.time);
+                const float elapsed = 2.8f - left;
+                const float fade = std::min(std::clamp(elapsed / 0.2f, 0.0f, 1.0f), std::clamp(left / 0.5f, 0.0f, 1.0f));
+                const float a = o * fade;
+                if (a > 0.01f) {
+                    const bool up = ot_delta > 0;
+                    const float bw = 196.0f, bh = 30.0f;
+                    const float bx = 320.0f - bw * 0.5f;
+                    const float by = has_gap ? 169.0f : has_event ? 152.0f : 131.0f;
+                    const SDL_FColor bg{10.0f / 255.0f, 16.0f / 255.0f, 28.0f / 255.0f, 180.0f / 255.0f * a};
+                    const SDL_FColor border{1.0f, 1.0f, 1.0f, 0.13f * a};
+                    const SDL_FColor accent = up ? SDL_FColor{46.0f / 255.0f, 224.0f / 255.0f, 138.0f / 255.0f, a}
+                                                 : SDL_FColor{220.0f / 255.0f, 32.0f / 255.0f, 48.0f / 255.0f, a};
+                    const SDL_FColor badge = up ? SDL_FColor{24.0f / 255.0f, 152.0f / 255.0f, 92.0f / 255.0f, 235.0f / 255.0f * a}
+                                                : SDL_FColor{200.0f / 255.0f, 20.0f / 255.0f, 32.0f / 255.0f, 240.0f / 255.0f * a};
+                    mod_box({bx, by, bw, bh}, bg);
+                    mod_box({bx, by, bw, 0.6f}, border);
+                    mod_box({bx, by + bh - 0.6f, bw, 0.6f}, border);
+                    mod_box({bx + bw - 0.6f, by, 0.6f, bh}, border);
+                    mod_box({bx, by, 2.4f, bh}, accent);
+                    // Crisp geometric chevron arrow (up for overtake, down for overtaken).
+                    const float ax = bx + 12.5f, ay = by + bh * 0.5f, dy = up ? -2.6f : 2.6f;
+                    const float t = 1.4f;
+                    mod_quad({{ax - 4.4f, ay - dy - t * 0.5f}, {ax, ay + dy - t * 0.5f}, {ax, ay + dy + t * 0.5f}, {ax - 4.4f, ay - dy + t * 0.5f}},
+                             {accent, accent, accent, accent});
+                    mod_quad({{ax, ay + dy - t * 0.5f}, {ax + 4.4f, ay - dy - t * 0.5f}, {ax + 4.4f, ay - dy + t * 0.5f}, {ax, ay + dy + t * 0.5f}},
+                             {accent, accent, accent, accent});
+                    // Right delta badge (+1 / -1) and new position (P4 / P5).
+                    const std::string delta_str = (up ? "+" : "") + std::to_string(ot_delta);
+                    const std::string pos_str = "P" + std::to_string(ot_new_place);
+                    const float pill_w = 30.0f, pill_h = 15.0f;
+                    const float px = bx + bw - pill_w - 6.0f, py = by + (bh - pill_h) * 0.5f;
+                    mod_box({px, py, pill_w, pill_h}, badge);
+                    eurostile_font.draw(r, 9.5f, px + pill_w * 0.5f, py + 11.0f, 2, {1.0f, 1.0f, 1.0f, a}, delta_str, 1.0f, 0.0f, ui_pt);
+                    const float pos_w = eurostile_font.measure(8.8f, pos_str);
+                    const float pos_right = px - 5.5f;
+                    eurostile_font.draw(r, 8.8f, pos_right, by + 18.5f, 1, {1.0f, 1.0f, 1.0f, a}, pos_str, 1.0f, 0.0f, ui_pt);
+                    // Title + elided rival name strictly bounded so it never touches P# or +1/-1.
+                    const float text_x = bx + 22.5f;
+                    const float max_name_w = std::max(0.0f, (pos_right - pos_w - 6.0f) - text_x);
+                    eurostile_font.draw(r, 8.2f, text_x, by + 12.0f, 0, accent, up ? "OVERTAKE" : "OVERTAKEN", 1.0f, 0.0f, ui_pt);
+                    if (!ot_rival.empty() && max_name_w > 12.0f) {
+                        std::string shown = ot_rival;
+                        if (eurostile_font.measure(7.6f, shown) > max_name_w) {
+                            while (!shown.empty() && eurostile_font.measure(7.6f, shown + "...") > max_name_w) shown.pop_back();
+                            if (!shown.empty()) shown += "...";
+                        }
+                        if (!shown.empty())
+                            eurostile_font.draw(r, 7.6f, text_x, by + 23.0f, 0, {224.0f / 255.0f, 230.0f / 255.0f, 238.0f / 255.0f, a}, shown, 1.0f,
+                                                0.0f, ui_pt);
+                    }
+                }
             }
         }
         if (!s.message.empty() && s.message_opacity > 0) {
