@@ -898,10 +898,10 @@ struct RaceHud::Impl {
         const bool gt7_sucks_revs = mod_use_eurostile && p.name == "bar revs" && hi > 0;
         if (gt7_sucks_revs) {
             // Adaptive GT7-style high-RPM bar:
-            //   stock/low-redline (<= 6500 RPM): starts at 35% red_line
-            //   sport (6500..8000 RPM): smoothly blends 35% -> 50%
-            //   race/GT (>= 8000 RPM): starts at 50% red_line (matches GT7 chase-cam focus)
-            const float start_frac = std::clamp(0.35f + 0.15f * (hi - 6500.0f) / 1500.0f, 0.35f, 0.50f);
+            //   stock/low-redline (<= 6500 RPM): starts at 45% red_line
+            //   sport (6500..8000 RPM): smoothly blends 45% -> 60%
+            //   race/GT (>= 8000 RPM): starts at 60% red_line (matches GT7 chase-cam focus)
+            const float start_frac = std::clamp(0.45f + 0.15f * (hi - 6500.0f) / 1500.0f, 0.45f, 0.60f);
             lit = race::hud_share(p.value.of(v), hi * start_frac, hi * 1.02f);
         }
         const float red = p.red_from ? race::hud_share(p.red_from->of(v), lo, hi) : 2.0f;
@@ -1190,18 +1190,33 @@ struct RaceHud::Impl {
                 }
                 triangles(verts);
             };
-            const auto draw_arrow_glow = [&](float ax, float ay, float sz, float ang_rad, const SDL_FColor& glow_c) {
+            const auto beacon_pulse = [](double now, double period, float rise, float hold, float fall) {
+                const float t = float(std::fmod(std::max(0.0, now), period));
+                if (t < rise) return std::min(1.0f, t / std::max(1e-4f, rise));
+                if (t < rise + hold) return 1.0f;
+                return std::max(0.0f, 1.0f - (t - rise - hold) / std::max(1e-4f, fall));
+            };
+            const auto draw_arrow_glow = [&](float ax, float ay, float sz, float ang_rad, float red, float green, float blue, float strength) {
+                if (strength <= 0.01f) return;
                 const float ca = std::cos(ang_rad), sa = std::sin(ang_rad);
                 const auto rot = [&](float px, float py) { return SDL_FPoint{ax + px * ca - py * sa, ay + px * sa + py * ca}; };
-                const float gsz = sz * 1.48f;
-                const SDL_FPoint tip = rot(0.0f, -gsz);
-                const SDL_FPoint bl = rot(-gsz * 0.60f, gsz * 0.72f);
-                const SDL_FPoint br = rot(gsz * 0.60f, gsz * 0.72f);
-                const SDL_FPoint mid = rot(0.0f, gsz * 0.42f);
-                std::vector<SDL_Vertex> gv = {
-                    {to_ui(tip.x, tip.y), glow_c, {0, 0}}, {to_ui(mid.x, mid.y), glow_c, {0, 0}}, {to_ui(bl.x, bl.y), glow_c, {0, 0}},
-                    {to_ui(tip.x, tip.y), glow_c, {0, 0}}, {to_ui(br.x, br.y), glow_c, {0, 0}}, {to_ui(mid.x, mid.y), glow_c, {0, 0}},
-                };
+                // 3-layer soft embossed glow shells hugging the exact arrow silhouette.
+                static constexpr float kScales[3] = {2.15f, 1.70f, 1.35f};
+                static constexpr float kAlphas[3] = {0.13f, 0.26f, 0.48f};
+                std::vector<SDL_Vertex> gv;
+                gv.reserve(18);
+                for (int layer = 0; layer < 3; ++layer) {
+                    const float gsz = sz * kScales[layer];
+                    const SDL_FColor c{red, green, blue, std::clamp(kAlphas[layer] * strength * o, 0.0f, 1.0f)};
+                    const SDL_FPoint tip = rot(0.0f, -gsz);
+                    const SDL_FPoint bl = rot(-gsz * 0.60f, gsz * 0.72f);
+                    const SDL_FPoint br = rot(gsz * 0.60f, gsz * 0.72f);
+                    const SDL_FPoint mid = rot(0.0f, gsz * 0.42f);
+                    gv.insert(gv.end(), {
+                        {to_ui(tip.x, tip.y), c, {0, 0}}, {to_ui(mid.x, mid.y), c, {0, 0}}, {to_ui(bl.x, bl.y), c, {0, 0}},
+                        {to_ui(tip.x, tip.y), c, {0, 0}}, {to_ui(br.x, br.y), c, {0, 0}}, {to_ui(mid.x, mid.y), c, {0, 0}},
+                    });
+                }
                 triangles(gv);
             };
             const auto draw_faceted_arrow = [&](float ax, float ay, float sz, float ang_rad, const SDL_FColor& left_c, const SDL_FColor& right_c) {
@@ -1266,23 +1281,23 @@ struct RaceHud::Impl {
                 const float crgt = c.fx * mrx + c.fz * mrz;
                 const float ang = std::atan2(crgt, cfwd);
                 if (dist < 4.5f) {
-                    // Urgent blind-spot proximity: fast pulsing red edge glow hugging the arrow shape.
-                    const float pulse = 0.5f + 0.5f * float(std::sin(s.time * 12.0));
-                    draw_arrow_glow(px, py, 3.7f, ang, {1.0f, 52.0f / 255.0f, 64.0f / 255.0f, (0.18f + 0.50f * pulse) * o});
+                    // Urgent blind-spot proximity: fast map-style attack/decay red embossed arrow glow.
+                    const float pulse = beacon_pulse(s.time, 0.42, 0.08f, 0.10f, 0.22f);
+                    draw_arrow_glow(px, py, 3.7f, ang, 1.0f, 52.0f / 255.0f, 64.0f / 255.0f, 0.22f + 0.78f * pulse);
                     draw_faceted_arrow(px, py, 3.7f, ang, {1.0f, 108.0f / 255.0f, 114.0f / 255.0f, o}, {210.0f / 255.0f, 36.0f / 255.0f, 44.0f / 255.0f, o});
                 } else if (dist < 9.0f) {
-                    // Close proximity: smooth pulsing amber edge glow hugging the arrow shape.
-                    const float pulse = 0.5f + 0.5f * float(std::sin(s.time * 7.5));
-                    draw_arrow_glow(px, py, 3.6f, ang, {244.0f / 255.0f, 186.0f / 255.0f, 78.0f / 255.0f, (0.14f + 0.38f * pulse) * o});
+                    // Close proximity: medium map-style attack/decay amber embossed arrow glow.
+                    const float pulse = beacon_pulse(s.time, 0.65, 0.10f, 0.14f, 0.30f);
+                    draw_arrow_glow(px, py, 3.6f, ang, 244.0f / 255.0f, 186.0f / 255.0f, 78.0f / 255.0f, 0.18f + 0.68f * pulse);
                     draw_faceted_arrow(px, py, 3.6f, ang, {1.0f, 214.0f / 255.0f, 110.0f / 255.0f, o}, {218.0f / 255.0f, 146.0f / 255.0f, 32.0f / 255.0f, o});
                 } else {
                     draw_faceted_arrow(px, py, 3.3f, ang, {118.0f / 255.0f, 198.0f / 255.0f, 1.0f, o}, {42.0f / 255.0f, 122.0f / 255.0f, 210.0f / 255.0f, o});
                 }
             }
-            // Player arrow (bright 3D crimson red pointing UP at center) with subtle pulsing edge halo.
+            // Player arrow (bright 3D crimson red pointing UP at center) with slow map-style embossed glow blink.
             {
-                const float me_pulse = 0.5f + 0.5f * float(std::sin(s.time * 3.5));
-                draw_arrow_glow(cx, cy, 3.9f, 0.0f, {1.0f, 110.0f / 255.0f, 116.0f / 255.0f, (0.10f + 0.18f * me_pulse) * o});
+                const float me_pulse = beacon_pulse(s.time, 1.0, 0.14f, 0.16f, 0.45f);
+                draw_arrow_glow(cx, cy, 3.9f, 0.0f, 1.0f, 72.0f / 255.0f, 78.0f / 255.0f, 0.18f + 0.72f * me_pulse);
             }
             draw_faceted_arrow(cx, cy, 3.9f, 0.0f, {242.0f / 255.0f, 72.0f / 255.0f, 76.0f / 255.0f, o}, {178.0f / 255.0f, 22.0f / 255.0f, 28.0f / 255.0f, o});
         }
