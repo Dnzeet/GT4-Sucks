@@ -1020,7 +1020,7 @@ struct RaceHud::Impl {
                 mod_box({x, y, num_w, rh}, is_me ? bg_own : bg_num);
                 stroke_rect(x, y, num_w, rh, is_me ? 1.0f : 0.6f, is_me ? border_own : border_c);
                 const SDL_FColor tc = is_me ? mod_color(p.own_text, o) : mod_color(p.text_color, o);
-                eurostile_font.draw(r, 8.8f, x + num_w * 0.5f, y + rh * 0.5f + 3.2f, 2, tc, std::to_string(place), 1.0f, 0.0f, ui_pt);
+                nf.draw(r, 9.6f, x + num_w * 0.5f, y + rh * 0.5f + 3.4f, 2, tc, std::to_string(place), 1.0f, 0.0f, ui_pt);
                 // Main name row (UI font, elided with "..." inside row_w).
                 mod_box({row_x, y, row_w, rh}, is_me ? bg_own : bg_row);
                 mod_box({row_x, y + rh - 0.6f, row_w, 0.6f}, line_c);

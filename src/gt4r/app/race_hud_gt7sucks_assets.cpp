@@ -22,8 +22,8 @@ option = position
 x = 34
 y = 63
 text = {place}
-font = title
-size = 90
+font = ui
+size = 132
 align = center
 w = 28
 side = left
@@ -31,10 +31,10 @@ option = position
 
 [text pos word]
 x = 60
-y = 48
+y = 49
 text = POSITION
 font = ui
-size = 52
+size = 66
 side = left
 option = position
 
@@ -42,17 +42,17 @@ option = position
 x = 60
 y = 66
 text = / {cars}
-font = text
-size = 80
+font = ui
+size = 86
 side = left
 option = position
 
 [text lap word]
 x = 132
-y = 48
+y = 49
 text = LAP
 font = ui
-size = 52
+size = 66
 side = left
 option = lap
 
@@ -60,8 +60,8 @@ option = lap
 x = 132
 y = 66
 text = {lap}/{laps}
-font = text
-size = 80
+font = ui
+size = 86
 when = laps > 0
 side = left
 option = lap
@@ -70,8 +70,8 @@ option = lap
 x = 132
 y = 66
 text = {lap}
-font = text
-size = 80
+font = ui
+size = 86
 when = laps = 0
 side = left
 option = lap
