@@ -882,7 +882,13 @@ struct RaceHud::Impl {
     }
     void mod_bar(const race::HudPart& p, const DisplayRect& b, const race::HudValues& v, float o) {
         using Toward = race::HudPart::Toward;
-        const float lo = p.min.of(v), hi = p.max.of(v), lit = race::hud_share(p.value.of(v), lo, hi);
+        const float lo = p.min.of(v), hi = p.max.of(v);
+        float lit = race::hud_share(p.value.of(v), lo, hi);
+        if (mod_use_eurostile && p.name == "bar revs" && hi > 0) {
+            // GT7-style progressive rev curve: empty at idle, gradual in low/mid revs, fills into redline.
+            const float t = race::hud_share(p.value.of(v), hi * 0.15f, hi * 1.02f);
+            lit = std::pow(t, 1.35f);
+        }
         const float red = p.red_from ? race::hud_share(p.red_from->of(v), lo, hi) : 2.0f;
         const bool across = p.toward == Toward::Right || p.toward == Toward::Left, turned = p.toward == Toward::Left || p.toward == Toward::Up;
         // The bar's piece from `from` to `to` of its way.
