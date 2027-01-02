@@ -717,11 +717,14 @@ struct RaceHud::Impl {
     std::map<std::string, Picture> mod_pictures; // by their paths in the HUD's folder
     bool mod_use_eurostile = false;
     EurostileFont eurostile_font;
+    EurostileFont ui_font;
+    const EurostileFont& active_ui_font() const { return ui_font.ready() ? ui_font : eurostile_font; }
     void drop_mod_hud() {
         for (auto& [name, p] : mod_pictures)
             if (p.texture) SDL_DestroyTexture(p.texture);
         mod_pictures.clear(), mod_layout = {}, mod_id.clear(), mod_use_eurostile = false;
         eurostile_font.destroy();
+        ui_font.destroy();
     }
     static SDL_FColor mod_color(const race::HudColor& c, float opacity) {
         return {float(c.r) / 255, float(c.g) / 255, float(c.b) / 255, std::clamp(float(c.a) / 255 * opacity, 0.0f, 1.0f)};
@@ -781,20 +784,24 @@ struct RaceHud::Impl {
         return base * size / 100.0f;
     }
     float mod_text_width(const std::string& font_name, float size, const FontSpec& f, const std::string& s) const {
-        if (mod_use_eurostile && eurostile_font.ready()) return eurostile_font.measure(mod_font_px(font_name, size), s);
+        if (mod_use_eurostile && eurostile_font.ready()) {
+            const EurostileFont& use_f = font_name == "ui" ? active_ui_font() : eurostile_font;
+            return use_f.measure(mod_font_px(font_name, size), s);
+        }
         return text_width(f, s);
     }
     // A line no wider than `room` (0: as wide as it is).
     void mod_line(const FontSpec& f, float x, float y, int flags, const race::HudColor& c, float opacity, const std::string& s, float room, float shadow = 0,
-                  float eurostile_px = 0) {
+                  float eurostile_px = 0, bool use_ui_font = false) {
         if (mod_use_eurostile && eurostile_font.ready() && eurostile_px > 0) {
-            const float w = room > 0 ? eurostile_font.measure(eurostile_px, s) : 0;
+            const EurostileFont& use_f = use_ui_font ? active_ui_font() : eurostile_font;
+            const float w = room > 0 ? use_f.measure(eurostile_px, s) : 0;
             const float x_scale = (room > 0 && w > room) ? room / w : 1.0f;
             const int align = (flags & 3) == kCentered ? 2 : (flags & 3) == kEndsAtPen ? 1 : 0;
             const SDL_FColor fc = mod_color(c, opacity);
             std::string shown = s;
             std::replace(shown.begin(), shown.end(), '\x7F', '-'); // (an empty time: the disc fonts' dash, which this one lacks)
-            eurostile_font.draw(r, eurostile_px, x, y, align, fc, shown, x_scale, shadow, [](float cx, float cy) { return to_ui(cx, cy); });
+            use_f.draw(r, eurostile_px, x, y, align, fc, shown, x_scale, shadow, [](float cx, float cy) { return to_ui(cx, cy); });
             return;
         }
         const float w = room > 0 ? text_width(f, s) : 0;
@@ -964,26 +971,110 @@ struct RaceHud::Impl {
     }
     void mod_leaderboard(const race::HudPart& p, float x, float y, const HudState& s) {
         if (s.standings.size() < 2) return;
-        const float o = s.opacity, h = p.row_height, line = h * 0.75f;
+        const float o = s.opacity;
+        const int count = int(s.standings.size());
+        const int me_place = std::clamp(s.place, 1, count);
+        if (mod_use_eurostile && eurostile_font.ready()) {
+            // GT7-style standings tower: separate bordered number box, UI font names elided with "...",
+            // slim ahead/behind gap strips attached directly above/below player row, red leader badge protruding right.
+            const auto ui_pt = [](float cx, float cy) { return to_ui(cx, cy); };
+            const EurostileFont& nf = active_ui_font();
+            const float num_w = 19.0f, rh = p.row_height > 0 ? p.row_height : 17.0f, gap_h = 12.5f;
+            const float row_x = x + num_w + 2.0f, row_w = std::max(40.0f, p.w - num_w - 2.0f);
+            const SDL_FColor bg_num{10.0f / 255.0f, 14.0f / 255.0f, 22.0f / 255.0f, 168.0f / 255.0f * o};
+            const SDL_FColor bg_gap{8.0f / 255.0f, 12.0f / 255.0f, 20.0f / 255.0f, 178.0f / 255.0f * o};
+            const SDL_FColor bg_row = mod_color(p.color, o);
+            const SDL_FColor bg_own = mod_color(p.own_color, o);
+            const SDL_FColor line_c{1.0f, 1.0f, 1.0f, 0.16f * o};
+            const SDL_FColor border_c{1.0f, 1.0f, 1.0f, 0.25f * o};
+            const SDL_FColor border_own{1.0f, 1.0f, 1.0f, 0.92f * o};
+            const SDL_FColor red_c{200.0f / 255.0f, 20.0f / 255.0f, 32.0f / 255.0f, 230.0f / 255.0f * o};
+            const auto fmt_gap = [](s64 ms, bool plus) {
+                char b[24];
+                std::snprintf(b, sizeof b, "%s %.3f", plus ? "+" : "-", double(std::abs(ms)) / 1000.0);
+                return std::string(b);
+            };
+            const auto stroke_rect = [&](float rx, float ry, float rw, float rhh, float t, const SDL_FColor& c) {
+                mod_box({rx, ry, rw, t}, c);
+                mod_box({rx, ry + rhh - t, rw, t}, c);
+                mod_box({rx, ry, t, rhh}, c);
+                mod_box({rx + rw - t, ry, t, rhh}, c);
+            };
+            int last = 0;
+            for (const int place : race::hud_board(count, me_place, p.rows)) {
+                const HudState::Standing& st = s.standings[size_t(place - 1)];
+                if (last && place > last + 1) y += 4.0f;
+                last = place;
+                const bool is_me = st.player;
+                // Gap to car directly ahead, attached above player row.
+                if (is_me && place > 1) {
+                    const HudState::Standing& ahead = s.standings[size_t(place - 2)];
+                    if (st.gap_ms >= 0 && ahead.gap_ms >= 0) {
+                        const std::string gs = fmt_gap(st.gap_ms - ahead.gap_ms, true);
+                        mod_box({row_x, y, row_w, gap_h}, bg_gap);
+                        eurostile_font.draw(r, 7.8f, row_x + row_w - 5.0f, y + 9.2f, 1, {0.95f, 0.96f, 0.98f, o}, gs, 1.0f, 0.0f, ui_pt);
+                        y += gap_h;
+                    }
+                }
+                // Separate bordered number box on the left.
+                mod_box({x, y, num_w, rh}, is_me ? bg_own : bg_num);
+                stroke_rect(x, y, num_w, rh, is_me ? 1.0f : 0.6f, is_me ? border_own : border_c);
+                const SDL_FColor tc = is_me ? mod_color(p.own_text, o) : mod_color(p.text_color, o);
+                eurostile_font.draw(r, 8.8f, x + num_w * 0.5f, y + rh * 0.5f + 3.2f, 2, tc, std::to_string(place), 1.0f, 0.0f, ui_pt);
+                // Main name row (UI font, elided with "..." inside row_w).
+                mod_box({row_x, y, row_w, rh}, is_me ? bg_own : bg_row);
+                mod_box({row_x, y + rh - 0.6f, row_w, 0.6f}, line_c);
+                const float max_nw = std::max(10.0f, row_w - 11.0f);
+                std::string shown = st.name;
+                if (nf.measure(9.2f, shown) > max_nw) {
+                    while (!shown.empty() && nf.measure(9.2f, shown + "...") > max_nw) shown.pop_back();
+                    if (!shown.empty()) shown += "...";
+                }
+                if (!shown.empty()) nf.draw(r, 9.2f, row_x + 5.5f, y + rh * 0.5f + 3.2f, 0, tc, shown, 1.0f, 0.0f, ui_pt);
+                // Red leader gap badge protruding right of player row when not P1.
+                if (is_me && place > 1 && st.gap_ms > 0) {
+                    const std::string ls = fmt_gap(st.gap_ms, true);
+                    const float bw = 54.0f;
+                    mod_box({row_x + row_w, y, bw, rh}, red_c);
+                    eurostile_font.draw(r, 8.6f, row_x + row_w + bw * 0.5f, y + rh * 0.5f + 3.0f, 2, {1.0f, 1.0f, 1.0f, o}, ls, 1.0f, 0.0f, ui_pt);
+                }
+                y += rh;
+                // Gap to car directly behind, attached below player row.
+                if (is_me && place < count) {
+                    const HudState::Standing& behind = s.standings[size_t(place)];
+                    if (st.gap_ms >= 0 && behind.gap_ms >= 0) {
+                        const std::string gs = fmt_gap(behind.gap_ms - st.gap_ms, false);
+                        mod_box({row_x, y, row_w, gap_h}, bg_gap);
+                        eurostile_font.draw(r, 7.8f, row_x + row_w - 5.0f, y + 9.2f, 1, {0.95f, 0.96f, 0.98f, o}, gs, 1.0f, 0.0f, ui_pt);
+                        y += gap_h + 1.5f;
+                    } else {
+                        y += 1.5f;
+                    }
+                } else {
+                    y += 1.5f;
+                }
+            }
+            return;
+        }
+        const float h = p.row_height, line = h * 0.75f;
         const FontSpec names = mod_font(p.font, p.size);
-        const float epx = mod_use_eurostile ? mod_font_px(p.font, p.size) : 0.0f;
         const float number = std::min(h * 1.3f, p.w * 0.25f), gap_room = p.w * 0.3f;
         int last = 0;
-        for (const int place : race::hud_board(int(s.standings.size()), std::clamp(s.place, 1, int(s.standings.size())), p.rows)) {
+        for (const int place : race::hud_board(count, me_place, p.rows)) {
             const HudState::Standing& st = s.standings[size_t(place - 1)];
             if (last && place > last + 1) y += h * 0.3f; // (places left out)
             last = place;
             const race::HudColor& words = st.player ? p.own_text : p.text_color;
             if (const race::HudColor& row = st.player ? p.own_color : p.color; row.a) mod_box({x, y, p.w, h - 1}, mod_color(row, o));
-            mod_line(names, x + number / 2, y + line, kCentered, words, o, std::to_string(place), number - 2, 0, epx);
+            mod_line(names, x + number / 2, y + line, kCentered, words, o, std::to_string(place), number - 2);
             float room = p.w - number - 4;
             if (st.gap_ms > 0) {
                 char b[24];
                 std::snprintf(b, sizeof b, "+%.3f", double(st.gap_ms) / 1000);
-                mod_line(names, x + p.w - 4, y + line, kEndsAtPen, words, o, b, gap_room, 0, epx);
+                mod_line(names, x + p.w - 4, y + line, kEndsAtPen, words, o, b, gap_room);
                 room -= std::min(mod_text_width(p.font, p.size, names, b), gap_room) + 6;
             }
-            if (room > 0) mod_line(names, x + number, y + line, 0, words, o, st.name, room, 0, epx);
+            if (room > 0) mod_line(names, x + number, y + line, 0, words, o, st.name, room);
             y += h;
         }
     }
@@ -1040,7 +1131,7 @@ struct RaceHud::Impl {
                 break;
             case Kind::Text:
                 mod_line(f, x, p.y, p.align == Align::Center ? kCentered : p.align == Align::Right ? kEndsAtPen : 0, p.color, o, words, p.w, p.shadow,
-                         mod_use_eurostile ? mod_font_px(p.font, p.size) : 0.0f);
+                         mod_use_eurostile ? mod_font_px(p.font, p.size) : 0.0f, p.font == "ui");
                 break;
             case Kind::Bar: mod_bar(p, {x, p.y, w, h}, v, o); break;
             case Kind::Needle: mod_needle(p, x, v, o); break;
@@ -1217,8 +1308,9 @@ void RaceHud::use_gt7_sucks_hud() {
         }
     }
     m.mod_use_eurostile = m.eurostile_font.init(m.r, hud_gt7sucks_assets::kFontEurostile, hud_gt7sucks_assets::kFontEurostileSize);
-    LOG_INFO("Race display: built-in GT7 Sucks HUD (%zu parts, %zu pictures, eurostile=%s)", m.mod_layout.parts.size(), m.mod_pictures.size(),
-             m.mod_use_eurostile ? "on" : "fallback");
+    const bool ui_ok = m.ui_font.init(m.r, hud_gt7sucks_assets::kFontUi, hud_gt7sucks_assets::kFontUiSize);
+    LOG_INFO("Race display: built-in GT7 Sucks HUD (%zu parts, %zu pictures, eurostile=%s, ui_font=%s)", m.mod_layout.parts.size(), m.mod_pictures.size(),
+             m.mod_use_eurostile ? "on" : "fallback", ui_ok ? "on" : "fallback");
 }
 
 RaceHud::~RaceHud() {
@@ -1695,7 +1787,7 @@ void RaceHud::Impl::draw_status(const HudState& s, float sx, float sy) {
     if (!s.status.empty() && s.status_opacity > 0) {
         if (mod_use_eurostile && eurostile_font.ready()) {
             const SDL_FColor fc = s.status_red ? SDL_FColor{1.0f, 0.36f, 0.40f, o * s.status_opacity} : SDL_FColor{0.98f, 0.99f, 1.0f, o * s.status_opacity};
-            eurostile_font.draw(r, 13.0f, sx, sy, 2, fc, s.status, 1.0f, 1.0f, [](float cx, float cy) { return to_ui(cx, cy); });
+            active_ui_font().draw(r, 13.5f, sx, sy, 2, fc, s.status, 1.0f, 1.0f, [](float cx, float cy) { return to_ui(cx, cy); });
         } else {
             draw_text(font("hn_20R"), sx, sy, kCentered, s.status_red ? 0x800000C8u : kTextGray, o * s.status_opacity, s.status);
         }
@@ -1719,9 +1811,9 @@ void RaceHud::Impl::draw_words(const HudState& s) {
             const float a = o * (has_event ? s.event_opacity : s.event_gap_opacity);
             const float w = 136.0f, row_h = 17.0f, h = has_gap ? row_h * 2.0f : row_h;
             const float x0 = 320.0f - w * 0.5f, y0 = 131.0f;
-            // Exact same navy header background as BEST/LAST (#0A101CB4).
-            const SDL_FColor bg{10.0f / 255.0f, 16.0f / 255.0f, 28.0f / 255.0f, 180.0f / 255.0f * a};
-            const SDL_FColor border{1.0f, 1.0f, 1.0f, 0.13f * a};
+            // Unified translucent navy background (#0A101C98, ~60%) matching BEST/LAST and the GT7 standings tower.
+            const SDL_FColor bg{10.0f / 255.0f, 16.0f / 255.0f, 28.0f / 255.0f, 152.0f / 255.0f * a};
+            const SDL_FColor border{1.0f, 1.0f, 1.0f, 0.22f * a};
             mod_box({x0, y0, w, h}, bg);
             // Hairline border
             mod_box({x0, y0, w, 0.6f}, border);
@@ -1731,38 +1823,39 @@ void RaceHud::Impl::draw_words(const HudState& s) {
                 const SDL_FColor accent = s.event_gap_lead ? SDL_FColor{48.0f / 255.0f, 152.0f / 255.0f, 1.0f, a}
                                                            : SDL_FColor{220.0f / 255.0f, 32.0f / 255.0f, 48.0f / 255.0f, a};
                 mod_box({x0, y0, 2.2f, h}, accent);
-                mod_box({x0 + 4.0f, y0 + row_h - 0.3f, w - 8.0f, 0.6f}, {1.0f, 1.0f, 1.0f, 0.15f * a});
+                mod_box({x0 + 4.0f, y0 + row_h - 0.3f, w - 8.0f, 0.6f}, {1.0f, 1.0f, 1.0f, 0.16f * a});
             } else {
                 mod_box({x0, y0, 0.6f, h}, border);
             }
-            const SDL_FColor label_c{196.0f / 255.0f, 202.0f / 255.0f, 212.0f / 255.0f, a};
+            const SDL_FColor label_c{196.0f / 255.0f, 204.0f / 255.0f, 216.0f / 255.0f, a};
             const SDL_FColor white_c{1.0f, 1.0f, 1.0f, a};
+            const EurostileFont& uif = active_ui_font();
             if (has_event) {
                 const size_t sp = s.event.find(' ');
                 if (sp != std::string::npos) {
                     const size_t val_pos = s.event.find_first_not_of(' ', sp);
                     const std::string_view label(s.event.data(), sp);
                     const std::string_view val = val_pos != std::string::npos ? std::string_view(s.event.data() + val_pos) : std::string_view{};
-                    eurostile_font.draw(r, 9.5f, x0 + 8.0f, y0 + 12.0f, 0, label_c, label, 1.0f, 0.0f, ui_pt);
-                    const float vw = eurostile_font.measure(11.0f, val);
+                    uif.draw(r, 9.5f, x0 + 8.0f, y0 + 12.0f, 0, label_c, label, 1.0f, 0.0f, ui_pt);
+                    const float vw = eurostile_font.measure(10.5f, val);
                     const float xs = vw > w - 42.0f ? (w - 42.0f) / vw : 1.0f;
-                    eurostile_font.draw(r, 11.0f, x0 + w - 7.0f, y0 + 12.0f, 1, white_c, val, xs, 0.0f, ui_pt);
+                    eurostile_font.draw(r, 10.5f, x0 + w - 7.0f, y0 + 12.0f, 1, white_c, val, xs, 0.0f, ui_pt);
                 } else {
-                    const float ew = eurostile_font.measure(10.5f, s.event);
+                    const float ew = uif.measure(10.5f, s.event);
                     const float xs = ew > w - 14.0f ? (w - 14.0f) / ew : 1.0f;
-                    eurostile_font.draw(r, 10.5f, 320.0f, y0 + 12.0f, 2, white_c, s.event, xs, 0.0f, ui_pt);
+                    uif.draw(r, 10.5f, 320.0f, y0 + 12.0f, 2, white_c, s.event, xs, 0.0f, ui_pt);
                 }
             }
             if (has_gap) {
                 const float ga = o * s.event_gap_opacity;
                 const float ry = y0 + row_h + 12.0f;
-                const SDL_FColor glc{196.0f / 255.0f, 202.0f / 255.0f, 212.0f / 255.0f, ga};
+                const SDL_FColor glc{196.0f / 255.0f, 204.0f / 255.0f, 216.0f / 255.0f, ga};
                 const SDL_FColor gc = s.event_gap_lead ? SDL_FColor{96.0f / 255.0f, 188.0f / 255.0f, 1.0f, ga}
                                                        : SDL_FColor{1.0f, 92.0f / 255.0f, 102.0f / 255.0f, ga};
-                eurostile_font.draw(r, 9.5f, x0 + 8.0f, ry, 0, glc, "GAP", 1.0f, 0.0f, ui_pt);
-                const float gw = eurostile_font.measure(11.0f, s.event_gap);
+                uif.draw(r, 9.2f, x0 + 8.0f, ry, 0, glc, "GAP", 1.0f, 0.0f, ui_pt);
+                const float gw = eurostile_font.measure(10.5f, s.event_gap);
                 const float xs = gw > w - 46.0f ? (w - 46.0f) / gw : 1.0f;
-                eurostile_font.draw(r, 11.0f, x0 + w - 7.0f, ry, 1, gc, s.event_gap, xs, 0.0f, ui_pt);
+                eurostile_font.draw(r, 10.5f, x0 + w - 7.0f, ry, 1, gc, s.event_gap, xs, 0.0f, ui_pt);
             }
         }
         // Overtake / overtaken indicator (dynamically placed below the event/gap card so they never overlap).
@@ -1804,8 +1897,8 @@ void RaceHud::Impl::draw_words(const HudState& s) {
                     const float bw = 196.0f, bh = 30.0f;
                     const float bx = 320.0f - bw * 0.5f;
                     const float by = has_gap ? 169.0f : has_event ? 152.0f : 131.0f;
-                    const SDL_FColor bg{10.0f / 255.0f, 16.0f / 255.0f, 28.0f / 255.0f, 180.0f / 255.0f * a};
-                    const SDL_FColor border{1.0f, 1.0f, 1.0f, 0.13f * a};
+                    const SDL_FColor bg{10.0f / 255.0f, 16.0f / 255.0f, 28.0f / 255.0f, 152.0f / 255.0f * a};
+                    const SDL_FColor border{1.0f, 1.0f, 1.0f, 0.22f * a};
                     const SDL_FColor accent = up ? SDL_FColor{46.0f / 255.0f, 224.0f / 255.0f, 138.0f / 255.0f, a}
                                                  : SDL_FColor{220.0f / 255.0f, 32.0f / 255.0f, 48.0f / 255.0f, a};
                     const SDL_FColor badge = up ? SDL_FColor{24.0f / 255.0f, 152.0f / 255.0f, 92.0f / 255.0f, 235.0f / 255.0f * a}
@@ -1832,19 +1925,19 @@ void RaceHud::Impl::draw_words(const HudState& s) {
                     const float pos_w = eurostile_font.measure(8.8f, pos_str);
                     const float pos_right = px - 5.5f;
                     eurostile_font.draw(r, 8.8f, pos_right, by + 18.5f, 1, {1.0f, 1.0f, 1.0f, a}, pos_str, 1.0f, 0.0f, ui_pt);
-                    // Title + elided rival name strictly bounded so it never touches P# or +1/-1.
+                    // Title + elided rival name in UI font, strictly bounded so it never touches P# or +1/-1.
+                    const EurostileFont& uif = active_ui_font();
                     const float text_x = bx + 22.5f;
                     const float max_name_w = std::max(0.0f, (pos_right - pos_w - 6.0f) - text_x);
-                    eurostile_font.draw(r, 8.2f, text_x, by + 12.0f, 0, accent, up ? "OVERTAKE" : "OVERTAKEN", 1.0f, 0.0f, ui_pt);
+                    uif.draw(r, 8.6f, text_x, by + 12.0f, 0, accent, up ? "OVERTAKE" : "OVERTAKEN", 1.0f, 0.0f, ui_pt);
                     if (!ot_rival.empty() && max_name_w > 12.0f) {
                         std::string shown = ot_rival;
-                        if (eurostile_font.measure(7.6f, shown) > max_name_w) {
-                            while (!shown.empty() && eurostile_font.measure(7.6f, shown + "...") > max_name_w) shown.pop_back();
+                        if (uif.measure(8.4f, shown) > max_name_w) {
+                            while (!shown.empty() && uif.measure(8.4f, shown + "...") > max_name_w) shown.pop_back();
                             if (!shown.empty()) shown += "...";
                         }
                         if (!shown.empty())
-                            eurostile_font.draw(r, 7.6f, text_x, by + 23.0f, 0, {224.0f / 255.0f, 230.0f / 255.0f, 238.0f / 255.0f, a}, shown, 1.0f,
-                                                0.0f, ui_pt);
+                            uif.draw(r, 8.4f, text_x, by + 23.0f, 0, {235.0f / 255.0f, 240.0f / 255.0f, 246.0f / 255.0f, a}, shown, 1.0f, 0.0f, ui_pt);
                     }
                 }
             }

@@ -61,7 +61,7 @@ constexpr std::pair<const char*, Kind> kKinds[] = {
     {"box", Kind::Box}, {"picture", Kind::Picture}, {"text", Kind::Text}, {"bar", Kind::Bar}, {"needle", Kind::Needle},
     {"arc", Kind::Arc}, {"scale", Kind::Scale}, {"map", Kind::Map}, {"tires", Kind::Tires}, {"leaderboard", Kind::Leaderboard},
 };
-constexpr const char* kFonts[] = {"text", "title", "times", "digits", "big_digits", "meter"};
+constexpr const char* kFonts[] = {"text", "title", "times", "digits", "big_digits", "meter", "ui"};
 
 std::string clean(std::string_view v) { // a value less its comment ("; ..." after a space; a # is a color's)
     for (size_t i = 0; i < v.size(); ++i)

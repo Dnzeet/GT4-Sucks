@@ -23,6 +23,9 @@ extern const std::size_t kLayoutIniSize;
 extern const std::uint8_t kFontEurostile[];
 extern const std::size_t kFontEurostileSize;
 
+extern const std::uint8_t kFontUi[];
+extern const std::size_t kFontUiSize;
+
 std::span<const PictureBlob> pictures();
 
 } // namespace gt4r::hud_gt7sucks_assets
